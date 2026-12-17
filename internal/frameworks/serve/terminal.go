@@ -144,18 +144,22 @@ func (e *Engine) terminalPins(query string, controls map[int64]*control) []ranke
 	return pins
 }
 
-func prependPins(pins, hits []ranked) []ranked {
+func prependPins(pins, hits []ranked) ([]ranked, []int64) {
 	if len(pins) == 0 {
-		return hits
+		return hits, nil
 	}
 	seen := make(map[int64]bool, len(pins))
 	for _, pin := range pins {
 		seen[pin.controlID] = true
 	}
+	out := slices.Clone(pins)
+	var removed []int64
 	for _, hit := range hits {
-		if !seen[hit.controlID] {
-			pins = append(pins, hit)
+		if seen[hit.controlID] {
+			removed = append(removed, hit.controlID)
+		} else {
+			out = append(out, hit)
 		}
 	}
-	return pins
+	return out, removed
 }

@@ -20,6 +20,32 @@ type ranked struct {
 	lookup             bool
 }
 
+type rankPass struct {
+	dense     []candidate
+	lex       []candidate
+	effective map[int64]int
+	fused     map[int64]*ranked
+	hits      []ranked
+}
+
+type familyEntry struct {
+	controlID int64
+	family    string
+	position  int
+	deferred  bool
+	capped    bool
+	source    string
+}
+
+type rankResult struct {
+	hits        []ranked
+	global      *rankPass
+	restricted  *rankPass
+	globalCount int
+	family      []familyEntry
+	removed     []int64
+}
+
 func (e *Engine) less(a, b *control) bool {
 	if a.versionID != b.versionID {
 		for _, v := range e.versions {
@@ -74,7 +100,7 @@ func rankArms(chunks []candidate, controls map[int64]*control, less func(*contro
 	return dense, lex
 }
 
-func (e *Engine) rank(chunks []candidate, controls map[int64]*control) []ranked {
+func (e *Engine) rank(chunks []candidate, controls map[int64]*control) rankPass {
 	dense, lex := rankArms(chunks, controls, e.less)
 	fused := map[int64]*ranked{}
 	chunkScores := map[int64]map[int64]float64{}
@@ -118,11 +144,14 @@ func (e *Engine) rank(chunks []candidate, controls map[int64]*control) []ranked 
 		}
 		return e.less(controls[result[i].controlID], controls[result[j].controlID])
 	})
-	return result
+	return rankPass{dense: dense, lex: lex, fused: fused, hits: result}
 }
 
-func (e *Engine) abstention(response *Response, hits []ranked) {
-	abstainBelow(response, hits, *e.recipe.Abstention.Threshold)
+func (e *Engine) threshold(licensed bool) float64 {
+	if licensed {
+		return *e.recipe.Abstention.EntitledThreshold
+	}
+	return *e.recipe.Abstention.Threshold
 }
 
 func abstainBelow(response *Response, hits []ranked, threshold float64) {

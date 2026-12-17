@@ -8,14 +8,19 @@ import (
 	"danny.vn/trachuan/internal/retrieval"
 )
 
-func (r recipe) licensedScore(d, l int) float64 {
+func (r recipe) licensedComponents(d, l int) (float64, float64, float64) {
 	reciprocal := func(rank int) float64 { return retrieval.ReciprocalRank(r.RRF.K, rank, r.RRF.DenseWeight) }
 	base := reciprocal(d)
-	if l == 0 || l >= d || l > r.LexicalDepth {
-		return base
-	}
 	floor := max(base, reciprocal(r.LexicalDepth+1))
-	return base + r.RRF.LexicalWeight*max(0, reciprocal(l)-floor)
+	if l == 0 || l >= d || l > r.LexicalDepth {
+		return base, floor, 0
+	}
+	return base, floor, r.RRF.LexicalWeight * max(0, reciprocal(l)-floor)
+}
+
+func (r recipe) licensedScore(d, l int) float64 {
+	base, _, credit := r.licensedComponents(d, l)
+	return base + credit
 }
 
 type rankVersion struct {
@@ -24,7 +29,7 @@ type rankVersion struct {
 	family   string
 }
 
-func (e *Engine) rankLicensed(chunks []candidate, controls map[int64]*control) []ranked {
+func (e *Engine) rankLicensed(chunks []candidate, controls map[int64]*control) rankResult {
 	versions := make(map[int64]rankVersion, len(e.versions))
 	for i, v := range e.versions {
 		versions[v.id] = rankVersion{position: i, free: v.info.Access == "free", family: steprecipe.RetrievalFamily(v.info.Code, v.cisBenchmark)}
@@ -67,18 +72,41 @@ func (e *Engine) rankLicensed(chunks []candidate, controls map[int64]*control) [
 	limit := min(len(hits), e.recipe.DenseDepth+e.recipe.LexicalDepth)
 	first := make([]ranked, 0, limit)
 	deferred := make([]ranked, 0, limit)
+	deferredAt := make([]int, len(hits))
+	entries := make([]familyEntry, len(hits))
 	counts := map[string]int{}
-	for _, hit := range hits {
+	for i, hit := range hits {
 		family := versions[controls[hit.controlID].versionID].family
 		counts[family]++
-		if counts[family] <= 4 {
-			first = append(first, hit)
-			if len(first) == limit {
-				break
+		pos := counts[family]
+		entries[i] = familyEntry{controlID: hit.controlID, family: family, position: pos, deferred: pos > 4}
+		if pos <= 4 {
+			if len(first) < limit {
+				first = append(first, hit)
+				entries[i].source = "primary"
+			} else {
+				entries[i].capped = true
 			}
-		} else if len(deferred) < limit {
-			deferred = append(deferred, hit)
+		} else {
+			deferredAt[i] = len(deferred) + 1
+			if len(deferred) < limit {
+				deferred = append(deferred, hit)
+			} else {
+				entries[i].capped = true
+			}
 		}
 	}
-	return append(first, deferred[:limit-len(first)]...)
+	deferredKeep := limit - len(first)
+	for i := range entries {
+		if !entries[i].deferred {
+			continue
+		}
+		if !entries[i].capped && deferredAt[i] <= deferredKeep {
+			entries[i].source = "deferred"
+		} else {
+			entries[i].capped = true
+		}
+	}
+	pass := rankPass{dense: dense, lex: lex, effective: lexicalRanks, hits: hits}
+	return rankResult{hits: append(first, deferred[:deferredKeep]...), global: &pass, family: entries}
 }

@@ -39,7 +39,7 @@ func TestLicensedRank_LexicalIsolationAndDenseWinner(t *testing.T) {
 	add(51, 1, .7, 0)
 	add(52, 1, .6, 0)
 	chunks = append(chunks, candidate{versionID: 1, controlID: 51, chunkID: 151, cosine: .3, bm25: 1.5, ordinal: 2}, candidate{versionID: 1, controlID: 51, chunkID: 251, cosine: .7, ordinal: 0}, candidate{versionID: 1, controlID: 52, chunkID: 152, cosine: .5, bm25: 1, ordinal: 2})
-	before := e.rankLicensed(chunks, controls)
+	before := e.rankLicensed(chunks, controls).hits
 	byID := func(hits []ranked, id int64) ranked {
 		t.Helper()
 		for _, h := range hits {
@@ -56,16 +56,16 @@ func TestLicensedRank_LexicalIsolationAndDenseWinner(t *testing.T) {
 	require.InDelta(t, (1.0/111+1.0/110)/2, winner.score, 1e-17)
 	require.Equal(t, 1.0/112, byID(before, 52).score)
 	add(53, 2, .4, 100)
-	after := e.rankLicensed(chunks, controls)
+	after := e.rankLicensed(chunks, controls).hits
 	for _, old := range before {
 		require.Equal(t, old, byID(after, old.controlID))
 	}
 	chunks[len(chunks)-1].cosine = 1
-	moved := e.rankLicensed(chunks, controls)
+	moved := e.rankLicensed(chunks, controls).hits
 	require.Equal(t, 1.0/61, moved[0].score)
 	require.Less(t, byID(moved, 51).score, winner.score)
 	slices.Reverse(chunks)
-	require.Equal(t, moved, e.rankLicensed(chunks, controls))
+	require.Equal(t, moved, e.rankLicensed(chunks, controls).hits)
 }
 
 func TestLicensedRank_FreeAndSameVersionLexicalCounters(t *testing.T) {
@@ -88,7 +88,7 @@ func TestLicensedRank_FreeAndSameVersionLexicalCounters(t *testing.T) {
 	}
 	check := func(input []candidate, want map[int64]float64) {
 		t.Helper()
-		hits := e.rankLicensed(input, controls)
+		hits := e.rankLicensed(input, controls).hits
 		require.Len(t, hits, len(want))
 		for _, hit := range hits {
 			require.InDelta(t, want[hit.controlID], hit.score, 1e-17, "control %d", hit.controlID)
@@ -122,17 +122,17 @@ func TestLicensedRank_FamilyDeferralBeforeCap(t *testing.T) {
 		controls[i] = &control{id: i, versionID: v, order: []int{int(i)}}
 		chunks = append(chunks, candidate{versionID: v, controlID: i, chunkID: i, cosine: 1 - float64(i)/200})
 	}
-	hits := e.rankLicensed(chunks, controls)
+	hits := e.rankLicensed(chunks, controls).hits
 	require.Len(t, hits, 100)
 	for i, id := range []int64{1, 2, 3, 4, 106, 107, 108, 109, 5, 6} {
 		require.Equal(t, id, hits[i].controlID)
 		require.Equal(t, 1/float64(60+id), hits[i].score)
 	}
-	single := e.rankLicensed(chunks[:105], controls)
+	single := e.rankLicensed(chunks[:105], controls).hits
 	for i, h := range single {
 		require.Equal(t, int64(i+1), h.controlID)
 	}
-	filtered := e.rankLicensed(chunks[4:], controls)
+	filtered := e.rankLicensed(chunks[4:], controls).hits
 	for i, id := range []int64{5, 6, 7, 8, 106, 107, 108, 109, 9} {
 		require.Equal(t, id, filtered[i].controlID)
 	}
