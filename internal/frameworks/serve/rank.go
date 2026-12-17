@@ -28,22 +28,12 @@ type rankPass struct {
 	hits      []ranked
 }
 
-type familyEntry struct {
-	controlID int64
-	family    string
-	position  int
-	deferred  bool
-	capped    bool
-	source    string
-}
-
 type rankResult struct {
-	hits        []ranked
-	global      *rankPass
-	restricted  *rankPass
-	globalCount int
-	family      []familyEntry
-	removed     []int64
+	hits          []ranked
+	global        rankPass
+	restricted    rankPass
+	hasRestricted bool
+	globalCount   int
 }
 
 func (e *Engine) less(a, b *control) bool {

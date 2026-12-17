@@ -29,10 +29,11 @@ type searchRun struct {
 	request    Request
 	projection projection
 	route      searchRoute
+	vector     []float32
 	ranks      rankResult
 	position   int
 	lookup     bool
-	threshold  *float64
+	threshold  float64
 }
 
 func (e *Engine) Search(ctx context.Context, request Request, caller Caller) (Response, error) {
@@ -70,13 +71,15 @@ func (e *Engine) search(ctx context.Context, request Request, caller Caller, obs
 	}
 	p, route := e.route(r, p)
 	var chunks []candidate
+	var vector []float32
 	if !route.whole {
-		vector, embedErr := e.embed(ctx, r.Query)
+		embedded, embedErr := e.embed(ctx, r.Query)
 		if embedErr != nil {
 			return run, embedErr
 		}
+		vector = embedded.Values
 		var collectErr error
-		chunks, collectErr = e.collect(ctx, tx, p, vector.Values, r.Query, route.scan)
+		chunks, collectErr = e.collect(ctx, tx, p, vector, r.Query, route.scan)
 		if collectErr != nil {
 			return run, collectErr
 		}
@@ -86,16 +89,15 @@ func (e *Engine) search(ctx context.Context, request Request, caller Caller, obs
 		return run, ErrUnavailable
 	}
 	rankedHits := ranks.hits
-	var threshold *float64
+	var threshold float64
 	if observation != nil {
 		observation.lookup = lookup
 		if !lookup && len(rankedHits) > 0 {
 			observation.cosine = &rankedHits[0].cosine
 		}
 	} else if !lookup {
-		applied := e.threshold(p.licensedPath)
-		abstainBelow(response, rankedHits, applied)
-		threshold = &applied
+		threshold = e.threshold(p.licensedPath)
+		abstainBelow(response, rankedHits, threshold)
 	}
 	if position > len(rankedHits) {
 		return run, ErrInvalidRequest
@@ -116,7 +118,7 @@ func (e *Engine) search(ctx context.Context, request Request, caller Caller, obs
 	if next := position + len(page); next < len(rankedHits) {
 		response.NextCursor = e.encodeCursor(r, p, next)
 	}
-	run.request, run.projection, run.route, run.ranks, run.position, run.lookup, run.threshold = r, p, route, ranks, position, lookup, threshold
+	run.request, run.projection, run.route, run.vector, run.ranks, run.position, run.lookup, run.threshold = r, p, route, vector, ranks, position, lookup, threshold
 	return run, nil
 }
 
@@ -145,7 +147,7 @@ func (e *Engine) settle(p projection, route searchRoute, chunks []candidate) (ra
 	}
 	if p.licensedPath {
 		result := e.rankLicensed(chunks, route.controls)
-		result.hits, result.removed = prependPins(route.pins, result.hits)
+		result.hits = prependPins(route.pins, result.hits)
 		return result, len(route.pins) > 0
 	}
 	return e.rankFiltered(chunks, route.scan, route.controls), false

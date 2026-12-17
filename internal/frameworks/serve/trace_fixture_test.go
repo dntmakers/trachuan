@@ -3,7 +3,11 @@
 package serve
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
 	"fmt"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -73,21 +77,35 @@ func inventChunks(scan map[int64]*control, p projection) []candidate {
 	return chunks
 }
 
-func traceFixture(t *testing.T, e *Engine, caller Caller, request Request) (SearchTrace, Response) {
+var fixtureQueryVector = []float32{0.6, 0.8, 0, 0}
+
+func expectedVectorRef(values []float32) string {
+	h := sha256.New()
+	var buf [4]byte
+	for _, v := range values {
+		binary.LittleEndian.PutUint32(buf[:], math.Float32bits(v))
+		_, _ = h.Write(buf[:])
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func traceFixtureWithChunks(t *testing.T, e *Engine, caller Caller, request Request, buildChunks func(map[int64]*control, projection) []candidate) (SearchTrace, Response) {
 	t.Helper()
 	r, err := e.validate(request)
 	require.NoError(t, err)
 	p, route := e.route(r, e.project(caller))
 	var chunks []candidate
+	var vector []float32
 	if !route.whole {
-		chunks = inventChunks(route.scan, p)
+		vector = fixtureQueryVector
+		chunks = buildChunks(route.scan, p)
 	}
 	ranks, lookup := e.settle(p, route, chunks)
-	run := searchRun{response: Response{Release: e.release, AccessSetVersion: p.version}, request: r, projection: p, route: route, ranks: ranks, lookup: lookup}
+	run := searchRun{response: Response{Release: e.release, AccessSetVersion: p.version}, request: r, projection: p, route: route, vector: vector, ranks: ranks, lookup: lookup}
 	if !lookup {
 		threshold := e.threshold(p.licensedPath)
 		abstainBelow(&run.response, ranks.hits, threshold)
-		run.threshold = &threshold
+		run.threshold = threshold
 	}
 	controls := route.scan
 	if controls == nil {
@@ -119,6 +137,11 @@ func traceFixture(t *testing.T, e *Engine, caller Caller, request Request) (Sear
 	return traced, response
 }
 
+func traceFixture(t *testing.T, e *Engine, caller Caller, request Request) (SearchTrace, Response) {
+	t.Helper()
+	return traceFixtureWithChunks(t, e, caller, request, inventChunks)
+}
+
 type traceScenario struct {
 	name    string
 	recipe  int
@@ -143,23 +166,32 @@ func traceScenarios() []traceScenario {
 	}
 }
 
-func scenarioTrace(t *testing.T, name string) (SearchTrace, Response) {
+func scenarioFixture(t *testing.T, name string) (*Engine, traceScenario, SearchTrace, Response) {
 	t.Helper()
 	for _, s := range traceScenarios() {
 		if s.name == name {
-			return traceFixture(t, traceEngine(s.recipe), s.caller, s.request)
+			e := traceEngine(s.recipe)
+			traced, response := traceFixture(t, e, s.caller, s.request)
+			return e, s, traced, response
 		}
 	}
 	t.Fatalf("missing scenario %s", name)
-	return SearchTrace{}, Response{}
+	return nil, traceScenario{}, SearchTrace{}, Response{}
+}
+
+func scenarioTrace(t *testing.T, name string) (SearchTrace, Response) {
+	t.Helper()
+	_, _, traced, response := scenarioFixture(t, name)
+	return traced, response
 }
 
 func TestTraceRules_AcceptRecipeFixtures(t *testing.T) {
 	seen := map[string]bool{}
 	for _, s := range traceScenarios() {
 		t.Run(s.name, func(t *testing.T) {
-			traced, response := traceFixture(t, traceEngine(s.recipe), s.caller, s.request)
-			require.NoError(t, agree(traced, response, nil))
+			e := traceEngine(s.recipe)
+			traced, response := traceFixture(t, e, s.caller, s.request)
+			require.NoError(t, e.agreeTrace(traced, s.request, s.caller, response, nil))
 			seen["route "+traced.Request.Route] = true
 			seen["path "+traced.Request.Path] = true
 			if traced.Restricted != nil {
@@ -170,7 +202,11 @@ func TestTraceRules_AcceptRecipeFixtures(t *testing.T) {
 			}
 			for _, pass := range [][]TracedControl{traced.Global, traced.Restricted} {
 				for i, c := range pass {
-					if i > 0 && pass[i-1].Cosine == c.Cosine {
+					if c.DenseRank == nil {
+						seen["lookup-only"] = true
+						continue
+					}
+					if i > 0 && pass[i-1].Cosine != nil && *pass[i-1].Cosine == *c.Cosine {
 						seen["dense tie"] = true
 					}
 					if c.BM25 == nil {
@@ -185,7 +221,7 @@ func TestTraceRules_AcceptRecipeFixtures(t *testing.T) {
 					rank := *c.LexicalRank
 					if c.EffectiveRank != nil {
 						rank = *c.EffectiveRank
-						if *c.EffectiveRank >= c.DenseRank {
+						if *c.EffectiveRank >= *c.DenseRank {
 							seen["credit l>=d"] = true
 						}
 					}
@@ -212,19 +248,38 @@ func TestTraceRules_AcceptRecipeFixtures(t *testing.T) {
 	sort.Strings(keys)
 	require.Equal(t, []string{
 		"absent", "capped", "credit l>=d", "deferred", "dense false", "dense tie", "dense true", "lexical tie",
-		"licensed lexical false", "licensed lexical true", "path licensed", "path retrieval_2", "removed", "restricted",
+		"licensed lexical false", "licensed lexical true", "lookup-only", "path licensed", "path retrieval_2", "removed", "restricted",
 		"retrieval_2 lexical false", "retrieval_2 lexical true", "route lookup", "route pins", "route ranked",
 	}, keys)
 }
 
 func TestTraceRules_RecordsCutsAtBothDepths(t *testing.T) {
+	wantRef := expectedVectorRef(fixtureQueryVector)
 	traced, _ := scenarioTrace(t, "two public open")
-	seenLex50, seenLex51 := false, false
+	require.Len(t, traced.Global, 132)
+	require.NotNil(t, traced.Request.QueryVectorRef)
+	require.Equal(t, wantRef, *traced.Request.QueryVectorRef)
+	seenLex50, seenLex51, seenLookupOnly := false, false, false
 	for _, c := range traced.Global {
 		require.NotNil(t, c.DenseDepth)
 		require.Equal(t, 50, *c.DenseDepth)
 		require.Equal(t, 50, c.LexicalDepth)
-		switch c.DenseRank {
+		if c.DenseRank == nil {
+			seenLookupOnly = true
+			require.Nil(t, c.DenseChunk)
+			require.Nil(t, c.Cosine)
+			require.Nil(t, c.DenseKept)
+			require.Zero(t, c.DenseContribution)
+			require.Nil(t, c.BM25)
+			require.Nil(t, c.LexicalRank)
+			require.Nil(t, c.LexicalChunk)
+			require.Nil(t, c.LexicalKept)
+			require.Zero(t, c.LexicalContribution)
+			require.Nil(t, c.Score)
+			require.Nil(t, c.Chunk)
+			continue
+		}
+		switch *c.DenseRank {
 		case 50:
 			require.True(t, *c.DenseKept)
 			require.Equal(t, 1.0/110, c.DenseContribution)
@@ -261,16 +316,22 @@ func TestTraceRules_RecordsCutsAtBothDepths(t *testing.T) {
 	}
 	require.True(t, seenLex50)
 	require.True(t, seenLex51)
+	require.True(t, seenLookupOnly)
 	require.Equal(t, "shared", *traced.Request.Statistics)
 	require.Equal(t, "release", *traced.Request.Scan)
 	require.Nil(t, traced.Request.Pins)
 	require.Nil(t, traced.Families)
 	require.Nil(t, traced.Cap)
 	require.Nil(t, traced.Removed)
-	require.Equal(t, []string{"fw:fw-beta:1"}, traced.Request.BodyVersions)
-	require.Equal(t, []string{"fw:fw-alpha:2", "fw:fw-alpha:1", "fw:fw-gamma:1"}, traced.Request.ReducedVersions)
+	require.Equal(t, []string{"fw:fw-beta:1"}, traced.Request.ReleaseBodyVersions)
+	require.Equal(t, []string{"fw:fw-alpha:2", "fw:fw-alpha:1", "fw:fw-gamma:1"}, traced.Request.ReleaseReducedVersions)
+	require.Equal(t, []string{"fw:fw-beta:1"}, traced.Request.ScanBodyVersions)
+	require.Equal(t, []string{"fw:fw-alpha:2", "fw:fw-alpha:1", "fw:fw-gamma:1"}, traced.Request.ScanReducedVersions)
 
 	licensed, _ := scenarioTrace(t, "four entitled open")
+	require.Len(t, licensed.Global, 132)
+	require.NotNil(t, licensed.Request.QueryVectorRef)
+	require.Equal(t, wantRef, *licensed.Request.QueryVectorRef)
 	require.Equal(t, "local", *licensed.Request.Statistics)
 	require.Equal(t, "release", *licensed.Request.Scan)
 	require.Equal(t, 100, *licensed.Cap)
@@ -278,14 +339,24 @@ func TestTraceRules_RecordsCutsAtBothDepths(t *testing.T) {
 	require.Empty(t, licensed.Removed)
 	require.NotNil(t, licensed.Request.Pins)
 	require.Empty(t, licensed.Request.Pins)
-	require.Equal(t, []string{"fw:fw-beta:1", "fw:fw-gamma:1"}, licensed.Request.BodyVersions)
-	require.Equal(t, []string{"fw:fw-alpha:2", "fw:fw-alpha:1"}, licensed.Request.ReducedVersions)
+	require.Equal(t, []string{"fw:fw-beta:1", "fw:fw-gamma:1"}, licensed.Request.ReleaseBodyVersions)
+	require.Equal(t, []string{"fw:fw-alpha:2", "fw:fw-alpha:1"}, licensed.Request.ReleaseReducedVersions)
+	require.Equal(t, []string{"fw:fw-beta:1", "fw:fw-gamma:1"}, licensed.Request.ScanBodyVersions)
+	require.Equal(t, []string{"fw:fw-alpha:2", "fw:fw-alpha:1"}, licensed.Request.ScanReducedVersions)
 	seenEff50, seenEff51 := false, false
 	for _, c := range licensed.Global {
 		require.Nil(t, c.DenseDepth)
 		require.Nil(t, c.DenseKept)
 		require.Equal(t, 50, c.LexicalDepth)
-		require.Equal(t, c.DenseChunk, *c.Chunk)
+		if c.DenseRank == nil {
+			require.Nil(t, c.Base)
+			require.Nil(t, c.Floor)
+			require.Nil(t, c.Credit)
+			require.Nil(t, c.Score)
+			require.Nil(t, c.Chunk)
+			continue
+		}
+		require.Equal(t, *c.DenseChunk, *c.Chunk)
 		require.Equal(t, *c.Base, c.DenseContribution)
 		require.Equal(t, *c.Credit, c.LexicalContribution)
 		require.NotNil(t, c.Floor)
@@ -301,7 +372,7 @@ func TestTraceRules_RecordsCutsAtBothDepths(t *testing.T) {
 				require.Zero(t, *c.Credit)
 			}
 		}
-		if c.EffectiveRank == nil || *c.EffectiveRank > 50 || *c.EffectiveRank >= c.DenseRank {
+		if c.EffectiveRank == nil || *c.EffectiveRank > 50 || *c.EffectiveRank >= *c.DenseRank {
 			require.Zero(t, *c.Credit)
 		}
 	}
@@ -311,8 +382,12 @@ func TestTraceRules_RecordsCutsAtBothDepths(t *testing.T) {
 	freeFiltered, _ := scenarioTrace(t, "four entitled free filter")
 	require.Equal(t, "licensed", freeFiltered.Request.Path)
 	require.Equal(t, "filtered", *freeFiltered.Request.Scan)
-	require.Equal(t, []string{"fw:fw-beta:1", "fw:fw-gamma:1"}, freeFiltered.Request.BodyVersions)
-	require.Equal(t, []string{"fw:fw-alpha:2", "fw:fw-alpha:1"}, freeFiltered.Request.ReducedVersions)
+	require.Equal(t, []string{"fw:fw-beta:1", "fw:fw-gamma:1"}, freeFiltered.Request.ReleaseBodyVersions)
+	require.Equal(t, []string{"fw:fw-alpha:2", "fw:fw-alpha:1"}, freeFiltered.Request.ReleaseReducedVersions)
+	require.Equal(t, []string{"fw:fw-beta:1"}, freeFiltered.Request.ScanBodyVersions)
+	require.NotNil(t, freeFiltered.Request.ScanReducedVersions)
+	require.Empty(t, freeFiltered.Request.ScanReducedVersions)
+	require.Len(t, freeFiltered.Global, 60)
 	for _, c := range freeFiltered.Global {
 		require.True(t, strings.HasPrefix(c.Handle, "fw:fw-beta:1#"))
 	}
@@ -324,12 +399,21 @@ func TestTraceRules_RecordsCutsAtBothDepths(t *testing.T) {
 	require.Empty(t, empty.Families)
 	require.NotNil(t, empty.Order)
 	require.Empty(t, empty.Order)
+	require.NotNil(t, empty.Request.ScanBodyVersions)
+	require.Empty(t, empty.Request.ScanBodyVersions)
+	require.NotNil(t, empty.Request.ScanReducedVersions)
+	require.Empty(t, empty.Request.ScanReducedVersions)
 	require.Nil(t, empty.FirstCosine)
 	require.NotNil(t, empty.Threshold)
 	require.Equal(t, "abstain", empty.Decision)
 
 	lookup, _ := scenarioTrace(t, "four lookup")
 	require.True(t, lookup.Request.WholeLookup)
+	require.Nil(t, lookup.Request.QueryVectorRef)
+	require.Nil(t, lookup.Request.ScanBodyVersions)
+	require.Nil(t, lookup.Request.ScanReducedVersions)
+	require.Equal(t, []string{"fw:fw-beta:1", "fw:fw-gamma:1"}, lookup.Request.ReleaseBodyVersions)
+	require.Equal(t, []string{"fw:fw-alpha:2", "fw:fw-alpha:1"}, lookup.Request.ReleaseReducedVersions)
 	require.Nil(t, lookup.Global)
 	require.Nil(t, lookup.Restricted)
 	require.Nil(t, lookup.Families)
@@ -341,6 +425,178 @@ func TestTraceRules_RecordsCutsAtBothDepths(t *testing.T) {
 	require.Nil(t, lookup.Threshold)
 	require.Nil(t, lookup.FirstCosine)
 	require.Equal(t, "answer", lookup.Decision)
+}
+
+func TestTraceRules_RejectsRosterDropAndAcceptsLexicalOnly(t *testing.T) {
+	for _, tc := range []struct {
+		name, scenario string
+		dropRestricted bool
+	}{
+		{"drop lookup-only from global r2", "two public open", false},
+		{"drop lookup-only from global r4", "four entitled open", false},
+		{"drop lookup-only from restricted r2", "two entitled filtered", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, s, traced, response := scenarioFixture(t, tc.scenario)
+			require.NoError(t, e.agreeTrace(traced, s.request, s.caller, response, nil))
+			drop := func(pass []TracedControl) []TracedControl {
+				for i, c := range pass {
+					if c.DenseRank == nil {
+						return append(slices.Clone(pass[:i]), pass[i+1:]...)
+					}
+				}
+				t.Fatal("missing lookup-only row")
+				return pass
+			}
+			if tc.dropRestricted {
+				traced.Restricted = drop(traced.Restricted)
+			} else {
+				traced.Global = drop(traced.Global)
+			}
+			require.ErrorIs(t, e.agreeTrace(traced, s.request, s.caller, response, nil), ErrTraceDisagreement)
+		})
+	}
+	intPtr := func(v int) *int { return &v }
+	floatPtr := func(v float64) *float64 { return &v }
+	boolPtr := func(v bool) *bool { return &v }
+	strPtr := func(v string) *string { return &v }
+	s1 := 1.0 / 61
+	sLex := .5 / 61
+	vecRef := expectedVectorRef(fixtureQueryVector)
+	response := Response{
+		Release: "20990101", AccessSetVersion: "invented",
+		Hits: []Hit{
+			{Handle: "fw:fw-beta:1#B-1", Score: floatPtr(s1)},
+			{Handle: "fw:fw-beta:1#B-2", Score: floatPtr(sLex)},
+		},
+	}
+	traced := SearchTrace{
+		Response: response,
+		Recipe:   TraceRecipe{Version: 2, DenseDepth: 50, LexicalDepth: 50, K: 60, DenseWeight: 1, LexicalWeight: .5},
+		Request: TraceRequest{
+			Filters: map[string][]string{}, ReleaseBodyVersions: []string{"fw:fw-beta:1"}, ReleaseReducedVersions: []string{},
+			ScanBodyVersions: []string{"fw:fw-beta:1"}, ScanReducedVersions: []string{},
+			Path: "retrieval_2", Route: "ranked", QueryVectorRef: &vecRef, Statistics: strPtr("shared"), Scan: strPtr("release"),
+		},
+		Decision:    "answer",
+		Threshold:   floatPtr(.5),
+		FirstCosine: floatPtr(.9),
+		Global: []TracedControl{
+			{Handle: "fw:fw-beta:1#B-1", Free: true, TieKey: TracedTieKey{Order: []int{1}, Citation: "B-1"}, DenseChunk: intPtr(0), Cosine: floatPtr(.9), DenseRank: intPtr(1), DenseDepth: intPtr(50), LexicalDepth: 50, DenseKept: boolPtr(true), DenseContribution: s1, Score: floatPtr(s1), Chunk: intPtr(0)},
+			{Handle: "fw:fw-beta:1#B-2", Free: true, TieKey: TracedTieKey{Order: []int{2}, Citation: "B-2"}, LexicalChunk: intPtr(1), BM25: floatPtr(4.0), LexicalRank: intPtr(1), DenseDepth: intPtr(50), LexicalDepth: 50, LexicalKept: boolPtr(true), LexicalContribution: sLex, Score: floatPtr(sLex), Chunk: intPtr(1)},
+		},
+		Order: []TracedRank{
+			{Handle: "fw:fw-beta:1#B-1", Score: floatPtr(s1), Cosine: floatPtr(.9), ChunkOrdinal: intPtr(0), FillSource: "global"},
+			{Handle: "fw:fw-beta:1#B-2", Score: floatPtr(sLex), ChunkOrdinal: intPtr(1), FillSource: "global"},
+		},
+	}
+	require.NoError(t, agree(traced, response, nil))
+}
+
+func TestTraceRules_LicensedEarlyBreakParity(t *testing.T) {
+	entitled := .5
+	e := &Engine{release: "20990101", key: []byte(strings.Repeat("s", 32)), recipe: rankRecipe(), partitions: map[int64]*partition{}}
+	e.recipe.Version, e.recipe.Status, e.recipe.Abstention.EntitledThreshold = 4, "measured", &entitled
+	for i := 0; i < 30; i++ {
+		id := int64(i + 1)
+		code := fmt.Sprintf("fw-fam-%02d", i)
+		handle := "fw:" + code + ":1"
+		e.versions = append(e.versions, version{id: id, ordinal: i, handle: handle, info: Framework{Code: code, Version: "1", Access: "licensed"}})
+		part := &partition{handle: handle, controls: map[int64]*control{}, citations: map[string]*control{}}
+		for n := 1; n <= 5; n++ {
+			citation := fmt.Sprintf("C-%d", n)
+			c := &control{id: id*100 + int64(n), versionID: id, citation: citation, norm: citation, kind: "control", order: []int{n}}
+			part.controls[c.id], part.citations[citation] = c, c
+		}
+		e.partitions[id] = part
+	}
+	caller := fakeCaller("*")
+	request := Request{Query: "quartz", Limit: 8}
+	traced, response := traceFixtureWithChunks(t, e, caller, request, func(scan map[int64]*control, _ projection) []candidate {
+		ids := make([]int64, 0, len(scan))
+		for id := range scan {
+			ids = append(ids, id)
+		}
+		slices.Sort(ids)
+		chunks := make([]candidate, 0, len(ids))
+		for i, id := range ids {
+			c := scan[id]
+			chunks = append(chunks, candidate{chunkID: id, controlID: id, versionID: c.versionID, ordinal: 0, length: 9, cosine: .99 - float64(i)/1000})
+		}
+		return chunks
+	})
+	require.NoError(t, e.agreeTrace(traced, request, caller, response, nil))
+	require.Len(t, traced.Global, 150)
+	require.Len(t, traced.Families, 150)
+	require.Len(t, traced.Order, 100)
+	primaryCapped, deferredCapped := 0, 0
+	for _, f := range traced.Families {
+		if *f.Capped {
+			require.Nil(t, f.FillSource)
+			if *f.Deferred {
+				deferredCapped++
+			} else {
+				primaryCapped++
+			}
+		} else {
+			require.NotNil(t, f.FillSource)
+			require.Equal(t, "primary", *f.FillSource)
+		}
+	}
+	require.Equal(t, 20, primaryCapped)
+	require.Equal(t, 30, deferredCapped)
+}
+
+func TestTraceRules_RejectsMutatedFloorAtRank70(t *testing.T) {
+	entitled := .5
+	e := &Engine{release: "20990101", key: []byte(strings.Repeat("s", 32)), recipe: rankRecipe(), partitions: map[int64]*partition{}}
+	e.recipe.Version, e.recipe.Status, e.recipe.Abstention.EntitledThreshold = 4, "measured", &entitled
+	handle := "fw:fw-alpha:1"
+	e.versions = []version{{id: 1, ordinal: 0, handle: handle, info: Framework{Code: "fw-alpha", Version: "1", Access: "licensed"}}}
+	part := &partition{handle: handle, controls: map[int64]*control{}, citations: map[string]*control{}}
+	for n := 1; n <= 80; n++ {
+		citation := fmt.Sprintf("A-%d", n)
+		c := &control{id: int64(n), versionID: 1, citation: citation, norm: citation, kind: "control", order: []int{n}}
+		part.controls[c.id], part.citations[citation] = c, c
+	}
+	e.partitions[1] = part
+	caller := fakeCaller("*")
+	request := Request{Query: "quartz", Limit: 8}
+	traced, response := traceFixtureWithChunks(t, e, caller, request, func(scan map[int64]*control, _ projection) []candidate {
+		chunks := make([]candidate, 0, 80)
+		for n := 1; n <= 80; n++ {
+			bm25 := 0.0
+			if n == 70 {
+				bm25 = 10.0
+			}
+			chunks = append(chunks, candidate{chunkID: int64(n), controlID: int64(n), versionID: 1, ordinal: 0, length: 9, cosine: .99 - float64(n)/1000, bm25: bm25})
+		}
+		return chunks
+	})
+	require.NoError(t, e.agreeTrace(traced, request, caller, response, nil))
+	target := &traced.Global[69]
+	require.Equal(t, 70, *target.DenseRank)
+	require.Equal(t, 1, *target.EffectiveRank)
+	require.Equal(t, 1.0/111, *target.Floor)
+	badFloor := *target.Base
+	badCredit := .5 * (1.0/61 - badFloor)
+	badScore := *target.Base + badCredit
+	target.Floor = &badFloor
+	target.Credit = &badCredit
+	target.LexicalContribution = badCredit
+	target.Score = &badScore
+	for i := range traced.Order {
+		if traced.Order[i].Handle == target.Handle {
+			traced.Order[i].Score = &badScore
+		}
+	}
+	for i := range response.Hits {
+		if response.Hits[i].Handle == target.Handle {
+			response.Hits[i].Score = &badScore
+			traced.Response.Hits[i].Score = &badScore
+		}
+	}
+	require.ErrorIs(t, agree(traced, response, nil), ErrTraceDisagreement)
 }
 
 func TestTraceRules_RejectsObservationViolations(t *testing.T) {
@@ -356,9 +612,9 @@ func TestTraceRules_RejectsObservationViolations(t *testing.T) {
 		{"r2 dense cut flipped", "two public open", func(s *SearchTrace) { s.Global[49].DenseKept = boolPtr(false) }},
 		{"r2 dense tie reversed", "two public open", func(s *SearchTrace) {
 			for i := 1; i < len(s.Global); i++ {
-				if s.Global[i-1].Cosine == s.Global[i].Cosine {
+				if s.Global[i-1].Cosine != nil && s.Global[i].Cosine != nil && *s.Global[i-1].Cosine == *s.Global[i].Cosine {
 					s.Global[i-1], s.Global[i] = s.Global[i], s.Global[i-1]
-					s.Global[i-1].DenseRank, s.Global[i].DenseRank = i, i+1
+					s.Global[i-1].DenseRank, s.Global[i].DenseRank = intPtr(i), intPtr(i+1)
 					return
 				}
 			}
@@ -380,7 +636,7 @@ func TestTraceRules_RejectsObservationViolations(t *testing.T) {
 		}},
 		{"r2 absent match non-zero contribution", "two public open", func(s *SearchTrace) {
 			for i := range s.Global {
-				if s.Global[i].BM25 == nil {
+				if s.Global[i].DenseRank != nil && s.Global[i].BM25 == nil {
 					s.Global[i].LexicalContribution = 0.001
 					return
 				}
@@ -390,9 +646,11 @@ func TestTraceRules_RejectsObservationViolations(t *testing.T) {
 		{"r2 wrong chunk", "two public open", func(s *SearchTrace) { s.Global[0].Chunk = intPtr(*s.Global[0].Chunk + 1) }},
 		{"r2 unexpected base", "two public open", func(s *SearchTrace) { s.Global[0].Base = floatPtr(0.01) }},
 		{"r2 wrong stats scope", "two public open", func(s *SearchTrace) { s.Request.Statistics = strPtr("local") }},
+		{"r2 missing query vector ref", "two public open", func(s *SearchTrace) { s.Request.QueryVectorRef = nil }},
+		{"r2 invalid query vector ref", "two public open", func(s *SearchTrace) { s.Request.QueryVectorRef = strPtr("ABCD") }},
 		{"r2 filtered missing restricted", "two entitled filtered", func(s *SearchTrace) { s.Restricted = nil }},
 		{"r2 filtered wrong fill source", "two entitled filtered", func(s *SearchTrace) { s.Order[0].FillSource = "restricted" }},
-		{"r2 restricted cosine mismatch", "two entitled filtered", func(s *SearchTrace) { s.Restricted[0].Cosine -= .0001 }},
+		{"r2 restricted cosine mismatch", "two entitled filtered", func(s *SearchTrace) { bumped := *s.Restricted[0].Cosine - .0001; s.Restricted[0].Cosine = &bumped }},
 		{"r4 licensed dense kept set", "four entitled open", func(s *SearchTrace) { s.Global[0].DenseKept = boolPtr(true) }},
 		{"r4 licensed effective rank shifted", "four entitled open", func(s *SearchTrace) {
 			for i := range s.Global {
@@ -416,9 +674,12 @@ func TestTraceRules_RejectsObservationViolations(t *testing.T) {
 			t.Fatal("missing positive credit control")
 		}},
 		{"r4 filtered excluded version leaked", "four entitled filtered", func(s *SearchTrace) { s.Global[0].Handle = "fw:fw-beta:1#B-1" }},
+		{"r4 free filter excluded body listed as scanned", "four entitled free filter", func(s *SearchTrace) {
+			s.Request.ScanBodyVersions = []string{"fw:fw-beta:1", "fw:fw-gamma:1"}
+		}},
 		{"r4 licensed credit violates l>=d bound", "four entitled open", func(s *SearchTrace) {
 			for i := range s.Global {
-				if s.Global[i].EffectiveRank != nil && *s.Global[i].EffectiveRank >= s.Global[i].DenseRank {
+				if s.Global[i].DenseRank != nil && s.Global[i].EffectiveRank != nil && *s.Global[i].EffectiveRank >= *s.Global[i].DenseRank {
 					s.Global[i].Credit = floatPtr(0.001)
 					s.Global[i].LexicalContribution = 0.001
 					s.Global[i].Score = floatPtr(*s.Global[i].Base + 0.001)
@@ -428,7 +689,7 @@ func TestTraceRules_RejectsObservationViolations(t *testing.T) {
 			t.Fatal("missing l>=d control")
 		}},
 		{"r4 licensed wrong floor", "four entitled open", func(s *SearchTrace) { s.Global[0].Floor = floatPtr(0) }},
-		{"r4 licensed wrong chunk", "four entitled open", func(s *SearchTrace) { s.Global[0].Chunk = intPtr(s.Global[0].DenseChunk + 1) }},
+		{"r4 licensed wrong chunk", "four entitled open", func(s *SearchTrace) { s.Global[0].Chunk = intPtr(*s.Global[0].DenseChunk + 1) }},
 		{"r4 licensed wrong cap", "four entitled open", func(s *SearchTrace) { s.Cap = intPtr(99) }},
 		{"r4 licensed wrong family deferral", "four entitled open", func(s *SearchTrace) { s.Families[0].Deferred = boolPtr(true) }},
 		{"r4 licensed nil removed", "four entitled open", func(s *SearchTrace) { s.Removed = nil }},
@@ -437,6 +698,8 @@ func TestTraceRules_RejectsObservationViolations(t *testing.T) {
 		{"r4 pins non-nil threshold", "four pins", func(s *SearchTrace) { s.Threshold = floatPtr(0.5) }},
 		{"lookup non-nil global", "four lookup", func(s *SearchTrace) { s.Global = []TracedControl{} }},
 		{"lookup non-nil scan", "four lookup", func(s *SearchTrace) { s.Request.Scan = strPtr("release") }},
+		{"lookup non-nil scan body versions", "four lookup", func(s *SearchTrace) { s.Request.ScanBodyVersions = []string{} }},
+		{"lookup non-nil query vector ref", "four lookup", func(s *SearchTrace) { s.Request.QueryVectorRef = strPtr(expectedVectorRef(fixtureQueryVector)) }},
 		{"lookup wrong decision", "four lookup", func(s *SearchTrace) { s.Decision = "abstain" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

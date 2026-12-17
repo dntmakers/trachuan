@@ -5,9 +5,78 @@ package serve
 import (
 	"math"
 	"reflect"
+	"slices"
+	"strings"
 )
 
 const ErrTraceDisagreement failure = "trace_disagreement"
+
+func (e *Engine) agreeTrace(traced SearchTrace, request Request, caller Caller, response Response, err error) error {
+	if disagreement := agree(traced, response, err); disagreement != nil {
+		return disagreement
+	}
+	if traced.Err != nil {
+		return nil
+	}
+	if !e.matchesEngineRoster(traced, request, caller) {
+		return ErrTraceDisagreement
+	}
+	return nil
+}
+
+func (e *Engine) matchesEngineRoster(traced SearchTrace, request Request, caller Caller) bool {
+	r, err := e.validate(request)
+	if err != nil {
+		return false
+	}
+	p := e.project(caller)
+	versions := make(map[int64]version, len(e.versions))
+	wantReleaseBody, wantReleaseReduced := []string{}, []string{}
+	for _, v := range e.versions {
+		versions[v.id] = v
+		if p.allowed[v.id] {
+			wantReleaseBody = append(wantReleaseBody, v.handle)
+		} else {
+			wantReleaseReduced = append(wantReleaseReduced, v.handle)
+		}
+	}
+	if !slices.Equal(traced.Request.ReleaseBodyVersions, wantReleaseBody) || !slices.Equal(traced.Request.ReleaseReducedVersions, wantReleaseReduced) {
+		return false
+	}
+	if traced.Request.WholeLookup {
+		return true
+	}
+	ids := e.selectVersions(r)
+	allowedControls := e.controlsFor(ids)
+	if p.licensedPath {
+		return passMatchesControls(traced.Global, allowedControls, versions) && traced.Restricted == nil
+	}
+	allControls := e.controlsFor(e.selectVersions(Request{}))
+	if !passMatchesControls(traced.Global, allControls, versions) {
+		return false
+	}
+	if len(allowedControls) == len(allControls) {
+		return traced.Restricted == nil
+	}
+	return traced.Restricted != nil && passMatchesControls(traced.Restricted, allowedControls, versions)
+}
+
+func passMatchesControls(pass []TracedControl, controls map[int64]*control, versions map[int64]version) bool {
+	if len(pass) != len(controls) {
+		return false
+	}
+	expected := make(map[string]bool, len(controls))
+	for _, c := range controls {
+		expected[controlHandle(versions[c.versionID], c)] = true
+	}
+	for _, entry := range pass {
+		if !expected[entry.Handle] {
+			return false
+		}
+		delete(expected, entry.Handle)
+	}
+	return len(expected) == 0
+}
 
 func agree(traced SearchTrace, response Response, err error) error {
 	if !sameError(traced.Err, err) || !reflect.DeepEqual(traced.Response, response) || !consistent(traced) {
@@ -45,24 +114,19 @@ func validRecipe(r TraceRecipe) bool {
 
 func validRequest(s SearchTrace) bool {
 	req := s.Request
-	if req.Filters == nil || req.BodyVersions == nil || req.ReducedVersions == nil {
+	if req.Filters == nil || req.ReleaseBodyVersions == nil || req.ReleaseReducedVersions == nil {
 		return false
 	}
-	seen := make(map[string]bool, len(req.BodyVersions)+len(req.ReducedVersions))
-	for _, list := range [][]string{req.BodyVersions, req.ReducedVersions} {
-		for _, vh := range list {
-			if vh == "" || seen[vh] {
-				return false
-			}
-			seen[vh] = true
-		}
+	if !disjointUniqueVersions(req.ReleaseBodyVersions, req.ReleaseReducedVersions) {
+		return false
 	}
 	if req.Path != "retrieval_2" && (req.Path != "licensed" || s.Recipe.Version != 4) {
 		return false
 	}
 	switch req.Route {
 	case "lookup":
-		return req.WholeLookup && s.Lookup && req.Pins == nil && req.Statistics == nil && req.Scan == nil
+		return req.WholeLookup && s.Lookup && req.Pins == nil && req.QueryVectorRef == nil &&
+			req.ScanBodyVersions == nil && req.ScanReducedVersions == nil && req.Statistics == nil && req.Scan == nil
 	case "pins":
 		if req.Path != "licensed" || req.WholeLookup || !s.Lookup || len(req.Pins) == 0 || !uniqueStrings(req.Pins) {
 			return false
@@ -86,7 +150,9 @@ func validRequest(s SearchTrace) bool {
 }
 
 func validScopes(req TraceRequest) bool {
-	if req.Statistics == nil || req.Scan == nil {
+	if req.Statistics == nil || req.Scan == nil || req.QueryVectorRef == nil || !isLowerHex64(*req.QueryVectorRef) ||
+		req.ScanBodyVersions == nil || req.ScanReducedVersions == nil ||
+		!disjointUniqueVersions(req.ScanBodyVersions, req.ScanReducedVersions) {
 		return false
 	}
 	wantStats, wantScan := "shared", "release"
@@ -95,8 +161,49 @@ func validScopes(req TraceRequest) bool {
 		if len(req.Filters) > 0 {
 			wantScan = "filtered"
 		}
+		if !slices.Equal(req.ScanBodyVersions, filterVersions(req.ReleaseBodyVersions, req.Filters)) ||
+			!slices.Equal(req.ScanReducedVersions, filterVersions(req.ReleaseReducedVersions, req.Filters)) {
+			return false
+		}
+	} else if !slices.Equal(req.ScanBodyVersions, req.ReleaseBodyVersions) || !slices.Equal(req.ScanReducedVersions, req.ReleaseReducedVersions) {
+		return false
 	}
 	return *req.Statistics == wantStats && *req.Scan == wantScan
+}
+
+func disjointUniqueVersions(a, b []string) bool {
+	seen := make(map[string]bool, len(a)+len(b))
+	for _, list := range [][]string{a, b} {
+		for _, vh := range list {
+			if vh == "" || seen[vh] {
+				return false
+			}
+			seen[vh] = true
+		}
+	}
+	return true
+}
+
+func filterVersions(list []string, filters map[string][]string) []string {
+	out := make([]string, 0, len(list))
+	for _, vh := range list {
+		if versionAllowed(vh, filters) {
+			out = append(out, vh)
+		}
+	}
+	return out
+}
+
+func isLowerHex64(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	for _, c := range s {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 func consistentPage(s SearchTrace) bool {
@@ -156,7 +263,7 @@ func wellFormed(entry TracedRank) bool {
 	if entry.Lookup {
 		return entry.Score == nil && entry.Cosine == nil && entry.ChunkOrdinal == nil
 	}
-	return entry.Score != nil && entry.Cosine != nil && entry.ChunkOrdinal != nil
+	return entry.Score != nil && entry.ChunkOrdinal != nil
 }
 
 func decided(s SearchTrace) bool {
@@ -176,7 +283,7 @@ func decided(s SearchTrace) bool {
 		return false
 	case len(s.Order) == 0:
 		return s.FirstCosine == nil && r.Abstain && r.Reason == "no_hits"
-	case s.FirstCosine == nil || *s.FirstCosine != *s.Order[0].Cosine:
+	case s.FirstCosine == nil || !finite(*s.FirstCosine) || s.Order[0].Lookup || s.Order[0].Cosine == nil || !finite(*s.Order[0].Cosine) || *s.FirstCosine != *s.Order[0].Cosine:
 		return false
 	case *s.FirstCosine < *s.Threshold:
 		return r.Abstain && r.Reason == "low_confidence"
@@ -198,4 +305,34 @@ func sameIntPtr(a, b *int) bool {
 
 func sameStringPtr(a, b *string) bool {
 	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
+}
+
+func tieLess(a, b TracedTieKey) bool {
+	if a.VersionOrder != b.VersionOrder {
+		return a.VersionOrder < b.VersionOrder
+	}
+	if n := slices.Compare(a.Order, b.Order); n != 0 {
+		return n < 0
+	}
+	return a.Citation < b.Citation
+}
+
+func handleVersion(raw string) (string, bool) {
+	vh, citation, ok := strings.Cut(raw, "#")
+	if !ok || citation == "" {
+		return "", false
+	}
+	parts := strings.Split(vh, ":")
+	return vh, len(parts) == 3 && parts[0] == "fw" && parts[1] != "" && parts[2] != ""
+}
+
+func versionAllowed(vh string, filters map[string][]string) bool {
+	parts := strings.Split(vh, ":")
+	if f := filters["frameworks"]; len(f) > 0 && !slices.Contains(f, parts[1]) {
+		return false
+	}
+	if f := filters["versions"]; len(f) > 0 && !slices.Contains(f, vh) {
+		return false
+	}
+	return true
 }

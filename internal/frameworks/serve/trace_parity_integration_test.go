@@ -32,6 +32,16 @@ func TestTraceSearch_MatchesSearchOnFixture(t *testing.T) {
 						traced, traceErr := e.TraceSearch(t.Context(), r, caller)
 						require.NoError(t, traceErr, "%s %s %s %q", engineName, callerName, modeName, query)
 						trace.assertProjection(t, e.project(caller).readable)
+						if traced.Request.WholeLookup {
+							require.Nil(t, traced.Request.QueryVectorRef)
+							require.Nil(t, traced.Request.ScanBodyVersions)
+							require.Nil(t, traced.Request.ScanReducedVersions)
+						} else {
+							require.NotNil(t, traced.Request.QueryVectorRef)
+							require.Len(t, *traced.Request.QueryVectorRef, 64)
+							require.NotNil(t, traced.Request.ScanBodyVersions)
+							require.NotNil(t, traced.Request.ScanReducedVersions)
+						}
 						response, searchErr := e.Search(t.Context(), r, caller)
 						require.Equal(t, searchErr, traced.Err)
 						require.Equal(t, response, traced.Response)

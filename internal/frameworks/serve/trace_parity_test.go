@@ -4,6 +4,7 @@ package serve
 
 import (
 	"context"
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -58,6 +59,7 @@ func consistentTrace() (SearchTrace, Response) {
 	yes := func(v bool) *bool { return &v }
 	str := func(v string) *string { return &v }
 	s1, s2, s3 := 1.0/61, 1.0/62, 1.0/63
+	vecRef := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	page := func() Response {
 		return Response{
 			Release: "20990101", AccessSetVersion: "invented", NextCursor: "invented-next",
@@ -69,17 +71,18 @@ func consistentTrace() (SearchTrace, Response) {
 		Response: page(),
 		Recipe:   TraceRecipe{Version: 2, DenseDepth: 50, LexicalDepth: 50, K: 60, DenseWeight: 1, LexicalWeight: .5},
 		Request: TraceRequest{
-			Filters: map[string][]string{}, BodyVersions: []string{"fw:fw-beta:1"}, ReducedVersions: []string{},
-			Path: "retrieval_2", Route: "ranked", Statistics: str("shared"), Scan: str("release"),
+			Filters: map[string][]string{}, ReleaseBodyVersions: []string{"fw:fw-beta:1"}, ReleaseReducedVersions: []string{},
+			ScanBodyVersions: []string{"fw:fw-beta:1"}, ScanReducedVersions: []string{},
+			Path: "retrieval_2", Route: "ranked", QueryVectorRef: &vecRef, Statistics: str("shared"), Scan: str("release"),
 		},
 		Decision:    "answer",
 		Threshold:   value(.5),
 		FirstCosine: value(.9),
 		Position:    1,
 		Global: []TracedControl{
-			{Handle: "fw:fw-beta:1#B-1", Free: true, TieKey: TracedTieKey{Order: []int{1}, Citation: "B-1"}, DenseChunk: 0, Cosine: .9, DenseRank: 1, DenseDepth: ordinal(50), LexicalDepth: 50, DenseKept: yes(true), DenseContribution: s1, Score: value(s1), Chunk: ordinal(0)},
-			{Handle: "fw:fw-beta:1#B-2", Free: true, TieKey: TracedTieKey{Order: []int{2}, Citation: "B-2"}, DenseChunk: 2, Cosine: .8, DenseRank: 2, DenseDepth: ordinal(50), LexicalDepth: 50, DenseKept: yes(true), DenseContribution: s2, Score: value(s2), Chunk: ordinal(2)},
-			{Handle: "fw:fw-beta:1#B-3", Free: true, TieKey: TracedTieKey{Order: []int{3}, Citation: "B-3"}, DenseChunk: 1, Cosine: .7, DenseRank: 3, DenseDepth: ordinal(50), LexicalDepth: 50, DenseKept: yes(true), DenseContribution: s3, Score: value(s3), Chunk: ordinal(1)},
+			{Handle: "fw:fw-beta:1#B-1", Free: true, TieKey: TracedTieKey{Order: []int{1}, Citation: "B-1"}, DenseChunk: ordinal(0), Cosine: value(.9), DenseRank: ordinal(1), DenseDepth: ordinal(50), LexicalDepth: 50, DenseKept: yes(true), DenseContribution: s1, Score: value(s1), Chunk: ordinal(0)},
+			{Handle: "fw:fw-beta:1#B-2", Free: true, TieKey: TracedTieKey{Order: []int{2}, Citation: "B-2"}, DenseChunk: ordinal(2), Cosine: value(.8), DenseRank: ordinal(2), DenseDepth: ordinal(50), LexicalDepth: 50, DenseKept: yes(true), DenseContribution: s2, Score: value(s2), Chunk: ordinal(2)},
+			{Handle: "fw:fw-beta:1#B-3", Free: true, TieKey: TracedTieKey{Order: []int{3}, Citation: "B-3"}, DenseChunk: ordinal(1), Cosine: value(.7), DenseRank: ordinal(3), DenseDepth: ordinal(50), LexicalDepth: 50, DenseKept: yes(true), DenseContribution: s3, Score: value(s3), Chunk: ordinal(1)},
 		},
 		Order: []TracedRank{
 			{Handle: "fw:fw-beta:1#B-1", Score: value(s1), Cosine: value(.9), ChunkOrdinal: ordinal(0), FillSource: "global"},
@@ -98,7 +101,7 @@ func lookupTrace() (SearchTrace, Response) {
 		Response: page(),
 		Recipe:   TraceRecipe{Version: 2, DenseDepth: 50, LexicalDepth: 50, K: 60, DenseWeight: 1, LexicalWeight: .5},
 		Request: TraceRequest{
-			Filters: map[string][]string{}, BodyVersions: []string{"fw:fw-beta:1"}, ReducedVersions: []string{},
+			Filters: map[string][]string{}, ReleaseBodyVersions: []string{"fw:fw-beta:1"}, ReleaseReducedVersions: []string{},
 			Path: "retrieval_2", Route: "lookup", WholeLookup: true,
 		},
 		Lookup:   true,
@@ -114,10 +117,15 @@ func TestTraceSearch_AcceptsAgreement(t *testing.T) {
 	require.NoError(t, agree(traced, response, nil))
 	empty := Response{Release: "20990101", Abstain: true, Reason: "no_hits"}
 	threshold, stats, scan := .5, "shared", "release"
+	vecRef := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	require.NoError(t, agree(SearchTrace{
-		Response:  empty,
-		Recipe:    TraceRecipe{Version: 2, DenseDepth: 50, LexicalDepth: 50, K: 60, DenseWeight: 1, LexicalWeight: .5},
-		Request:   TraceRequest{Filters: map[string][]string{}, BodyVersions: []string{"fw:fw-beta:1"}, ReducedVersions: []string{}, Path: "retrieval_2", Route: "ranked", Statistics: &stats, Scan: &scan},
+		Response: empty,
+		Recipe:   TraceRecipe{Version: 2, DenseDepth: 50, LexicalDepth: 50, K: 60, DenseWeight: 1, LexicalWeight: .5},
+		Request: TraceRequest{
+			Filters: map[string][]string{}, ReleaseBodyVersions: []string{"fw:fw-beta:1"}, ReleaseReducedVersions: []string{},
+			ScanBodyVersions: []string{"fw:fw-beta:1"}, ScanReducedVersions: []string{},
+			Path: "retrieval_2", Route: "ranked", QueryVectorRef: &vecRef, Statistics: &stats, Scan: &scan,
+		},
 		Decision:  "abstain",
 		Threshold: &threshold,
 		Global:    []TracedControl{},
@@ -154,6 +162,9 @@ func TestTraceSearch_RejectsDisagreement(t *testing.T) {
 		{"truncated order", false, func(s *SearchTrace, _ *Response) error { s.Order = s.Order[:2]; return nil }},
 		{"threshold missing", false, func(s *SearchTrace, _ *Response) error { s.Threshold = nil; return nil }},
 		{"first cosine", false, func(s *SearchTrace, _ *Response) error { s.FirstCosine = value(.8); return nil }},
+		{"nil leader cosine", false, func(s *SearchTrace, _ *Response) error { s.Order[0].Cosine = nil; return nil }},
+		{"nil leader and first cosine", false, func(s *SearchTrace, _ *Response) error { s.Order[0].Cosine = nil; s.FirstCosine = nil; return nil }},
+		{"nan first cosine", false, func(s *SearchTrace, _ *Response) error { s.FirstCosine = value(math.NaN()); return nil }},
 		{"threshold above leader", false, func(s *SearchTrace, _ *Response) error { s.Threshold = value(.95); return nil }},
 		{"abstain both", false, func(s *SearchTrace, r *Response) error {
 			s.Response.Abstain, s.Response.Reason, r.Abstain, r.Reason = true, "low_confidence", true, "low_confidence"

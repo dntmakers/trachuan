@@ -8,5 +8,6 @@ func ImplementationFiles() []string {
 		"internal/frameworks/serve/trace.go",
 		"internal/frameworks/serve/trace_parity.go",
 		"internal/frameworks/serve/trace_rules.go",
+		"internal/frameworks/serve/trace_types.go",
 	}
 }

@@ -4,98 +4,16 @@ package serve
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"math"
 	"slices"
+	"sort"
 
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/retrieval"
 )
-
-type TraceRecipe struct {
-	Version       int
-	DenseDepth    int
-	LexicalDepth  int
-	K             int
-	DenseWeight   float64
-	LexicalWeight float64
-}
-
-type TraceRequest struct {
-	Filters         map[string][]string
-	BodyVersions    []string
-	ReducedVersions []string
-	Path            string
-	Route           string
-	WholeLookup     bool
-	Pins            []string
-	Statistics      *string
-	Scan            *string
-}
-
-type TracedTieKey struct {
-	VersionOrder int
-	Order        []int
-	Citation     string
-}
-
-type TracedControl struct {
-	Handle              string
-	Free                bool
-	TieKey              TracedTieKey
-	DenseChunk          int
-	Cosine              float64
-	LexicalChunk        *int
-	BM25                *float64
-	DenseRank           int
-	LexicalRank         *int
-	EffectiveRank       *int
-	DenseDepth          *int
-	LexicalDepth        int
-	DenseKept           *bool
-	LexicalKept         *bool
-	DenseContribution   float64
-	LexicalContribution float64
-	Base                *float64
-	Floor               *float64
-	Credit              *float64
-	Score               *float64
-	Chunk               *int
-}
-
-type TracedFamily struct {
-	Handle     string
-	Family     string
-	Position   int
-	Deferred   *bool
-	Capped     *bool
-	Removed    bool
-	FillSource *string
-}
-
-type TracedRank struct {
-	Handle       string
-	Lookup       bool
-	Score        *float64
-	Cosine       *float64
-	ChunkOrdinal *int
-	FillSource   string
-}
-
-type SearchTrace struct {
-	Response    Response
-	Err         error
-	Recipe      TraceRecipe
-	Request     TraceRequest
-	Lookup      bool
-	Decision    string
-	Global      []TracedControl
-	Restricted  []TracedControl
-	Families    []TracedFamily
-	Cap         *int
-	Removed     []string
-	Order       []TracedRank
-	Position    int
-	FirstCosine *float64
-	Threshold   *float64
-}
 
 type traceVersion struct {
 	v   version
@@ -106,7 +24,7 @@ func (e *Engine) TraceSearch(ctx context.Context, request Request, caller Caller
 	run, err := e.search(ctx, request, caller, nil)
 	traced := e.observe(run, err)
 	response, searchErr := e.Search(ctx, request, caller)
-	if disagreement := agree(traced, response, searchErr); disagreement != nil {
+	if disagreement := e.agreeTrace(traced, request, caller, response, searchErr); disagreement != nil {
 		return SearchTrace{}, disagreement
 	}
 	return traced, nil
@@ -118,23 +36,18 @@ func (e *Engine) observe(run searchRun, err error) SearchTrace {
 		return traced
 	}
 	versions := make(map[int64]traceVersion, len(e.versions))
-	bodyVersions := []string{}
-	reducedVersions := []string{}
+	releaseBody, releaseReduced := []string{}, []string{}
 	for i, v := range e.versions {
 		versions[v.id] = traceVersion{v: v, pos: i}
 		if run.projection.allowed[v.id] {
-			bodyVersions = append(bodyVersions, v.handle)
+			releaseBody = append(releaseBody, v.handle)
 		} else {
-			reducedVersions = append(reducedVersions, v.handle)
+			releaseReduced = append(releaseReduced, v.handle)
 		}
 	}
 	traced.Recipe = TraceRecipe{
-		Version:       e.recipe.Version,
-		DenseDepth:    e.recipe.DenseDepth,
-		LexicalDepth:  e.recipe.LexicalDepth,
-		K:             e.recipe.RRF.K,
-		DenseWeight:   e.recipe.RRF.DenseWeight,
-		LexicalWeight: e.recipe.RRF.LexicalWeight,
+		Version: e.recipe.Version, DenseDepth: e.recipe.DenseDepth, LexicalDepth: e.recipe.LexicalDepth,
+		K: e.recipe.RRF.K, DenseWeight: e.recipe.RRF.DenseWeight, LexicalWeight: e.recipe.RRF.LexicalWeight,
 	}
 	licensed := run.projection.licensedPath
 	path := "retrieval_2"
@@ -142,24 +55,21 @@ func (e *Engine) observe(run searchRun, err error) SearchTrace {
 		path = "licensed"
 	}
 	traced.Request = TraceRequest{
-		Filters:         cloneFilters(run.request.Filters),
-		BodyVersions:    bodyVersions,
-		ReducedVersions: reducedVersions,
-		Path:            path,
-		WholeLookup:     run.route.whole,
+		Filters: cloneFilters(run.request.Filters), ReleaseBodyVersions: releaseBody, ReleaseReducedVersions: releaseReduced,
+		Path: path, WholeLookup: run.route.whole,
 	}
 	traced.Lookup, traced.Position = run.lookup, run.position
 	traced.Decision = "answer"
 	if run.response.Abstain {
 		traced.Decision = "abstain"
 	}
-	if run.threshold != nil {
-		threshold := *run.threshold
+	if !run.lookup {
+		threshold := run.threshold
 		traced.Threshold = &threshold
-	}
-	if !run.lookup && len(run.ranks.hits) > 0 {
-		cosine := run.ranks.hits[0].cosine
-		traced.FirstCosine = &cosine
+		if len(run.ranks.hits) > 0 {
+			cosine := run.ranks.hits[0].cosine
+			traced.FirstCosine = &cosine
+		}
 	}
 	controls := run.route.scan
 	if controls == nil {
@@ -177,74 +87,24 @@ func (e *Engine) observe(run searchRun, err error) SearchTrace {
 		}
 		return traced
 	}
-	stats := "shared"
+	traced.Request.ScanBodyVersions = versionHandles(run.projection.readable, versions)
+	traced.Request.ScanReducedVersions = versionHandles(run.projection.reduced, versions)
+	traced.Request.QueryVectorRef = queryVectorRef(run.vector)
+	stats, scan := "shared", "release"
 	if licensed {
 		stats = "local"
+		if len(run.request.Filters) > 0 {
+			scan = "filtered"
+		}
 	}
-	scan := "release"
-	if licensed && len(run.request.Filters) > 0 {
-		scan = "filtered"
-	}
-	traced.Request.Statistics = &stats
-	traced.Request.Scan = &scan
+	traced.Request.Statistics, traced.Request.Scan = &stats, &scan
 	traced.Global = e.observePass(run.ranks.global, controls, versions, licensed)
 	if licensed {
-		pins := make([]string, 0, len(run.route.pins))
-		for _, pin := range run.route.pins {
-			pins = append(pins, handleOf(pin.controlID))
-		}
-		traced.Request.Pins = pins
-		if len(pins) > 0 {
-			traced.Request.Route = "pins"
-		} else {
-			traced.Request.Route = "ranked"
-		}
-		capLimit := e.recipe.DenseDepth + e.recipe.LexicalDepth
-		traced.Cap = &capLimit
-		removedSet := make(map[int64]bool, len(run.ranks.removed))
-		traced.Removed = make([]string, 0, len(run.ranks.removed))
-		for _, id := range run.ranks.removed {
-			removedSet[id] = true
-			traced.Removed = append(traced.Removed, handleOf(id))
-		}
-		familySource := make(map[int64]string, len(run.ranks.family))
-		traced.Families = make([]TracedFamily, 0, len(run.ranks.family))
-		for _, f := range run.ranks.family {
-			deferred, capped := f.deferred, f.capped
-			entry := TracedFamily{
-				Handle:   handleOf(f.controlID),
-				Family:   f.family,
-				Position: f.position,
-				Deferred: &deferred,
-				Capped:   &capped,
-				Removed:  removedSet[f.controlID],
-			}
-			if f.source != "" {
-				src := f.source
-				entry.FillSource = &src
-				familySource[f.controlID] = f.source
-			}
-			traced.Families = append(traced.Families, entry)
-		}
-		traced.Order = make([]TracedRank, 0, len(run.ranks.hits))
-		for _, r := range run.ranks.hits {
-			if r.lookup {
-				traced.Order = append(traced.Order, TracedRank{Handle: handleOf(r.controlID), Lookup: true, FillSource: "pin"})
-				continue
-			}
-			score, cosine, ordinal := r.score, r.cosine, r.ordinal
-			traced.Order = append(traced.Order, TracedRank{
-				Handle:       handleOf(r.controlID),
-				Score:        &score,
-				Cosine:       &cosine,
-				ChunkOrdinal: &ordinal,
-				FillSource:   familySource[r.controlID],
-			})
-		}
+		e.observeLicensed(&traced, run, controls, versions, handleOf)
 		return traced
 	}
 	traced.Request.Route = "ranked"
-	if run.ranks.restricted != nil {
+	if run.ranks.hasRestricted {
 		traced.Restricted = e.observePass(run.ranks.restricted, run.route.controls, versions, false)
 	}
 	traced.Order = make([]TracedRank, 0, len(run.ranks.hits))
@@ -255,79 +115,216 @@ func (e *Engine) observe(run searchRun, err error) SearchTrace {
 		}
 		score, cosine, ordinal := r.score, r.cosine, r.ordinal
 		traced.Order = append(traced.Order, TracedRank{
-			Handle:       handleOf(r.controlID),
-			Score:        &score,
-			Cosine:       &cosine,
-			ChunkOrdinal: &ordinal,
-			FillSource:   src,
+			Handle: handleOf(r.controlID), Score: &score, Cosine: &cosine, ChunkOrdinal: &ordinal, FillSource: src,
 		})
 	}
 	return traced
 }
 
-func (e *Engine) observePass(pass *rankPass, controls map[int64]*control, versions map[int64]traceVersion, licensed bool) []TracedControl {
-	if pass == nil {
-		return []TracedControl{}
+func (e *Engine) observeLicensed(traced *SearchTrace, run searchRun, controls map[int64]*control, versions map[int64]traceVersion, handleOf func(int64) string) {
+	pins := make([]string, 0, len(run.route.pins))
+	pinSet := make(map[int64]bool, len(run.route.pins))
+	for _, pin := range run.route.pins {
+		pins = append(pins, handleOf(pin.controlID))
+		pinSet[pin.controlID] = true
 	}
+	traced.Request.Pins = pins
+	if len(pins) > 0 {
+		traced.Request.Route = "pins"
+	} else {
+		traced.Request.Route = "ranked"
+	}
+	capLimit := e.recipe.DenseDepth + e.recipe.LexicalDepth
+	traced.Cap = &capLimit
+	sorted := run.ranks.global.hits
+	limit := min(len(sorted), capLimit)
+	counts := map[string]int{}
+	var firstIDs, deferredIDs []int64
+	deferredAt := make([]int, len(sorted))
+	families := make([]TracedFamily, len(sorted))
+	for i, hit := range sorted {
+		v := versions[controls[hit.controlID].versionID].v
+		family := steprecipe.RetrievalFamily(v.info.Code, v.cisBenchmark)
+		counts[family]++
+		pos := counts[family]
+		deferred := pos > 4
+		families[i] = TracedFamily{Handle: handleOf(hit.controlID), Family: family, Position: pos, Deferred: &deferred}
+		if pos <= 4 {
+			if len(firstIDs) < limit {
+				firstIDs = append(firstIDs, hit.controlID)
+			}
+		} else {
+			deferredAt[i] = len(deferredIDs) + 1
+			if len(deferredIDs) < limit {
+				deferredIDs = append(deferredIDs, hit.controlID)
+			}
+		}
+	}
+	deferredKeep := limit - len(firstIDs)
+	keptFirst := make(map[int64]bool, len(firstIDs))
+	for _, id := range firstIDs {
+		keptFirst[id] = true
+	}
+	familySource := make(map[int64]string, limit)
+	for i, hit := range sorted {
+		capped := false
+		if !*families[i].Deferred {
+			if keptFirst[hit.controlID] {
+				src := "primary"
+				families[i].FillSource = &src
+				familySource[hit.controlID] = src
+			} else {
+				capped = true
+			}
+		} else if deferredAt[i] > 0 && deferredAt[i] <= deferredKeep {
+			src := "deferred"
+			families[i].FillSource = &src
+			familySource[hit.controlID] = src
+		} else {
+			capped = true
+		}
+		families[i].Capped = &capped
+		families[i].Removed = !capped && pinSet[hit.controlID]
+	}
+	removed := []string{}
+	for _, id := range append(firstIDs, deferredIDs[:deferredKeep]...) {
+		if pinSet[id] {
+			removed = append(removed, handleOf(id))
+		}
+	}
+	traced.Families, traced.Removed = families, removed
+	traced.Order = make([]TracedRank, 0, len(run.ranks.hits))
+	for _, r := range run.ranks.hits {
+		if r.lookup {
+			traced.Order = append(traced.Order, TracedRank{Handle: handleOf(r.controlID), Lookup: true, FillSource: "pin"})
+			continue
+		}
+		score, cosine, ordinal := r.score, r.cosine, r.ordinal
+		traced.Order = append(traced.Order, TracedRank{
+			Handle: handleOf(r.controlID), Score: &score, Cosine: &cosine, ChunkOrdinal: &ordinal, FillSource: familySource[r.controlID],
+		})
+	}
+}
+
+func (e *Engine) observePass(pass rankPass, controls map[int64]*control, versions map[int64]traceVersion, licensed bool) []TracedControl {
 	lexRank := make(map[int64]int, len(pass.lex))
 	lexCand := make(map[int64]candidate, len(pass.lex))
 	for i, c := range pass.lex {
 		lexRank[c.controlID] = i + 1
 		lexCand[c.controlID] = c
 	}
-	out := make([]TracedControl, 0, len(pass.dense))
+	emitted := make(map[int64]bool, len(pass.dense))
+	out := make([]TracedControl, 0, len(controls))
 	for i, d := range pass.dense {
-		c := controls[d.controlID]
-		vi := versions[c.versionID]
-		order := []int{}
-		if len(c.order) > 0 {
-			order = slices.Clone(c.order)
+		emitted[d.controlID] = true
+		rank := i + 1
+		out = append(out, e.observeControl(controls[d.controlID], versions, &d, &rank, lexCand, lexRank, pass, licensed))
+	}
+	missing := make([]*control, 0, max(0, len(controls)-len(emitted)))
+	for id, c := range controls {
+		if !emitted[id] {
+			missing = append(missing, c)
 		}
-		entry := TracedControl{
-			Handle:       controlHandle(vi.v, c),
-			Free:         vi.v.info.Access == "free",
-			TieKey:       TracedTieKey{VersionOrder: vi.pos, Order: order, Citation: c.citation},
-			DenseChunk:   d.ordinal,
-			Cosine:       d.cosine,
-			DenseRank:    i + 1,
-			LexicalDepth: e.recipe.LexicalDepth,
+	}
+	sort.Slice(missing, func(i, j int) bool {
+		return tieLess(controlTieKey(missing[i], versions), controlTieKey(missing[j], versions))
+	})
+	for _, c := range missing {
+		out = append(out, e.observeControl(c, versions, nil, nil, lexCand, lexRank, pass, licensed))
+	}
+	return out
+}
+
+func (e *Engine) observeControl(c *control, versions map[int64]traceVersion, dense *candidate, denseRank *int, lexCand map[int64]candidate, lexRank map[int64]int, pass rankPass, licensed bool) TracedControl {
+	vi := versions[c.versionID]
+	entry := TracedControl{
+		Handle: controlHandle(vi.v, c), Free: vi.v.info.Access == "free",
+		TieKey: controlTieKey(c, versions), LexicalDepth: e.recipe.LexicalDepth,
+	}
+	if dense != nil {
+		chunk, cosine, rank := dense.ordinal, dense.cosine, *denseRank
+		entry.DenseChunk, entry.Cosine, entry.DenseRank = &chunk, &cosine, &rank
+	}
+	if lc, ok := lexCand[c.id]; ok {
+		bm25, chunk, rank := lc.bm25, lc.ordinal, lexRank[c.id]
+		entry.BM25, entry.LexicalChunk, entry.LexicalRank = &bm25, &chunk, &rank
+	}
+	if licensed {
+		eff := pass.effective[c.id]
+		if eff > 0 {
+			er, kept := eff, eff <= e.recipe.LexicalDepth
+			entry.EffectiveRank, entry.LexicalKept = &er, &kept
 		}
-		if lc, ok := lexCand[d.controlID]; ok {
-			bm25, chunk, rank := lc.bm25, lc.ordinal, lexRank[d.controlID]
-			entry.BM25, entry.LexicalChunk, entry.LexicalRank = &bm25, &chunk, &rank
-		}
-		if licensed {
-			eff := pass.effective[d.controlID]
-			if eff > 0 {
-				er, kept := eff, eff <= e.recipe.LexicalDepth
-				entry.EffectiveRank, entry.LexicalKept = &er, &kept
-			}
-			base, floor, credit := e.recipe.licensedComponents(i+1, eff)
-			score, chunk := base+credit, d.ordinal
+		if dense != nil {
+			base, floor, credit := traceLicensedScores(e.recipe, *denseRank, eff)
+			score, chunk := base+credit, dense.ordinal
 			entry.Base, entry.Floor, entry.Credit = &base, &floor, &credit
 			entry.DenseContribution, entry.LexicalContribution = base, credit
 			entry.Score, entry.Chunk = &score, &chunk
-		} else {
-			dd, dKept := e.recipe.DenseDepth, i+1 <= e.recipe.DenseDepth
-			entry.DenseDepth, entry.DenseKept = &dd, &dKept
-			if dKept {
-				entry.DenseContribution = retrieval.ReciprocalRank(e.recipe.RRF.K, i+1, e.recipe.RRF.DenseWeight)
-			}
-			if entry.LexicalRank != nil {
-				lKept := *entry.LexicalRank <= e.recipe.LexicalDepth
-				entry.LexicalKept = &lKept
-				if lKept {
-					entry.LexicalContribution = retrieval.ReciprocalRank(e.recipe.RRF.K, *entry.LexicalRank, e.recipe.RRF.LexicalWeight)
-				}
-			}
-			if fused := pass.fused[d.controlID]; fused != nil {
-				score, chunk := fused.score, fused.ordinal
-				entry.Score, entry.Chunk = &score, &chunk
-			}
 		}
-		out = append(out, entry)
+		return entry
+	}
+	dd := e.recipe.DenseDepth
+	entry.DenseDepth = &dd
+	if dense != nil {
+		dKept := *denseRank <= dd
+		entry.DenseKept = &dKept
+		if dKept {
+			entry.DenseContribution = retrieval.ReciprocalRank(e.recipe.RRF.K, *denseRank, e.recipe.RRF.DenseWeight)
+		}
+	}
+	if entry.LexicalRank != nil {
+		lKept := *entry.LexicalRank <= e.recipe.LexicalDepth
+		entry.LexicalKept = &lKept
+		if lKept {
+			entry.LexicalContribution = retrieval.ReciprocalRank(e.recipe.RRF.K, *entry.LexicalRank, e.recipe.RRF.LexicalWeight)
+		}
+	}
+	if fused := pass.fused[c.id]; fused != nil {
+		score, chunk := fused.score, fused.ordinal
+		entry.Score, entry.Chunk = &score, &chunk
+	}
+	return entry
+}
+
+func traceLicensedScores(r recipe, d, l int) (float64, float64, float64) {
+	recip := func(rank int) float64 { return r.RRF.DenseWeight / float64(r.RRF.K+rank) }
+	base := recip(d)
+	floor := max(base, recip(r.LexicalDepth+1))
+	if l == 0 || l >= d || l > r.LexicalDepth {
+		return base, floor, 0
+	}
+	return base, floor, r.RRF.LexicalWeight * max(0, recip(l)-floor)
+}
+
+func controlTieKey(c *control, versions map[int64]traceVersion) TracedTieKey {
+	order := []int{}
+	if len(c.order) > 0 {
+		order = slices.Clone(c.order)
+	}
+	return TracedTieKey{VersionOrder: versions[c.versionID].pos, Order: order, Citation: c.citation}
+}
+
+func versionHandles(ids []int64, versions map[int64]traceVersion) []string {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, versions[id].v.handle)
 	}
 	return out
+}
+
+func queryVectorRef(values []float32) *string {
+	if len(values) == 0 {
+		return nil
+	}
+	h := sha256.New()
+	var buf [4]byte
+	for _, v := range values {
+		binary.LittleEndian.PutUint32(buf[:], math.Float32bits(v))
+		_, _ = h.Write(buf[:])
+	}
+	ref := hex.EncodeToString(h.Sum(nil))
+	return &ref
 }
 
 func cloneFilters(filters map[string][]string) map[string][]string {

@@ -3,7 +3,7 @@ package serve
 func (e *Engine) rankFiltered(chunks []candidate, controls, allowed map[int64]*control) rankResult {
 	global := e.rank(chunks, controls)
 	if len(allowed) == len(controls) {
-		return rankResult{hits: global.hits, global: &global, globalCount: len(global.hits)}
+		return rankResult{hits: global.hits, global: global, globalCount: len(global.hits)}
 	}
 	result := make([]ranked, 0, len(global.hits))
 	seen := map[int64]bool{}
@@ -26,5 +26,5 @@ func (e *Engine) rankFiltered(chunks []candidate, controls, allowed map[int64]*c
 			result = append(result, hit)
 		}
 	}
-	return rankResult{hits: result, global: &global, restricted: &local, globalCount: globalCount}
+	return rankResult{hits: result, global: global, restricted: local, hasRestricted: true, globalCount: globalCount}
 }

@@ -6,46 +6,57 @@ import (
 	"reflect"
 	"slices"
 	"sort"
-	"strings"
-
-	"danny.vn/trachuan/internal/retrieval"
 )
 
 func consistentRanked(s SearchTrace) bool {
 	if s.Global == nil {
 		return false
 	}
-	versions := make(map[string]bool, len(s.Request.BodyVersions)+len(s.Request.ReducedVersions))
-	for _, vh := range s.Request.BodyVersions {
-		versions[vh] = true
+	scanVersions := make(map[string]bool, len(s.Request.ScanBodyVersions)+len(s.Request.ScanReducedVersions))
+	for _, vh := range s.Request.ScanBodyVersions {
+		scanVersions[vh] = true
 	}
-	for _, vh := range s.Request.ReducedVersions {
-		versions[vh] = true
+	for _, vh := range s.Request.ScanReducedVersions {
+		scanVersions[vh] = true
 	}
 	licensed := s.Request.Path == "licensed"
-	if !consistentPass(s.Global, s.Recipe, versions, s.Request.Filters, licensed, licensed) {
+	if !consistentPass(s.Global, s.Recipe, scanVersions, s.Request.Filters, licensed, licensed) {
 		return false
 	}
 	if licensed {
 		return consistentLicensed(s)
 	}
-	return consistentRetrievalTwo(s, versions)
+	return consistentRetrievalTwo(s, scanVersions)
 }
 
 func consistentPass(pass []TracedControl, r TraceRecipe, versions map[string]bool, filters map[string][]string, licensed, checkFilters bool) bool {
 	seen := make(map[string]bool, len(pass))
 	lex := make([]TracedControl, 0, len(pass))
+	denseEnded := false
 	for i, c := range pass {
 		vh, ok := handleVersion(c.Handle)
-		if !ok || !versions[vh] || seen[c.Handle] || c.DenseRank != i+1 || c.DenseChunk < 0 || c.TieKey.Order == nil || !finite(c.Cosine) || c.Cosine < -1 || c.Cosine > 1 {
+		if !ok || !versions[vh] || seen[c.Handle] || c.TieKey.Order == nil {
 			return false
 		}
 		if checkFilters && !versionAllowed(vh, filters) {
 			return false
 		}
 		seen[c.Handle] = true
-		if i > 0 && !(pass[i-1].Cosine > c.Cosine || (pass[i-1].Cosine == c.Cosine && tieLess(pass[i-1].TieKey, c.TieKey))) {
-			return false
+		if c.DenseRank == nil {
+			denseEnded = true
+			if c.DenseChunk != nil || c.Cosine != nil || c.DenseKept != nil || c.DenseContribution != 0 {
+				return false
+			}
+			if i > 0 && pass[i-1].DenseRank == nil && !tieLess(pass[i-1].TieKey, c.TieKey) {
+				return false
+			}
+		} else {
+			if denseEnded || *c.DenseRank != i+1 || c.DenseChunk == nil || *c.DenseChunk < 0 || c.Cosine == nil || !finite(*c.Cosine) || *c.Cosine < -1 || *c.Cosine > 1 {
+				return false
+			}
+			if i > 0 && !(*pass[i-1].Cosine > *c.Cosine || (*pass[i-1].Cosine == *c.Cosine && tieLess(pass[i-1].TieKey, c.TieKey))) {
+				return false
+			}
 		}
 		if c.BM25 == nil {
 			if c.LexicalChunk != nil || c.LexicalRank != nil || c.EffectiveRank != nil || c.LexicalKept != nil || c.LexicalContribution != 0 {
@@ -80,15 +91,14 @@ func consistentPass(pass []TracedControl, r TraceRecipe, versions map[string]boo
 			}
 		}
 	}
-	rec := recipe{Version: r.Version, DenseDepth: r.DenseDepth, LexicalDepth: r.LexicalDepth}
-	rec.RRF.K, rec.RRF.DenseWeight, rec.RRF.LexicalWeight = r.K, r.DenseWeight, r.LexicalWeight
-	rankOne := retrieval.ReciprocalRank(r.K, 1, r.DenseWeight)
+	rankOne := r.DenseWeight / float64(r.K+1)
+	cutFloor := r.DenseWeight / float64(r.K+r.LexicalDepth+1)
 	for _, c := range pass {
 		if c.LexicalDepth != r.LexicalDepth {
 			return false
 		}
 		if licensed {
-			if !consistentLicensedControl(c, rec, r, wantEff[c.Handle], rankOne) {
+			if !consistentLicensedControl(c, r, wantEff[c.Handle], rankOne, cutFloor) {
 				return false
 			}
 		} else if !consistentRetrievalTwoControl(c, r) {
@@ -98,7 +108,17 @@ func consistentPass(pass []TracedControl, r TraceRecipe, versions map[string]boo
 	return true
 }
 
-func consistentLicensedControl(c TracedControl, rec recipe, r TraceRecipe, eff int, rankOne float64) bool {
+func expectedLicensedScores(r TraceRecipe, d, l int) (float64, float64, float64) {
+	recip := func(rank int) float64 { return r.DenseWeight / float64(r.K+rank) }
+	base := recip(d)
+	floor := max(base, recip(r.LexicalDepth+1))
+	if l == 0 || l >= d || l > r.LexicalDepth {
+		return base, floor, 0
+	}
+	return base, floor, r.LexicalWeight * max(0, recip(l)-floor)
+}
+
+func consistentLicensedControl(c TracedControl, r TraceRecipe, eff int, rankOne, cutFloor float64) bool {
 	if c.DenseDepth != nil || c.DenseKept != nil {
 		return false
 	}
@@ -107,25 +127,31 @@ func consistentLicensedControl(c TracedControl, rec recipe, r TraceRecipe, eff i
 			return false
 		}
 	}
-	base, floor, credit := rec.licensedComponents(c.DenseRank, eff)
-	if floor < base || credit < 0 || ((eff == 0 || eff >= c.DenseRank || eff > r.LexicalDepth) && credit != 0) || credit > r.LexicalWeight*max(0, rankOne-base) {
+	if c.DenseRank == nil {
+		return c.Base == nil && c.Floor == nil && c.Credit == nil && c.Score == nil && c.Chunk == nil &&
+			c.DenseContribution == 0 && c.LexicalContribution == 0
+	}
+	base, floor, credit := expectedLicensedScores(r, *c.DenseRank, eff)
+	if floor < base || floor < cutFloor || credit < 0 || ((eff == 0 || eff >= *c.DenseRank || eff > r.LexicalDepth) && credit != 0) || credit > r.LexicalWeight*max(0, rankOne-base) {
 		return false
 	}
 	return sameFloat(c.Base, base) && sameFloat(c.Floor, floor) && sameFloat(c.Credit, credit) &&
-		c.DenseContribution == base && c.LexicalContribution == credit && sameFloat(c.Score, base+credit) && sameInt(c.Chunk, c.DenseChunk)
+		c.DenseContribution == base && c.LexicalContribution == credit && sameFloat(c.Score, base+credit) && sameInt(c.Chunk, *c.DenseChunk)
 }
 
 func consistentRetrievalTwoControl(c TracedControl, r TraceRecipe) bool {
 	if c.EffectiveRank != nil || c.Base != nil || c.Floor != nil || c.Credit != nil || !sameInt(c.DenseDepth, r.DenseDepth) {
 		return false
 	}
-	dKept := c.DenseRank <= r.DenseDepth
-	if c.DenseKept == nil || *c.DenseKept != dKept {
-		return false
-	}
-	dContrib := 0.0
-	if dKept {
-		dContrib = retrieval.ReciprocalRank(r.K, c.DenseRank, r.DenseWeight)
+	dKept, dContrib := false, 0.0
+	if c.DenseRank != nil {
+		dKept = *c.DenseRank <= r.DenseDepth
+		if c.DenseKept == nil || *c.DenseKept != dKept {
+			return false
+		}
+		if dKept {
+			dContrib = r.DenseWeight / float64(r.K+*c.DenseRank)
+		}
 	}
 	lKept, lContrib := false, 0.0
 	if c.LexicalRank != nil {
@@ -134,14 +160,15 @@ func consistentRetrievalTwoControl(c TracedControl, r TraceRecipe) bool {
 			return false
 		}
 		if lKept {
-			lContrib = retrieval.ReciprocalRank(r.K, *c.LexicalRank, r.LexicalWeight)
+			lContrib = r.LexicalWeight / float64(r.K+*c.LexicalRank)
 		}
 	}
 	if c.DenseContribution != dContrib || c.LexicalContribution != lContrib {
 		return false
 	}
 	if dKept || lKept {
-		return sameFloat(c.Score, dContrib+lContrib) && sameInt(c.Chunk, expectedRetrievalTwoChunk(c))
+		wantChunk, ok := expectedRetrievalTwoChunk(c)
+		return ok && sameFloat(c.Score, dContrib+lContrib) && sameInt(c.Chunk, wantChunk)
 	}
 	return c.Score == nil && c.Chunk == nil
 }
@@ -205,10 +232,15 @@ func consistentLicensed(s SearchTrace) bool {
 	if s.Restricted != nil || s.Families == nil || s.Removed == nil || !sameInt(s.Cap, s.Recipe.DenseDepth+s.Recipe.LexicalDepth) {
 		return false
 	}
-	sorted := slices.Clone(s.Global)
+	sorted := make([]TracedControl, 0, len(s.Global))
+	for _, c := range s.Global {
+		if c.DenseRank != nil {
+			sorted = append(sorted, c)
+		}
+	}
 	sort.Slice(sorted, func(i, j int) bool {
 		if *sorted[i].Score == *sorted[j].Score {
-			return sorted[i].DenseRank < sorted[j].DenseRank
+			return *sorted[i].DenseRank < *sorted[j].DenseRank
 		}
 		return *sorted[i].Score > *sorted[j].Score
 	})
@@ -291,20 +323,23 @@ func consistentLicensed(s SearchTrace) bool {
 	return slices.Equal(s.Removed, wantRemoved) && equalOrder(s.Order, wantOrder)
 }
 
-func expectedRetrievalTwoChunk(c TracedControl) int {
-	if c.DenseContribution > 0 && c.LexicalContribution > 0 && c.LexicalChunk != nil && *c.LexicalChunk != c.DenseChunk {
+func expectedRetrievalTwoChunk(c TracedControl) (int, bool) {
+	if c.DenseContribution > 0 && c.LexicalContribution > 0 && c.DenseChunk != nil && c.LexicalChunk != nil && *c.LexicalChunk != *c.DenseChunk {
 		if c.LexicalContribution > c.DenseContribution {
-			return *c.LexicalChunk
+			return *c.LexicalChunk, true
 		}
 		if c.LexicalContribution == c.DenseContribution {
-			return min(c.DenseChunk, *c.LexicalChunk)
+			return min(*c.DenseChunk, *c.LexicalChunk), true
 		}
-		return c.DenseChunk
+		return *c.DenseChunk, true
 	}
-	if c.DenseContribution > 0 {
-		return c.DenseChunk
+	if c.DenseContribution > 0 && c.DenseChunk != nil {
+		return *c.DenseChunk, true
 	}
-	return *c.LexicalChunk
+	if c.LexicalContribution > 0 && c.LexicalChunk != nil {
+		return *c.LexicalChunk, true
+	}
+	return 0, false
 }
 
 func fusedOrder(pass []TracedControl, source string) []TracedRank {
@@ -328,41 +363,16 @@ func fusedOrder(pass []TracedControl, source string) []TracedRank {
 }
 
 func controlToRank(c TracedControl, source string) TracedRank {
-	score, cosine, chunk := *c.Score, c.Cosine, *c.Chunk
-	return TracedRank{Handle: c.Handle, Score: &score, Cosine: &cosine, ChunkOrdinal: &chunk, FillSource: source}
+	score, chunk := *c.Score, *c.Chunk
+	rank := TracedRank{Handle: c.Handle, Score: &score, ChunkOrdinal: &chunk, FillSource: source}
+	if c.Cosine != nil {
+		cosine := *c.Cosine
+		rank.Cosine = &cosine
+	}
+	return rank
 }
 
 func sameProjectedInput(a, b TracedControl) bool {
-	return a.Free == b.Free && reflect.DeepEqual(a.TieKey, b.TieKey) && a.DenseChunk == b.DenseChunk &&
-		a.Cosine == b.Cosine && sameIntPtr(a.LexicalChunk, b.LexicalChunk) && sameFloatPtr(a.BM25, b.BM25)
-}
-
-func tieLess(a, b TracedTieKey) bool {
-	if a.VersionOrder != b.VersionOrder {
-		return a.VersionOrder < b.VersionOrder
-	}
-	if n := slices.Compare(a.Order, b.Order); n != 0 {
-		return n < 0
-	}
-	return a.Citation < b.Citation
-}
-
-func handleVersion(raw string) (string, bool) {
-	vh, citation, ok := strings.Cut(raw, "#")
-	if !ok || citation == "" {
-		return "", false
-	}
-	parts := strings.Split(vh, ":")
-	return vh, len(parts) == 3 && parts[0] == "fw" && parts[1] != "" && parts[2] != ""
-}
-
-func versionAllowed(vh string, filters map[string][]string) bool {
-	parts := strings.Split(vh, ":")
-	if f := filters["frameworks"]; len(f) > 0 && !slices.Contains(f, parts[1]) {
-		return false
-	}
-	if f := filters["versions"]; len(f) > 0 && !slices.Contains(f, vh) {
-		return false
-	}
-	return true
+	return a.Free == b.Free && reflect.DeepEqual(a.TieKey, b.TieKey) && sameIntPtr(a.DenseChunk, b.DenseChunk) &&
+		sameFloatPtr(a.Cosine, b.Cosine) && sameIntPtr(a.LexicalChunk, b.LexicalChunk) && sameFloatPtr(a.BM25, b.BM25)
 }
