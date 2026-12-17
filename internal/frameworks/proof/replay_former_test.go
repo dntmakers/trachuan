@@ -315,11 +315,13 @@ func TestFormerReplay_RejectsInputMismatches(t *testing.T) {
 			Order:    []serve.TracedRank{{Handle: "fw:fw-alpha:2#A-1", Lookup: true, FillSource: "lookup"}},
 		}
 	}
-	_, captureErr := CaptureFormerRequest(FormerCase{ID: "case-lookup", Query: "fw-alpha A-3"}, FormerCallerFreeOnly, serve.Request{Query: "fw-alpha A-3"}, wholeLookupTrace("fw-alpha A-1"), pool)
-	require.ErrorIs(t, captureErr, ErrFormerReplayTrace)
-	otherReleasePool := FormerPoolIdentity{Release: "20990102", Versions: slices.Clone(pool.Versions)}
-	_, captureErr = CaptureFormerRequest(FormerCase{ID: "case-lookup", Query: "fw-alpha A-1"}, FormerCallerFreeOnly, serve.Request{Query: "fw-alpha A-1"}, wholeLookupTrace("fw-alpha A-1"), otherReleasePool)
-	require.ErrorIs(t, captureErr, ErrFormerReplayTrace)
+	t.Run("capture", func(t *testing.T) {
+		_, captureErr := CaptureFormerRequest(FormerCase{ID: "case-lookup", Query: "fw-alpha A-3"}, FormerCallerFreeOnly, serve.Request{Query: "fw-alpha A-3"}, wholeLookupTrace("fw-alpha A-1"), pool)
+		require.ErrorIs(t, captureErr, ErrFormerReplayTrace)
+		otherReleasePool := FormerPoolIdentity{Release: "20990102", Versions: slices.Clone(pool.Versions)}
+		_, captureErr = CaptureFormerRequest(FormerCase{ID: "case-lookup", Query: "fw-alpha A-1"}, FormerCallerFreeOnly, serve.Request{Query: "fw-alpha A-1"}, wholeLookupTrace("fw-alpha A-1"), otherReleasePool)
+		require.ErrorIs(t, captureErr, ErrFormerReplayTrace)
+	})
 	for _, replay := range []struct {
 		name string
 		fn   func(FormerCapturedRequest, FormerPoolIdentity) (FormerDiagnosticRow, error)
@@ -494,6 +496,10 @@ func TestFormerReplay_RejectsInputMismatches(t *testing.T) {
 				}
 				_, err = replay.fn(mismatched, p)
 				require.ErrorIs(t, err, ErrFormerReplayTrace)
+				matched := mismatched
+				matched.Trace = wholeLookupTrace("fw-alpha A-3")
+				_, err = replay.fn(matched, p)
+				require.NoError(t, err)
 			})
 		})
 	}
