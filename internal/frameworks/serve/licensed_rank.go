@@ -24,6 +24,21 @@ type rankVersion struct {
 	family   string
 }
 
+func fillLicensedLexicalRanks(lex []candidate, controls map[int64]*control, versions map[int64]rankVersion, dst map[int64]int) {
+	free := 0
+	licensed := map[int64]int{}
+	for _, c := range lex {
+		id := controls[c.controlID].versionID
+		if versions[id].free {
+			free++
+			dst[c.controlID] = free
+		} else {
+			licensed[id]++
+			dst[c.controlID] = free + licensed[id]
+		}
+	}
+}
+
 func (e *Engine) rankLicensed(chunks []candidate, controls map[int64]*control) rankResult {
 	versions := make(map[int64]rankVersion, len(e.versions))
 	for i, v := range e.versions {
@@ -40,18 +55,7 @@ func (e *Engine) rankLicensed(chunks []candidate, controls map[int64]*control) r
 	}
 	dense, lex := rankArms(chunks, controls, less)
 	lexicalRanks := make(map[int64]int, len(lex))
-	free := 0
-	licensed := map[int64]int{}
-	for _, c := range lex {
-		id := controls[c.controlID].versionID
-		if versions[id].free {
-			free++
-			lexicalRanks[c.controlID] = free
-		} else {
-			licensed[id]++
-			lexicalRanks[c.controlID] = free + licensed[id]
-		}
-	}
+	fillLicensedLexicalRanks(lex, controls, versions, lexicalRanks)
 	hits := make([]ranked, len(dense))
 	denseRanks := make(map[int64]int, len(dense))
 	for i, c := range dense {

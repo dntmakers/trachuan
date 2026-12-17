@@ -210,22 +210,18 @@ func (e *Engine) observeLicensed(traced *SearchTrace, run searchRun, controls ma
 func (e *Engine) observePass(pass rankPass, controls map[int64]*control, versions map[int64]traceVersion, licensed bool) []TracedControl {
 	lexRank := make(map[int64]int, len(pass.lex))
 	lexCand := make(map[int64]candidate, len(pass.lex))
-	effective := make(map[int64]int, len(pass.lex))
-	freeCount := 0
-	licensedCount := map[int64]int{}
 	for i, c := range pass.lex {
 		lexRank[c.controlID] = i + 1
 		lexCand[c.controlID] = c
-		if licensed {
-			vid := controls[c.controlID].versionID
-			if versions[vid].v.info.Access == "free" {
-				freeCount++
-				effective[c.controlID] = freeCount
-			} else {
-				licensedCount[vid]++
-				effective[c.controlID] = freeCount + licensedCount[vid]
-			}
+	}
+	var effective map[int64]int
+	if licensed {
+		rankVersions := make(map[int64]rankVersion, len(e.versions))
+		for i, v := range e.versions {
+			rankVersions[v.id] = rankVersion{position: i, free: v.info.Access == "free"}
 		}
+		effective = make(map[int64]int, len(pass.lex))
+		fillLicensedLexicalRanks(pass.lex, controls, rankVersions, effective)
 	}
 	byHit := make(map[int64]ranked, len(pass.hits))
 	for _, hit := range pass.hits {

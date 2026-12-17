@@ -655,6 +655,68 @@ func TestTraceRules_LicensedEarlyBreakParity(t *testing.T) {
 	require.Equal(t, 30, deferredCapped)
 }
 
+func TestTraceRules_EffectiveRankDiffersFromGlobalRank(t *testing.T) {
+	entitled := .5
+	e := &Engine{release: "20990101", key: []byte(strings.Repeat("s", 32)), recipe: rankRecipe(), partitions: map[int64]*partition{}}
+	e.recipe.Version, e.recipe.Status, e.recipe.Abstention.EntitledThreshold = 4, "measured", &entitled
+	for i, edition := range []string{"2", "1"} {
+		id := int64(i + 1)
+		handle := "fw:fw-alpha:" + edition
+		e.versions = append(e.versions, version{id: id, ordinal: i, handle: handle, info: Framework{Code: "fw-alpha", Version: edition, Access: "licensed"}})
+		part := &partition{handle: handle, controls: map[int64]*control{}, citations: map[string]*control{}}
+		for n := 1; n <= 3; n++ {
+			citation := fmt.Sprintf("A-%d", n)
+			c := &control{id: id*10 + int64(n), versionID: id, citation: citation, norm: citation, kind: "control", order: []int{n}}
+			part.controls[c.id], part.citations[citation] = c, c
+		}
+		e.partitions[id] = part
+	}
+	caller := fakeCaller("*")
+	request := Request{Query: "quartz", Limit: 8}
+	traced, response := traceFixtureWithChunks(t, e, caller, request, func(scan map[int64]*control, _ projection) []candidate {
+		return []candidate{
+			{chunkID: 21, controlID: 21, versionID: 2, ordinal: 0, length: 9, cosine: .95, bm25: 9},
+			{chunkID: 11, controlID: 11, versionID: 1, ordinal: 0, length: 9, cosine: .90, bm25: 10},
+			{chunkID: 12, controlID: 12, versionID: 1, ordinal: 0, length: 9, cosine: .85, bm25: 8},
+			{chunkID: 13, controlID: 13, versionID: 1, ordinal: 0, length: 9, cosine: .80, bm25: 7},
+			{chunkID: 22, controlID: 22, versionID: 2, ordinal: 0, length: 9, cosine: .70, bm25: 6},
+		}
+	})
+	require.NoError(t, e.agreeTrace(traced, request, caller, response, nil))
+	rankVersions := map[int64]rankVersion{1: {position: 0}, 2: {position: 1}}
+	gotRanks := map[int64]int{}
+	fillLicensedLexicalRanks([]candidate{{controlID: 11}, {controlID: 21}, {controlID: 12}, {controlID: 13}, {controlID: 22}}, e.controlsFor(e.selectVersions(Request{})), rankVersions, gotRanks)
+	require.Equal(t, map[int64]int{11: 1, 21: 1, 12: 2, 13: 3, 22: 2}, gotRanks)
+
+	leader := traced.Global[0]
+	require.Equal(t, "fw:fw-alpha:1#A-1", leader.Handle)
+	require.Equal(t, 1, *leader.DenseRank)
+	require.Equal(t, 2, *leader.LexicalRank)
+	require.Equal(t, 1, *leader.EffectiveRank)
+	require.Zero(t, *leader.Credit)
+
+	boosted := traced.Global[4]
+	require.Equal(t, "fw:fw-alpha:1#A-2", boosted.Handle)
+	require.Equal(t, 5, *boosted.DenseRank)
+	require.Equal(t, 5, *boosted.LexicalRank)
+	require.Equal(t, 2, *boosted.EffectiveRank)
+	wantCredit := .5 * (1.0/62 - 1.0/65)
+	require.InDelta(t, wantCredit, *boosted.Credit, 1e-17)
+	require.InDelta(t, 1.0/65+wantCredit, *boosted.Score, 1e-17)
+
+	mutatedLeader := traced
+	mutatedLeader.Global = slices.Clone(traced.Global)
+	wrongLeaderRank := 2
+	mutatedLeader.Global[0].EffectiveRank = &wrongLeaderRank
+	require.ErrorIs(t, agree(mutatedLeader, response, nil), ErrTraceDisagreement)
+
+	mutatedBoosted := traced
+	mutatedBoosted.Global = slices.Clone(traced.Global)
+	wrongBoostedRank := 5
+	mutatedBoosted.Global[4].EffectiveRank = &wrongBoostedRank
+	require.ErrorIs(t, agree(mutatedBoosted, response, nil), ErrTraceDisagreement)
+}
+
 func TestTraceRules_RejectsMutatedFloorAtRank70(t *testing.T) {
 	entitled := .5
 	e := &Engine{release: "20990101", key: []byte(strings.Repeat("s", 32)), recipe: rankRecipe(), partitions: map[int64]*partition{}}
