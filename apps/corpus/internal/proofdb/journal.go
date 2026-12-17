@@ -21,10 +21,14 @@ type journal struct {
 	proof    string
 	proofDir *os.File
 	dir      *os.File
-	lock     *os.File
+	lock     int
 }
 
-func openJournal(work, proof string) (_ *journal, result error) {
+func openJournal(work, proof string) (*journal, error) {
+	return openJournalWithSync(work, proof, (*os.File).Sync)
+}
+
+func openJournalWithSync(work, proof string, syncProof func(*os.File) error) (_ *journal, result error) {
 	if !filepath.IsAbs(work) || filepath.Clean(work) != work || !validID(proof) {
 		return nil, fmt.Errorf("invalid proof identity")
 	}
@@ -45,7 +49,7 @@ func openJournal(work, proof string) (_ *journal, result error) {
 	if err != nil {
 		return nil, err
 	}
-	j := &journal{work: work, proof: proof, proofDir: proofDir}
+	j := &journal{work: work, proof: proof, proofDir: proofDir, lock: -1}
 	defer func() {
 		if result != nil {
 			_ = j.close()
@@ -55,9 +59,16 @@ func openJournal(work, proof string) (_ *journal, result error) {
 	if err != nil {
 		return nil, fmt.Errorf("open proof lock: %w", err)
 	}
-	j.lock = os.NewFile(uintptr(fd), "proof lock")
-	if err = releaseverify.ValidatePrivateFile(j.lock); err != nil {
-		return nil, err
+	j.lock = fd
+	validationFD, err := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 0)
+	if err != nil {
+		return nil, fmt.Errorf("duplicate proof lock: %w", err)
+	}
+	validation := os.NewFile(uintptr(validationFD), "proof lock")
+	validationErr := releaseverify.ValidatePrivateFile(validation)
+	closeErr := validation.Close()
+	if validationErr != nil || closeErr != nil {
+		return nil, errors.Join(validationErr, closeErr)
 	}
 	var st unix.Stat_t
 	if err = unix.Fstat(fd, &st); err != nil || st.Nlink != 1 {
@@ -89,9 +100,6 @@ func openJournal(work, proof string) (_ *journal, result error) {
 		if err = unix.Renameat(int(proofDir.Fd()), ".cleanup-init", int(proofDir.Fd()), "cleanup"); err != nil {
 			return nil, fmt.Errorf("publish cleanup directory: %w", err)
 		}
-		if err = proofDir.Sync(); err != nil {
-			return nil, fmt.Errorf("sync proof directory: %w", err)
-		}
 	} else if inspectErr != nil {
 		return nil, fmt.Errorf("inspect cleanup directory: %w", inspectErr)
 	}
@@ -103,6 +111,9 @@ func openJournal(work, proof string) (_ *journal, result error) {
 	}
 	if _, err = j.readNext(); err != nil {
 		return nil, err
+	}
+	if err = syncProof(proofDir); err != nil {
+		return nil, fmt.Errorf("sync proof directory: %w", err)
 	}
 	return j, nil
 }
@@ -168,15 +179,20 @@ func (j *journal) close() error {
 		result = errors.Join(result, j.dir.Close())
 		j.dir = nil
 	}
-	if j.lock != nil {
-		result = errors.Join(result, j.lock.Close())
-		j.lock = nil
+	if j.lock >= 0 {
+		result = errors.Join(result, unix.Close(j.lock))
+		j.lock = -1
 	}
 	if j.proofDir != nil {
 		result = errors.Join(result, j.proofDir.Close())
 		j.proofDir = nil
 	}
 	return result
+}
+
+func (j *journal) closeHoldingLock() error {
+	j.lock = -1
+	return j.close()
 }
 
 func (j *journal) read(name string) ([]byte, error) {

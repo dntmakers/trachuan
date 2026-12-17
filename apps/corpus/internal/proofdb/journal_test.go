@@ -3,6 +3,7 @@
 package proofdb
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -41,6 +42,26 @@ func TestJournal_RecoversInterruptedInitialization(t *testing.T) {
 			require.Equal(t, "0\n", string(data))
 		})
 	}
+}
+
+func TestJournal_ResyncsProofDirectoryOnReopen(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("private filesystem ACL checks require Darwin")
+	}
+	work, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	require.NoError(t, os.Chmod(work, 0700))
+	id := "0123456789abcdef0123456789abcdef"
+	require.NoError(t, os.MkdirAll(filepath.Join(work, "proof", id), 0700))
+	j, err := openJournal(work, id)
+	require.NoError(t, err)
+	require.NoError(t, j.close())
+	failure := errors.New("invented sync failure")
+	j, err = openJournalWithSync(work, id, func(*os.File) error { return failure })
+	if j != nil {
+		_ = j.close()
+	}
+	require.ErrorIs(t, err, failure)
 }
 
 func TestJournal_PersistsUniqueSlotsAndEntries(t *testing.T) {

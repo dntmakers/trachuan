@@ -38,8 +38,8 @@ func validID(s string) bool {
 }
 
 func validCluster(id string) bool {
-	n, err := strconv.ParseUint(id, 10, 64)
-	return err == nil && n != 0 && strconv.FormatUint(n, 10) == id
+	n, err := strconv.ParseInt(id, 10, 64)
+	return err == nil && n != 0 && strconv.FormatInt(n, 10) == id
 }
 
 func newEntry(work, proof, rel, attempt string, slot uint32) (journalEntry, error) {

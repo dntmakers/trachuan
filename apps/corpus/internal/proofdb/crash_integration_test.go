@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -64,6 +65,22 @@ func TestSession_DrainsAfterProcessCrash(t *testing.T) {
 		if err != nil {
 			t.Fatal("acquire child session")
 		}
+		if input.Phase == "closer-failure" {
+			err = session.WithDatabase(t.Context(), input.Release, input.Attempt, func(_ context.Context, _ *pgx.Conn, resources *Resources) error {
+				return resources.Register(func() error { return fmt.Errorf("invented closer failure") })
+			})
+			if !errors.Is(err, ErrCleanup) || !errors.Is(session.Close(), ErrCleanup) {
+				t.Fatal("closer failure was not retained")
+			}
+			if !errors.Is(Drain(t.Context(), input.Work, input.Proof, cfg), ErrLocked) {
+				t.Fatal("closer failure released proof lock")
+			}
+			if _, err = fmt.Fprintln(os.Stdout, "ready"); err != nil {
+				t.Fatal("signal child")
+			}
+			<-t.Context().Done()
+			t.Fatal("child unexpectedly returned")
+		}
 		err = session.WithDatabase(t.Context(), input.Release, input.Attempt, func(ctx context.Context, _ *pgx.Conn, _ *Resources) error {
 			if _, writeErr := fmt.Fprintln(os.Stdout, "ready"); writeErr != nil {
 				return writeErr
@@ -76,7 +93,7 @@ func TestSession_DrainsAfterProcessCrash(t *testing.T) {
 		}
 		t.Fatal("child unexpectedly returned")
 	}
-	for _, phase := range []string{"before-create", "after-create"} {
+	for _, phase := range []string{"before-create", "after-create", "closer-failure"} {
 		t.Run(phase, func(t *testing.T) { testSessionCrash(t, phase) })
 	}
 }
@@ -116,7 +133,11 @@ func testSessionCrash(t *testing.T, phase string) {
 	case <-ctx.Done():
 		t.Fatal("child did not become ready")
 	}
-	require.Equal(t, phase == "after-create", f.exists(t, entry.Name))
+	require.Equal(t, phase != "before-create", f.exists(t, entry.Name))
+	if phase == "closer-failure" {
+		require.ErrorIs(t, Drain(ctx, f.work, f.proof, f.cfg), ErrLocked)
+		require.True(t, f.exists(t, entry.Name))
+	}
 	require.NoError(t, cmd.Process.Kill())
 	_ = cmd.Wait()
 	waited = true

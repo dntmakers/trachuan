@@ -57,3 +57,12 @@ func TestIdentity_BindsAllInputs(t *testing.T) {
 		}
 	}
 }
+
+func TestIdentity_ValidatesClusterAsSignedInt64(t *testing.T) {
+	for _, id := range []string{"1", "7468734563419820032", "-1", "-7468734563419820032", "9223372036854775807", "-9223372036854775808"} {
+		require.True(t, validCluster(id), id)
+	}
+	for _, id := range []string{"", "0", "-0", "+1", "01", "-01", " 1", "1 ", "9223372036854775808", "-9223372036854775809", "18446744073709551615", "1e3", "0x1"} {
+		require.False(t, validCluster(id), id)
+	}
+}

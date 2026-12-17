@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -18,7 +19,6 @@ import (
 	stagebuild "danny.vn/trachuan/apps/corpus/internal/stage/build"
 	"danny.vn/trachuan/internal/testpg"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 )
 
@@ -361,7 +361,114 @@ func TestSession_CloserFailureRetainsDatabase(t *testing.T) {
 	require.ErrorIs(t, err, ErrCleanup)
 	require.True(t, f.exists(t, name))
 	require.ErrorIs(t, session.Close(), ErrCleanup)
+	require.ErrorIs(t, Drain(t.Context(), f.work, f.proof, f.cfg), ErrLocked)
+	require.True(t, f.exists(t, name))
+}
+
+func TestSession_RejectsFallbackEndpoint(t *testing.T) {
+	f := newDatabaseFixture(t)
+	original, err := pgx.ParseConfig(f.cfg.BuilderURL)
+	require.NoError(t, err)
+	u, err := url.Parse(f.cfg.BuilderURL)
+	require.NoError(t, err)
+	q := u.Query()
+	q.Set("host", "127.0.0.1,127.0.0.1")
+	q.Set("port", fmt.Sprintf("1,%d", original.Port))
+	u.RawQuery = q.Encode()
+	f.cfg.BuilderURL = u.String()
+	session, err := Acquire(t.Context(), f.work, f.proof, f.cfg)
+	require.Nil(t, session)
+	require.ErrorIs(t, err, ErrBinding)
+}
+
+func TestSession_ToolCheckIgnoresShadowCatalog(t *testing.T) {
+	f := newDatabaseFixture(t)
+	u, err := url.Parse(f.cfg.BuilderURL)
+	require.NoError(t, err)
+	q := u.Query()
+	q.Set("search_path", "proof_shadow,pg_catalog")
+	u.RawQuery = q.Encode()
+	f.cfg.BuilderURL = u.String()
+	session, err := Acquire(t.Context(), f.work, f.proof, f.cfg)
+	require.NoError(t, err)
+	var name, marker string
+	called := false
+	err = session.WithDatabase(t.Context(), f.release, f.attempt, func(ctx context.Context, conn *pgx.Conn, resources *Resources) error {
+		if queryErr := conn.QueryRow(ctx, `SELECT pg_catalog.current_database()`).Scan(&name); queryErr != nil {
+			return queryErr
+		}
+		if queryErr := f.admin.QueryRow(ctx, `SELECT pg_catalog.shobj_description(oid, 'pg_database') FROM pg_catalog.pg_database WHERE datname=$1`, name).Scan(&marker); queryErr != nil {
+			return queryErr
+		}
+		var quoted string
+		if queryErr := conn.QueryRow(ctx, `SELECT pg_catalog.quote_literal($1::text)`, marker).Scan(&quoted); queryErr != nil {
+			return queryErr
+		}
+		statement := `CREATE SCHEMA proof_shadow; CREATE TABLE proof_shadow.pg_database AS SELECT datname, oid, datdba FROM pg_catalog.pg_database; CREATE TABLE proof_shadow.pg_roles AS SELECT rolname, oid FROM pg_catalog.pg_roles; CREATE FUNCTION proof_shadow.shobj_description(oid, name) RETURNS text LANGUAGE SQL AS $body$ SELECT ` + quoted + `::text $body$`
+		if _, execErr := conn.Exec(ctx, statement); execErr != nil {
+			return execErr
+		}
+		if _, execErr := f.admin.Exec(ctx, `COMMENT ON DATABASE `+pgx.Identifier{name}.Sanitize()+` IS 'other'`); execErr != nil {
+			return execErr
+		}
+		return resources.WithTool(ctx, func(context.Context, stagebuild.Config, string) error {
+			called = true
+			return nil
+		})
+	})
+	require.ErrorIs(t, err, ErrCleanup)
+	require.ErrorIs(t, session.Close(), ErrCleanup)
+	var quoted string
+	require.NoError(t, f.admin.QueryRow(t.Context(), `SELECT pg_catalog.quote_literal($1::text)`, marker).Scan(&quoted))
+	_, err = f.admin.Exec(t.Context(), `COMMENT ON DATABASE `+pgx.Identifier{name}.Sanitize()+` IS `+quoted)
+	require.NoError(t, err)
 	require.NoError(t, Drain(t.Context(), f.work, f.proof, f.cfg))
+	require.False(t, called)
+}
+
+func TestSession_ToolPostcheckRetainsJournal(t *testing.T) {
+	f := newDatabaseFixture(t)
+	session, err := Acquire(t.Context(), f.work, f.proof, f.cfg)
+	require.NoError(t, err)
+	var name, marker string
+	err = session.WithDatabase(t.Context(), f.release, f.attempt, func(ctx context.Context, conn *pgx.Conn, resources *Resources) error {
+		if queryErr := conn.QueryRow(ctx, `SELECT current_database()`).Scan(&name); queryErr != nil {
+			return queryErr
+		}
+		if queryErr := f.admin.QueryRow(ctx, `SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname=$1`, name).Scan(&marker); queryErr != nil {
+			return queryErr
+		}
+		return resources.WithTool(ctx, func(ctx context.Context, cfg stagebuild.Config, toolName string) error {
+			require.True(t, cfg.BuilderURL == f.cfg.BuilderURL)
+			require.Equal(t, name, toolName)
+			_, changeErr := f.admin.Exec(ctx, `COMMENT ON DATABASE `+pgx.Identifier{name}.Sanitize()+` IS 'other'`)
+			return changeErr
+		})
+	})
+	require.ErrorIs(t, err, ErrCleanup)
+	require.True(t, f.exists(t, name))
+	require.ErrorIs(t, session.Close(), ErrCleanup)
+	var quoted string
+	require.NoError(t, f.admin.QueryRow(t.Context(), `SELECT quote_literal($1::text)`, marker).Scan(&quoted))
+	_, err = f.admin.Exec(t.Context(), `COMMENT ON DATABASE `+pgx.Identifier{name}.Sanitize()+` IS `+quoted)
+	require.NoError(t, err)
+	require.NoError(t, Drain(t.Context(), f.work, f.proof, f.cfg))
+}
+
+func TestSession_CallbackPanicDropsOwnedDatabase(t *testing.T) {
+	f := newDatabaseFixture(t)
+	session, err := Acquire(t.Context(), f.work, f.proof, f.cfg)
+	require.NoError(t, err)
+	var name string
+	require.Panics(t, func() {
+		_ = session.WithDatabase(t.Context(), f.release, f.attempt, func(ctx context.Context, conn *pgx.Conn, _ *Resources) error {
+			require.NoError(t, conn.QueryRow(ctx, `SELECT current_database()`).Scan(&name))
+			panic("invented")
+		})
+	})
+	require.NotEmpty(t, name)
+	require.False(t, f.exists(t, name))
+	require.NoError(t, session.Close())
 }
 
 func TestSession_CancellationDropsOwnedDatabase(t *testing.T) {
@@ -374,12 +481,8 @@ func TestSession_CancellationDropsOwnedDatabase(t *testing.T) {
 	err = session.WithDatabase(ctx, f.release, f.attempt, func(ctx context.Context, conn *pgx.Conn, resources *Resources) error {
 		require.NoError(t, resources.Register(func() error { closed = true; return nil }))
 		require.NoError(t, conn.QueryRow(ctx, `SELECT current_database()`).Scan(&name))
-		poolCfg, parseErr := pgxpool.ParseConfig(f.cfg.BuilderURL)
-		require.NoError(t, parseErr)
-		poolCfg.ConnConfig.Database = name
-		pool, poolErr := pgxpool.NewWithConfig(ctx, poolCfg)
+		pool, poolErr := resources.OpenPool(ctx)
 		require.NoError(t, poolErr)
-		require.NoError(t, resources.Register(func() error { pool.Close(); return nil }))
 		require.NoError(t, pool.Ping(ctx))
 		cancel()
 		return ctx.Err()

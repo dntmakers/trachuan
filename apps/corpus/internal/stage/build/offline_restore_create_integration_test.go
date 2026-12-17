@@ -26,6 +26,26 @@ func TestCreateAndMark_ContinuesAfterCancellation(t *testing.T) {
 	require.ErrorIs(t, ctx.Err(), context.Canceled)
 }
 
+func TestDropTemporaryDatabase_ProofRequiresCluster(t *testing.T) {
+	_, cfg, _ := offlineFixture(t)
+	name := "frameworks_proof_0123456789abcdef0123456789abcdef_0"
+	for _, cluster := range [][]string{nil, {""}, {"1", "1"}} {
+		require.ErrorContains(t, DropTemporaryDatabase(t.Context(), cfg, name, "invented", cluster...), "invalid cluster identity")
+	}
+}
+
+func TestCreateTemporaryDatabase_RejectsWrongClusterBeforeUse(t *testing.T) {
+	_, cfg, name := offlineFixture(t)
+	called := false
+	created, err := CreateTemporaryDatabase(t.Context(), cfg, name, "invented", "1", func(context.Context, *pgx.Conn) error {
+		called = true
+		return nil
+	})
+	require.Error(t, err)
+	require.False(t, created)
+	require.False(t, called)
+}
+
 func TestCreateTemporaryDatabase_RefusesExistingMatchingMarker(t *testing.T) {
 	admin, cfg, name := offlineFixture(t)
 	ctx := t.Context()

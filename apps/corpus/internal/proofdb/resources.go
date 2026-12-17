@@ -3,14 +3,24 @@
 package proofdb
 
 import (
+	"context"
 	"errors"
 	"sync"
+	"time"
+
+	stagebuild "danny.vn/trachuan/apps/corpus/internal/stage/build"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Resources struct {
-	mu      sync.Mutex
-	closed  bool
-	closers []func() error
+	mu         sync.Mutex
+	active     sync.WaitGroup
+	closed     bool
+	toolFailed bool
+	closers    []func() error
+	cfg        stagebuild.Config
+	entry      journalEntry
 }
 
 func (r *Resources) Register(close func() error) error {
@@ -23,6 +33,69 @@ func (r *Resources) Register(close func() error) error {
 	return nil
 }
 
+func (r *Resources) OpenPool(ctx context.Context) (*pgxpool.Pool, error) {
+	r.mu.Lock()
+	if r.closed || r.entry.Marker == "" {
+		r.mu.Unlock()
+		return nil, ErrCleanup
+	}
+	r.active.Add(1)
+	r.mu.Unlock()
+	defer r.active.Done()
+	cfg, err := pgxpool.ParseConfig(r.cfg.BuilderURL)
+	if err != nil {
+		return nil, ErrCleanup
+	}
+	cfg.ConnConfig.Database = r.entry.Name
+	cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		if verifyErr := stagebuild.VerifyTemporaryConnection(ctx, conn, r.entry.Name, r.entry.Marker, r.entry.Cluster); verifyErr != nil {
+			return ErrCleanup
+		}
+		return nil
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return nil, ErrCleanup
+	}
+	if err = pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, ErrCleanup
+	}
+	if err = r.Register(func() error { pool.Close(); return nil }); err != nil {
+		pool.Close()
+		return nil, ErrCleanup
+	}
+	return pool, nil
+}
+
+func (r *Resources) WithTool(ctx context.Context, run func(context.Context, stagebuild.Config, string) error) (result error) {
+	r.mu.Lock()
+	if r.closed || run == nil || r.entry.Marker == "" {
+		r.mu.Unlock()
+		return ErrCleanup
+	}
+	r.active.Add(1)
+	r.mu.Unlock()
+	defer r.active.Done()
+	if err := stagebuild.VerifyTemporaryDatabase(ctx, r.cfg, r.entry.Name, r.entry.Marker, r.entry.Cluster); err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
+		return ErrCleanup
+	}
+	defer func() {
+		checkCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		defer cancel()
+		if err := stagebuild.VerifyTemporaryDatabase(checkCtx, r.cfg, r.entry.Name, r.entry.Marker, r.entry.Cluster); err != nil {
+			r.mu.Lock()
+			r.toolFailed = true
+			r.mu.Unlock()
+			result = errors.Join(result, ErrCleanup)
+		}
+	}()
+	return run(ctx, r.cfg, r.entry.Name)
+}
+
 func (r *Resources) close() error {
 	r.mu.Lock()
 	if r.closed {
@@ -30,6 +103,9 @@ func (r *Resources) close() error {
 		return ErrCleanup
 	}
 	r.closed = true
+	r.mu.Unlock()
+	r.active.Wait()
+	r.mu.Lock()
 	closers := r.closers
 	r.closers = nil
 	r.mu.Unlock()

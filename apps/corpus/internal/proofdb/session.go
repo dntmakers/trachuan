@@ -8,6 +8,8 @@ import (
 	"net/netip"
 	"net/url"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -22,36 +24,61 @@ var ErrLocked = errors.New("locked")
 var ErrBinding = errors.New("binding")
 
 type Session struct {
-	mu      sync.Mutex
-	active  sync.WaitGroup
-	journal *journal
-	cfg     stagebuild.Config
-	closed  bool
+	mu           sync.Mutex
+	active       sync.WaitGroup
+	journal      *journal
+	cfg          stagebuild.Config
+	closed       bool
+	closerFailed bool
 }
 
 func localDatabase(raw string) bool {
-	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
+	if strings.ContainsAny(raw, " #") || (!strings.HasPrefix(raw, "postgres://") && !strings.HasPrefix(raw, "postgresql://")) {
 		return false
 	}
-	cfg, err := pgx.ParseConfig(raw)
+	u, err := url.Parse(raw)
+	if err != nil || strings.Contains(u.Host, ",") {
+		return false
+	}
+	query, err := url.ParseQuery(u.RawQuery)
 	if err != nil {
 		return false
 	}
-	hosts := []string{cfg.Host}
-	for _, fallback := range cfg.Fallbacks {
-		hosts = append(hosts, fallback.Host)
-	}
-	for _, host := range hosts {
-		if host == "localhost" || filepath.IsAbs(host) {
-			continue
-		}
-		ip, parseErr := netip.ParseAddr(host)
-		if parseErr != nil || !ip.IsLoopback() {
+	for _, key := range []string{"hostaddr", "target_session_attrs", "service", "servicefile"} {
+		if query.Has(key) {
 			return false
 		}
 	}
-	return true
+	host, hostOK := singleSetting(query, "host", u.Hostname())
+	port, portOK := singleSetting(query, "port", u.Port())
+	if !hostOK || !portOK || host == "" || port == "" || strings.Contains(host, ",") {
+		return false
+	}
+	cfg, err := pgx.ParseConfig(raw)
+	if err != nil || cfg.Host != host || strconv.Itoa(int(cfg.Port)) != port || cfg.ValidateConnect != nil || len(cfg.Fallbacks) > 1 {
+		return false
+	}
+	if _, ok := cfg.RuntimeParams["hostaddr"]; ok {
+		return false
+	}
+	for _, fallback := range cfg.Fallbacks {
+		if fallback.Host != cfg.Host || fallback.Port != cfg.Port || (fallback.TLSConfig == nil) == (cfg.TLSConfig == nil) {
+			return false
+		}
+	}
+	if filepath.IsAbs(host) {
+		return filepath.Clean(host) == host
+	}
+	ip, err := netip.ParseAddr(host)
+	return err == nil && ip.Zone() == "" && ip.IsLoopback()
+}
+
+func singleSetting(query url.Values, key, authority string) (string, bool) {
+	values, ok := query[key]
+	if !ok {
+		return authority, true
+	}
+	return values[0], len(values) == 1 && authority == ""
 }
 
 func Acquire(ctx context.Context, work, proof string, cfg stagebuild.Config) (*Session, error) {
@@ -142,9 +169,9 @@ func (s *Session) WithDatabase(ctx context.Context, rel, attempt string, use fun
 	s.active.Add(1)
 	s.mu.Unlock()
 	defer s.active.Done()
-	var created, closerFailed bool
+	var created, closerFailed, toolFailed bool
 	defer func() {
-		if !created || closerFailed {
+		if !created || closerFailed || toolFailed {
 			result = errors.Join(result, ErrCleanup)
 			return
 		}
@@ -161,10 +188,20 @@ func (s *Session) WithDatabase(ctx context.Context, rel, attempt string, use fun
 		}
 	}()
 	created, result = stagebuild.CreateTemporaryDatabase(ctx, s.cfg, entry.Name, entry.Marker, entry.Cluster, func(ctx context.Context, conn *pgx.Conn) (result error) {
-		var resources Resources
+		created = true
+		resources := Resources{cfg: s.cfg, entry: entry}
 		defer func() {
 			if err := resources.close(); err != nil {
 				closerFailed = true
+				s.mu.Lock()
+				s.closerFailed = true
+				s.mu.Unlock()
+				result = errors.Join(result, ErrCleanup)
+			}
+			resources.mu.Lock()
+			toolFailed = resources.toolFailed
+			resources.mu.Unlock()
+			if toolFailed {
 				result = errors.Join(result, ErrCleanup)
 			}
 		}()
@@ -184,6 +221,10 @@ func (s *Session) Close() error {
 	s.active.Wait()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.closerFailed {
+		_ = s.journal.closeHoldingLock()
+		return ErrCleanup
+	}
 	entries, err := s.journal.entries()
 	if err != nil || len(entries) != 0 {
 		_ = s.journal.close()
