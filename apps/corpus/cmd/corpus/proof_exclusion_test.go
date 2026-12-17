@@ -18,6 +18,8 @@ import (
 	"danny.vn/trachuan/internal/frameworks/proof"
 )
 
+const proofStub = "apps/corpus/internal/cli/frameworks_proof_disabled.go"
+
 type listedPackage struct {
 	ImportPath string
 	Dir        string
@@ -79,6 +81,7 @@ func TestProof_ImplementationInventoryExists(t *testing.T) {
 	}
 	found := make(map[string]bool)
 	invalid := make(map[string]bool)
+	stubPresent := false
 	err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -101,13 +104,16 @@ func TestProof_ImplementationInventoryExists(t *testing.T) {
 			return relErr
 		}
 		name := filepath.ToSlash(rel)
+		if name == proofStub {
+			stubPresent = true
+		}
 		directives := 0
 		stubSeen := false
 		var scan scanner.Scanner
 		file := token.NewFileSet().AddFile(path, -1, len(data))
 		scan.Init(file, data, nil, scanner.ScanComments)
 		for {
-			_, kind, line := scan.Scan()
+			pos, kind, line := scan.Scan()
 			if kind == token.EOF || kind == token.PACKAGE {
 				break
 			}
@@ -124,7 +130,7 @@ func TestProof_ImplementationInventoryExists(t *testing.T) {
 				return parseErr
 			}
 			if hasProofTag(expr) {
-				if name == "apps/corpus/internal/cli/frameworks_proof_disabled.go" && isGoBuild && expr.String() == "!frameworksproof" {
+				if name == proofStub && isGoBuild && line == "//go:build !frameworksproof" && file.PositionFor(pos, false).Column == 1 {
 					stubSeen = true
 					continue
 				}
@@ -134,7 +140,7 @@ func TestProof_ImplementationInventoryExists(t *testing.T) {
 				}
 			}
 		}
-		if name == "apps/corpus/internal/cli/frameworks_proof_disabled.go" && (!stubSeen || directives != 1) {
+		if name == proofStub && (!stubSeen || directives != 1) {
 			found[name] = true
 		}
 		if listed[name] && directives != 1 {
@@ -144,6 +150,9 @@ func TestProof_ImplementationInventoryExists(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !stubPresent {
+		t.Error("proof stub missing")
 	}
 	for name := range found {
 		if !listed[name] {
@@ -174,8 +183,10 @@ func TestProof_InventoryRejectsUnlistedConstraints(t *testing.T) {
 		{"listed after package", "", "package sample\n//go:build frameworksproof", "listed proof file missing constraint"},
 		{"listed block comment", "", "/*\n//go:build frameworksproof\n*/", "listed proof file missing constraint"},
 		{"negative", "//go:build !frameworksproof\n\npackage sample\n", "//go:build frameworksproof", "unlisted proof file"},
+		{"stub absent", "", "//go:build frameworksproof", "proof stub missing"},
 		{"stub duplicate", "//go:build !frameworksproof\n//go:build linux\n\npackage sample\n", "//go:build frameworksproof", "unlisted proof file"},
 		{"stub missing", "package sample\n", "//go:build frameworksproof", "unlisted proof file"},
+		{"stub indented", "  //go:build !frameworksproof\n\npackage sample\n", "//go:build frameworksproof", "unlisted proof file"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -188,12 +199,18 @@ func TestProof_InventoryRejectsUnlistedConstraints(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			if tc.name != "stub absent" && tc.name != "stub duplicate" && tc.name != "stub missing" && tc.name != "stub indented" {
+				path := filepath.Join(root, "apps/corpus/internal/cli/frameworks_proof_disabled.go")
+				if err := os.WriteFile(path, []byte("//go:build !frameworksproof\n\npackage sample\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if tc.extra != "" {
 				name := "unlisted.go"
 				switch tc.name {
 				case "tab platform":
 					name = "unlisted_linux_arm64.go"
-				case "stub duplicate", "stub missing":
+				case "stub duplicate", "stub missing", "stub indented":
 					name = "apps/corpus/internal/cli/frameworks_proof_disabled.go"
 				}
 				path := filepath.Join(root, name)
@@ -226,6 +243,27 @@ func TestProof_InventoryRejectsUnlistedConstraints(t *testing.T) {
 	}
 }
 
+func TestProof_StubSelectionRejectsInvalidGraph(t *testing.T) {
+	for _, tc := range []struct{ name, test, graph, want string }{
+		{"untagged missing", "TestCorpus_ExcludesFrameworksProof", `{"ImportPath":"example.invalid/other","Dir":"/invented","GoFiles":["other.go"]}`, "proof stub not selected"},
+		{"tagged present", "TestCorpus_IncludesFrameworksProof", `{"ImportPath":"danny.vn/trachuan/internal/frameworks/proof"}` + "\n" + `{"ImportPath":"danny.vn/trachuan/apps/corpus/internal/cli","GoFiles":["frameworks_proof_enabled.go","frameworks_proof_disabled.go"]}`, "proof stub selected"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			fake := filepath.Join(dir, "go")
+			if err := os.WriteFile(fake, []byte("#!/bin/sh\nprintf '%s' \"$PROOF_TEST_GRAPH\"\n"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(os.Args[0], "-test.run=^"+tc.test+"$")
+			cmd.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "PROOF_TEST_GRAPH="+tc.graph)
+			output, err := cmd.CombinedOutput()
+			if err == nil || !strings.Contains(string(output), tc.want) {
+				t.Fatalf("invalid graph accepted: %v: %s", err, output)
+			}
+		})
+	}
+}
+
 func TestCorpus_ExcludesFrameworksProof(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("..", "..", "..", ".."))
 	if err != nil {
@@ -235,15 +273,22 @@ func TestCorpus_ExcludesFrameworksProof(t *testing.T) {
 	for _, name := range proof.ImplementationFiles() {
 		files[filepath.Join(root, filepath.FromSlash(name))] = true
 	}
+	stubSelected := false
 	for _, p := range proofPackages(t, "") {
 		if p.ImportPath == "danny.vn/trachuan/internal/frameworks/proof" || strings.HasPrefix(p.ImportPath, "danny.vn/trachuan/internal/frameworks/proof/") {
 			t.Fatal("proof package selected")
 		}
 		for _, name := range append(p.GoFiles, p.CgoFiles...) {
+			if p.ImportPath == "danny.vn/trachuan/apps/corpus/internal/cli" && name == filepath.Base(proofStub) {
+				stubSelected = true
+			}
 			if files[filepath.Join(p.Dir, name)] {
 				t.Fatalf("proof implementation selected: %s", name)
 			}
 		}
+	}
+	if !stubSelected {
+		t.Fatal("proof stub not selected")
 	}
 }
 
@@ -254,7 +299,10 @@ func TestCorpus_IncludesFrameworksProof(t *testing.T) {
 			foundPackage = true
 		}
 		if p.ImportPath == "danny.vn/trachuan/apps/corpus/internal/cli" {
-			for _, name := range p.GoFiles {
+			for _, name := range append(p.GoFiles, p.CgoFiles...) {
+				if name == filepath.Base(proofStub) {
+					t.Fatal("proof stub selected")
+				}
 				if name == "frameworks_proof_enabled.go" {
 					foundHandler = true
 				}
