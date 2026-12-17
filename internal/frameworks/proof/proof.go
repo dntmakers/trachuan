@@ -5,5 +5,8 @@ func ImplementationFiles() []string {
 		"apps/corpus/internal/cli/frameworks_proof_enabled.go",
 		"internal/frameworks/build/proof_entry.go",
 		"internal/frameworks/proof/dispatch.go",
+		"internal/frameworks/proof/query_vectors.go",
+		"internal/frameworks/proof/vector_rows.go",
+		"internal/frameworks/serve/proof_vector.go",
 	}
 }

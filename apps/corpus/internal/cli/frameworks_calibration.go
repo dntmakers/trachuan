@@ -34,6 +34,10 @@ func openFrameworkCalibration(ctx context.Context, conn *pgx.Conn, table parse.T
 	if err != nil {
 		return nil, nil, err
 	}
+	return openFrameworkCalibrationWithQuery(ctx, conn, table, query)
+}
+
+func openFrameworkCalibrationWithQuery(ctx context.Context, conn *pgx.Conn, table parse.Table, query retrieval.Embedder) (build.CalibrationEngine, func(), error) {
 	config, err := pgxpool.ParseConfig(conn.Config().ConnString())
 	if err != nil {
 		return nil, nil, fmt.Errorf("configure calibration database: %w", &frameworkEmbedError{cause: err})

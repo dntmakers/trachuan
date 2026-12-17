@@ -11,6 +11,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestFrameworkCalibration_OrdinaryEmbedderError(t *testing.T) {
+	t.Setenv("CORPUS_QUERY_EMBEDDER_URL", "https://127.0.0.1:8091")
+	_, expected := newFrameworkQueryEmbedder()
+	require.Error(t, expected)
+	_, _, actual := openFrameworkCalibration(context.Background(), nil, nil)
+	require.Error(t, actual)
+	require.Equal(t, expected.Error(), actual.Error())
+}
+
 func TestFrameworkQueryEmbedder_RejectsNonLoopback(t *testing.T) {
 	for _, address := range []string{"http://example.invalid:8091", "http://localhost.example.invalid", "https://127.0.0.1:8091", "http://127.0.0.1:8091/path", "http://user:synthetic@127.0.0.1:8091", "http://127.0.0.1:8091?query=private"} {
 		t.Setenv("CORPUS_QUERY_EMBEDDER_URL", address)
