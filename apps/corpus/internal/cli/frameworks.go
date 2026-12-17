@@ -71,7 +71,19 @@ func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) in
 	return runFrameworksWithDeps(ctx, args, out, errout, defaultFrameworkBuildDeps(parse.Default()))
 }
 
+func IsFrameworksProof(args []string) bool {
+	for _, arg := range args {
+		if !strings.HasPrefix(arg, "-") {
+			return arg == "proof"
+		}
+	}
+	return false
+}
+
 func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Writer, deps frameworkBuildDeps) int {
+	if IsFrameworksProof(args) {
+		return runFrameworkProof(ctx, args, out, errout)
+	}
 	isBuild := len(args) > 0 && args[0] == "build"
 	if isBuild {
 		_, _, _, err := parseFrameworkBuildFlags(args[1:])
