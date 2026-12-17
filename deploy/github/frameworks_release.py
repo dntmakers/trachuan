@@ -165,6 +165,8 @@ def check_readable_pair(recipe, draft, measured, row):
 
 
 def check_build_record(value):
+    if not isinstance(value, dict):
+        raise ValueError('frameworks build record must be an object')
     if 'proof_mode' in value:
         raise ValueError('frameworks proof mode is not signable')
 

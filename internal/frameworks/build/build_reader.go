@@ -94,6 +94,9 @@ func storedBuildRecipe(base string, frozen *snapshotParseInputs) (recipe, error)
 	if err != nil {
 		return recipe{}, err
 	}
+	if _, err = buildMode(frozen, step.manifest.Recipe.Version); err != nil {
+		return recipe{}, err
+	}
 	expected, err := buildRecipeFor(step.manifest.Recipe.Version, frozen.registry)
 	if err != nil {
 		return recipe{}, err
@@ -104,13 +107,6 @@ func storedBuildRecipe(base string, frozen *snapshotParseInputs) (recipe, error)
 		return recipe{}, fmt.Errorf("build manifest mismatch")
 	}
 	if _, _, err = decodeBuildRecipe(root["recipe"]); err != nil {
-		return recipe{}, fmt.Errorf("build manifest mismatch")
-	}
-	m, _, err := readBoundBuild(base, frozen)
-	if err != nil {
-		return recipe{}, err
-	}
-	if !sameRecipe(m.Recipe, step.manifest.Recipe) {
 		return recipe{}, fmt.Errorf("build manifest mismatch")
 	}
 	return expected, nil

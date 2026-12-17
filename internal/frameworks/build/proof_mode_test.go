@@ -13,6 +13,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestProofMode_ResumeChecksBuildOutputFirst(t *testing.T) {
+	for _, change := range []string{"missing", "edited"} {
+		t.Run(change, func(t *testing.T) {
+			work := fixture(t)
+			const rel = "20990101"
+			require.NoError(t, testRun(t.Context(), rel, io.Discard))
+			path := filepath.Join(work, rel, "build", "build.json")
+			if change == "missing" {
+				require.NoError(t, os.Remove(path))
+			} else {
+				require.NoError(t, os.WriteFile(path, []byte("invented"), 0600))
+			}
+			require.EqualError(t, testRun(t.Context(), rel, io.Discard), "build: output validation failed")
+		})
+	}
+}
+
 func appendProofMode(data []byte) []byte {
 	trimmed := bytes.TrimSpace(data)
 	result := bytes.Clone(trimmed[:len(trimmed)-1])
@@ -64,11 +81,21 @@ func TestProofMode_RecordBindings(t *testing.T) {
 			require.NoError(t, os.WriteFile(manifestPath, raw, 0600))
 			frozen, readErr := readSnapshotParseInputs(tc.base, parse.Default())
 			require.NoError(t, readErr)
-			_, readErr = storedBuildRecipe(tc.base, frozen)
+			expected, readErr := storedBuildRecipe(tc.base, frozen)
+			if readErr == nil {
+				readErr = validateBuild(tc.base, frozen, expected)
+			}
 			if tc.valid {
 				require.NoError(t, readErr)
 			} else {
 				require.Error(t, readErr, fmt.Sprint(tc.name))
+			}
+			if tc.name == "key added to ordinary" || tc.name == "proof key removed" {
+				rel, opts := "20990101", ordinary
+				if tc.base == proofBase {
+					rel, opts = "20990102", proof
+				}
+				require.ErrorContains(t, RunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, fakeDatabase{}, opts), "build run mode mismatch")
 			}
 			require.NoError(t, os.WriteFile(manifestPath, original, 0600))
 			data := ordinaryData

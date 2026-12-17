@@ -20,6 +20,11 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
     def check(self, value=None, rel=REL):
         return self.module.validate_release(rel, write_objects(self.path / 'objects', value or self.value))
 
+    def test_build_record_root_must_be_object(self):
+        for value in ('proof_mode', ['proof_mode']):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'object'):
+                self.module.check_build_record(value)
+
     def test_spelling_reader_refuses_top_level_proof_mode(self):
         from recipe_spelling import frameworks
         for marker in ('proof-retrieval-2', 'other', None):
