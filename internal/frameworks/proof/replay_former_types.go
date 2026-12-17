@@ -63,10 +63,9 @@ type FormerRequestKey struct {
 }
 
 type FormerCapturedRequest struct {
-	Key         FormerRequestKey
-	Request     serve.Request
-	Trace       *serve.SearchTrace
-	QuerySHA256 string
+	Key     FormerRequestKey
+	Request serve.Request
+	Trace   *serve.SearchTrace
 }
 
 func FormerQuerySHA256(query string) string {
@@ -75,7 +74,7 @@ func FormerQuerySHA256(query string) string {
 }
 
 func CaptureFormerRequest(release, requestKey, sourceTraceKey string, request serve.Request, trace *serve.SearchTrace) (FormerCapturedRequest, error) {
-	if trace == nil {
+	if trace == nil || trace.Request.QuerySHA256 != FormerQuerySHA256(request.Query) {
 		return FormerCapturedRequest{}, ErrFormerReplayTrace
 	}
 	req := request
@@ -89,9 +88,8 @@ func CaptureFormerRequest(release, requestKey, sourceTraceKey string, request se
 			Path:           trace.Request.Path,
 			Filters:        formerCloneFilters(trace.Request.Filters),
 		},
-		Request:     req,
-		Trace:       trace,
-		QuerySHA256: FormerQuerySHA256(request.Query),
+		Request: req,
+		Trace:   trace,
 	}, nil
 }
 

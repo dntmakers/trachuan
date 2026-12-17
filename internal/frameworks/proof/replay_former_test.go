@@ -48,7 +48,7 @@ func formerPinPool() FormerPoolIdentity {
 	}
 }
 
-func formerRecipe2Trace(filters map[string][]string, order []serve.TracedRank, threshold float64) *serve.SearchTrace {
+func formerRecipe2Trace(query string, filters map[string][]string, order []serve.TracedRank, threshold float64) *serve.SearchTrace {
 	normFilters := map[string][]string{}
 	for k, vals := range filters {
 		if len(vals) > 0 {
@@ -80,6 +80,7 @@ func formerRecipe2Trace(filters map[string][]string, order []serve.TracedRank, t
 			ScanReducedVersions:    []string{"fw:fw-alpha:2", "fw:fw-alpha:1"},
 			Path:                   "retrieval_2",
 			Route:                  "ranked",
+			QuerySHA256:            FormerQuerySHA256(query),
 			QueryVectorRef:         &vecRef,
 			Statistics:             &stats,
 			Scan:                   &scan,
@@ -150,7 +151,7 @@ func TestFormerRouting_PinRulesAndFallback(t *testing.T) {
 		{"explain fw-alpha A-1?", "", map[string][]string{"frameworks": {"fw-alpha"}, "versions": {"fw:fw-beta:1"}}},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
-			trace := formerRecipe2Trace(tc.filters, baseOrder, .5)
+			trace := formerRecipe2Trace(tc.query, tc.filters, baseOrder, .5)
 			captured := mustCaptureFormer(t, "20990101", "req-1", "trace-1", serve.Request{Query: tc.query, Filters: tc.filters}, trace)
 			row, err := ReplayFormerRouting(captured, pool)
 			require.NoError(t, err)
@@ -261,7 +262,7 @@ func TestFormerRouting_NewestMatchIgnoresInputOrder(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			trace := formerRecipe2Trace(nil, order, .5)
+			trace := formerRecipe2Trace("explain fw-alpha A-1?", nil, order, .5)
 			captured := mustCaptureFormer(t, "20990101", "req-ord", "trace-ord", serve.Request{Query: "explain fw-alpha A-1?"}, trace)
 			row, err := ReplayFormerRouting(captured, FormerPoolIdentity{Versions: tc.versions})
 			require.NoError(t, err)
@@ -279,7 +280,7 @@ func TestFormerReplay_RejectsInputMismatches(t *testing.T) {
 		{Handle: "fw:fw-alpha:2#A-1", Score: fPtr(.025), Cosine: fPtr(.8), ChunkOrdinal: iPtr(0), FillSource: "global"},
 	}
 	baseCase := func() (FormerCapturedRequest, FormerPoolIdentity) {
-		trace := formerRecipe2Trace(nil, baseOrder, .5)
+		trace := formerRecipe2Trace("explain fw-alpha A-1?", nil, baseOrder, .5)
 		trace.Global = editionTracedControls(false, []editionItem{
 			{"fw:fw-alpha:2#A-1", false, 0, 1, .8, 5, 0, 0},
 			{"fw:fw-alpha:1#A-1", false, 1, 1, .7, 4, 0, 0},
@@ -288,21 +289,21 @@ func TestFormerReplay_RejectsInputMismatches(t *testing.T) {
 		captured := mustCaptureFormer(t, "20990101", "req-bind", "trace-bind", serve.Request{Query: "explain fw-alpha A-1?"}, trace)
 		return captured, FormerPoolIdentity{Versions: slices.Clone(pool.Versions)}
 	}
-	wholeLookupCase := func() (FormerCapturedRequest, FormerPoolIdentity) {
-		trace := &serve.SearchTrace{
+	wholeLookupTrace := func(query string) *serve.SearchTrace {
+		return &serve.SearchTrace{
 			Response: serve.Response{Release: "20990101"},
 			Recipe:   serve.TraceRecipe{Version: 2, DenseDepth: 50, LexicalDepth: 50, K: 60, DenseWeight: 1, LexicalWeight: .5},
 			Request: serve.TraceRequest{
 				Filters: map[string][]string{}, ReleaseBodyVersions: []string{"fw:fw-beta:1"}, ReleaseReducedVersions: []string{"fw:fw-alpha:2", "fw:fw-alpha:1"},
-				Path: "retrieval_2", Route: "lookup", WholeLookup: true,
+				Path: "retrieval_2", Route: "lookup", WholeLookup: true, QuerySHA256: FormerQuerySHA256(query),
 			},
 			Lookup:   true,
 			Decision: "answer",
 			Order:    []serve.TracedRank{{Handle: "fw:fw-alpha:2#A-1", Lookup: true, FillSource: "lookup"}},
 		}
-		captured := mustCaptureFormer(t, "20990101", "req-lookup", "trace-lookup", serve.Request{Query: "fw-alpha A-1"}, trace)
-		return captured, FormerPoolIdentity{Versions: slices.Clone(pool.Versions)}
 	}
+	_, captureErr := CaptureFormerRequest("20990101", "req-lookup", "trace-lookup", serve.Request{Query: "fw-alpha A-3"}, wholeLookupTrace("fw-alpha A-1"))
+	require.ErrorIs(t, captureErr, ErrFormerReplayTrace)
 	for _, replay := range []struct {
 		name string
 		fn   func(FormerCapturedRequest, FormerPoolIdentity) (FormerDiagnosticRow, error)
@@ -330,8 +331,10 @@ func TestFormerReplay_RejectsInputMismatches(t *testing.T) {
 				{"path mismatch trace", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Trace.Request.Path = "licensed" }},
 				{"path mismatch key", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Key.Path = "licensed" }},
 				{"query digest mismatch", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Request.Query = "explain fw-alpha A-3?" }},
-				{"query digest empty", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.QuerySHA256 = "" }},
-				{"query digest uppercase", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.QuerySHA256 = strings.ToUpper(c.QuerySHA256) }},
+				{"trace query digest empty", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) { c.Trace.Request.QuerySHA256 = "" }},
+				{"trace query digest uppercase", func(c *FormerCapturedRequest, _ *FormerPoolIdentity) {
+					c.Trace.Request.QuerySHA256 = strings.ToUpper(c.Trace.Request.QuerySHA256)
+				}},
 				{"pool missing version", func(_ *FormerCapturedRequest, p *FormerPoolIdentity) { p.Versions = p.Versions[:2] }},
 				{"pool extra version", func(_ *FormerCapturedRequest, p *FormerPoolIdentity) {
 					p.Versions = append(slices.Clone(p.Versions), FormerVersionIdentity{
@@ -375,12 +378,18 @@ func TestFormerReplay_RejectsInputMismatches(t *testing.T) {
 					require.ErrorIs(t, err, ErrFormerReplayTrace)
 				})
 			}
-			t.Run("whole lookup paired with other query same release and filters", func(t *testing.T) {
-				c, p := wholeLookupCase()
-				_, err := replay.fn(c, p)
+			t.Run("whole lookup A-1 trace with A-3 request", func(t *testing.T) {
+				trace := wholeLookupTrace("fw-alpha A-1")
+				p := FormerPoolIdentity{Versions: slices.Clone(pool.Versions)}
+				valid := mustCaptureFormer(t, "20990101", "req-lookup", "trace-lookup", serve.Request{Query: "fw-alpha A-1"}, trace)
+				_, err := replay.fn(valid, p)
 				require.NoError(t, err)
-				c.Request.Query = "fw-alpha A-3"
-				_, err = replay.fn(c, p)
+				mismatched := FormerCapturedRequest{
+					Key:     valid.Key,
+					Request: serve.Request{Query: "fw-alpha A-3"},
+					Trace:   trace,
+				}
+				_, err = replay.fn(mismatched, p)
 				require.ErrorIs(t, err, ErrFormerReplayTrace)
 			})
 		})
@@ -394,7 +403,7 @@ func TestFormerRouting_LookupFirst(t *testing.T) {
 		Recipe:   serve.TraceRecipe{Version: 2, DenseDepth: 50, LexicalDepth: 50, K: 60, DenseWeight: 1, LexicalWeight: .5},
 		Request: serve.TraceRequest{
 			Filters: map[string][]string{}, ReleaseBodyVersions: []string{"fw:fw-beta:1"}, ReleaseReducedVersions: []string{"fw:fw-alpha:2", "fw:fw-alpha:1"},
-			Path: "retrieval_2", Route: "lookup", WholeLookup: true,
+			Path: "retrieval_2", Route: "lookup", WholeLookup: true, QuerySHA256: FormerQuerySHA256("fw-alpha A-1"),
 		},
 		Lookup:   true,
 		Decision: "answer",
@@ -521,7 +530,7 @@ func TestFormerFusion_CompetitionTieBreaksDepthCutAndRestrictedFill(t *testing.T
 	}
 	run := func(pool FormerPoolIdentity, filters map[string][]string, global, restricted []serve.TracedControl, dDepth, lDepth int, threshold float64) FormerDiagnosticRow {
 		t.Helper()
-		trace := formerRecipe2Trace(filters, []serve.TracedRank{}, threshold)
+		trace := formerRecipe2Trace("quartz", filters, []serve.TracedRank{}, threshold)
 		var body, reduced []string
 		for _, v := range pool.Versions {
 			if v.Code == "fw-beta" {
@@ -577,17 +586,16 @@ func TestFormerFusion_CompetitionTieBreaksDepthCutAndRestrictedFill(t *testing.T
 		{"fw:fw-beta:1#B-2", true, 2, 2, .95, 20, 0, 0},
 		{"fw:fw-alpha:2#A-1", false, 0, 1, .90, 0, 0, 0},
 		{"fw:fw-alpha:1#C-1", false, 1, 1, .80, 1, 0, 0},
-		{"fw:fw-alpha:1#C-2", false, 1, 2, .50, 40, 0, 0},
 		{"fw:fw-alpha:1#C-3", false, 1, 3, .70, 15, 0, 0},
+		{"fw:fw-alpha:1#C-2", false, 1, 2, .50, 40, 0, 0},
 	}
 	globalFill := editionTracedControls(false, fillItems)
+	for i, c := range globalFill {
+		require.Equal(t, i+1, *c.DenseRank)
+	}
 	restrictedFill := editionTracedControls(false, fillItems[3:])
-	require.Equal(t, 1, *restrictedFill[0].DenseRank)
-	require.Equal(t, 3, *restrictedFill[0].LexicalRank)
-	require.Equal(t, 3, *restrictedFill[1].DenseRank)
-	require.Equal(t, 1, *restrictedFill[1].LexicalRank)
-	require.Equal(t, 2, *restrictedFill[2].DenseRank)
-	require.Equal(t, 2, *restrictedFill[2].LexicalRank)
+	require.Equal(t, []int{1, 2, 3}, []int{*restrictedFill[0].DenseRank, *restrictedFill[1].DenseRank, *restrictedFill[2].DenseRank})
+	require.Equal(t, []int{3, 2, 1}, []int{*restrictedFill[0].LexicalRank, *restrictedFill[1].LexicalRank, *restrictedFill[2].LexicalRank})
 
 	filled := run(defaultPool, fillFilter, globalFill, restrictedFill, 2, 2, .6)
 	require.Equal(t, []string{"fw:fw-alpha:1#C-2", "fw:fw-alpha:1#C-3", "fw:fw-alpha:1#C-1"}, filled.Order)
@@ -631,7 +639,7 @@ func TestFormerFusion_RejectsMissingOrIncompleteRestrictedPass(t *testing.T) {
 		{"disallowed control in restricted pass", global},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			trace := formerRecipe2Trace(filters, []serve.TracedRank{}, .5)
+			trace := formerRecipe2Trace("quartz", filters, []serve.TracedRank{}, .5)
 			trace.Global = global
 			trace.Restricted = tc.restricted
 			captured := mustCaptureFormer(t, "20990101", "req-r", "trace-r", serve.Request{Query: "quartz", Filters: filters}, trace)

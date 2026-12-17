@@ -29,6 +29,9 @@ func (e *Engine) matchesEngineRoster(traced SearchTrace, request Request, caller
 	if err != nil {
 		return false
 	}
+	if traced.Request.QuerySHA256 != querySHA256(request.Query) {
+		return false
+	}
 	p := e.project(caller)
 	versions := make(map[int64]version, len(e.versions))
 	wantReleaseBody, wantReleaseReduced := []string{}, []string{}
@@ -114,7 +117,7 @@ func validRecipe(r TraceRecipe) bool {
 
 func validRequest(s SearchTrace) bool {
 	req := s.Request
-	if req.Filters == nil || req.ReleaseBodyVersions == nil || req.ReleaseReducedVersions == nil {
+	if req.Filters == nil || req.ReleaseBodyVersions == nil || req.ReleaseReducedVersions == nil || !isLowerHex64(req.QuerySHA256) {
 		return false
 	}
 	if !disjointUniqueVersions(req.ReleaseBodyVersions, req.ReleaseReducedVersions) {

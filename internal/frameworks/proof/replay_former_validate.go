@@ -26,7 +26,7 @@ func formerVerifyInput(captured FormerCapturedRequest, pool FormerPoolIdentity) 
 	if !utf8.ValidString(captured.Request.Query) || strings.TrimSpace(captured.Request.Query) == "" || strings.ContainsRune(captured.Request.Query, 0) {
 		return FormerPoolIdentity{}, ErrFormerReplayTrace
 	}
-	if captured.QuerySHA256 != FormerQuerySHA256(captured.Request.Query) {
+	if trace.Request.QuerySHA256 != FormerQuerySHA256(captured.Request.Query) {
 		return FormerPoolIdentity{}, ErrFormerReplayTrace
 	}
 	r := trace.Recipe
