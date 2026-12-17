@@ -32,7 +32,7 @@ func (s *reuseBatchProbe) Process(context.Context, Env, Run, Item) (Output, erro
 	return Output{}, errors.New("unexpected fresh processing")
 }
 
-func TestReuseBatchFixturePing(t *testing.T) {
+func TestReuseBatchFixture_Ping(t *testing.T) {
 	if err := reuseBatchDB(t, "", "").Ping(context.Background()); err != nil {
 		t.Fatal(err)
 	}

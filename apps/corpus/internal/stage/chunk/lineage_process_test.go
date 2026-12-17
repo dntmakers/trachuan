@@ -16,7 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func TestChunkFixturePing(t *testing.T) {
+func TestChunkFixture_Ping(t *testing.T) {
 	if err := chunkFixtureDB(t, artifact.Result{}, artifact.Result{}, "").Ping(context.Background()); err != nil {
 		t.Fatal(err)
 	}

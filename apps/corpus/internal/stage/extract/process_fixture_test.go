@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func TestProcessFixturePing(t *testing.T) {
+func TestProcessFixture_Ping(t *testing.T) {
 	if err := processFixtureDB(t, artifact.Result{}).Ping(context.Background()); err != nil {
 		t.Fatal(err)
 	}
