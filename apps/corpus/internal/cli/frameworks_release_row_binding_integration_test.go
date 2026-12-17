@@ -22,6 +22,25 @@ func bindFrameworkSnapshot(t *testing.T, conn *pgx.Conn, work, rel string) {
 	require.NoError(t, err)
 }
 
+func TestReleaseRow_MetadataAlwaysChecksBinding(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	conn, rel, builder, _ := frameworksRecipeDatabase(t)
+	work := t.TempDir()
+	writeFrameworkSnapshotFixture(t, work, rel, "ordinary")
+	bindFrameworkSnapshot(t, conn, work, rel)
+	hash, err := build.CheckSignableMode(filepath.Join(work, rel))
+	require.NoError(t, err)
+	_, err = readFrameworksReleaseRow(t.Context(), builder, rel, hash)
+	require.NoError(t, err)
+	_, err = readFrameworksReleaseRow(t.Context(), builder, rel, "different")
+	require.Error(t, err)
+	recipes := testfixture.RecipeFixture(t, "retrieval", 4)
+	_, err = conn.Exec(t.Context(), `UPDATE release SET retrieval_recipe=$1`, recipes["retrieval"])
+	require.NoError(t, err)
+	_, err = readFrameworksReleaseRow(t.Context(), builder, rel, hash)
+	require.Error(t, err)
+}
+
 func TestReleaseRow_RejectsTrialRecipeInOrdinarySnapshot(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	conn, rel, builder, _ := frameworksRecipeDatabase(t)

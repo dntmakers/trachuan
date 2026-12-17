@@ -58,6 +58,9 @@ func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Emb
 	if err != nil {
 		return err
 	}
+	if err = CheckReleaseEntry(work, rel); err != nil {
+		return err
+	}
 	base, err := checkedDir(filepath.Join(work, rel))
 	if err != nil {
 		return err

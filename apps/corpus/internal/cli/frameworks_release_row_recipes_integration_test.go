@@ -14,6 +14,8 @@ import (
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/frameworks/build"
+	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/releaserow"
 	"danny.vn/trachuan/internal/frameworks/testfixture"
 	"danny.vn/trachuan/internal/testpg"
 	"github.com/jackc/pgx/v5"
@@ -251,7 +253,7 @@ func TestFrameworksReleaseRow_RecipeReader(t *testing.T) {
 	testfixture.CheckRecipeReader(t, false, func(t *testing.T, set testfixture.RecipeSet, _ string, _ int) error {
 		_, updateErr := conn.Exec(t.Context(), testfixture.UpdateRecipes, set.Columns()...)
 		require.NoError(t, updateErr)
-		_, readErr := readFrameworksReleaseRow(t.Context(), builder, rel)
+		_, readErr := releaserow.Read(t.Context(), conn, parse.Default(), releaserow.Metadata)
 		return readErr
 	})
 }

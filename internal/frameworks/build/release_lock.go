@@ -9,9 +9,26 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func OpenRelease(work, rel string, create bool) (string, *os.File, error) {
+func CheckReleaseEntry(work, rel string) error {
 	if rel == "" || filepath.Base(rel) != rel || rel == "." || rel == ".." {
-		return "", nil, unsafePathError{fmt.Errorf("invalid release directory")}
+		return unsafePathError{fmt.Errorf("invalid release directory")}
+	}
+	info, err := os.Lstat(filepath.Join(work, rel))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return hide("inspect release directory", err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return unsafePathError{fmt.Errorf("invalid release directory")}
+	}
+	return nil
+}
+
+func OpenRelease(work, rel string, create bool) (string, *os.File, error) {
+	if err := CheckReleaseEntry(work, rel); err != nil {
+		return "", nil, err
 	}
 	root, err := unix.Open(work, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
@@ -60,7 +77,7 @@ func OpenRelease(work, rel string, create bool) (string, *os.File, error) {
 		_ = unix.Close(fd)
 		return "", nil, hide("inspect release lock", err)
 	}
-	if st.Uid != uint32(os.Getuid()) || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Mode&07777 != 0600 {
+	if st.Uid != uint32(os.Getuid()) || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Mode&07777 != 0600 || st.Nlink != 1 {
 		_ = unix.Close(fd)
 		return "", nil, unsafePathError{fmt.Errorf("invalid release lock")}
 	}

@@ -10,6 +10,13 @@ import (
 	"testing"
 )
 
+func TestFrameworksReleaseRow_RequiresSnapshotBinding(t *testing.T) {
+	_, err := readFrameworksReleaseRow(t.Context(), "invalid", "20990101", "")
+	if err == nil || !strings.Contains(err.Error(), "snapshot binding") {
+		t.Fatal("missing snapshot binding was not rejected before database access")
+	}
+}
+
 func TestFrameworksReleaseRow_WritesPrivateMetadataWithoutWorkshop(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	work := t.TempDir()

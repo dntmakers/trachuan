@@ -40,6 +40,9 @@ func runFrameworksReleaseRowWith(ctx context.Context, rel string, stderr io.Writ
 	if err != nil {
 		return fail(1, err)
 	}
+	if err = build.CheckReleaseEntry(work, rel); err != nil {
+		return fail(1, errors.New("invalid frameworks release directory"))
+	}
 	directories := []string{rel, filepath.Join(rel, "release")}
 	for _, dir := range directories {
 		if _, err = build.CheckedDirectory(filepath.Join(work, dir)); err != nil {
@@ -106,7 +109,10 @@ func frameworksReleaseRowConfig(builderURL, rel string) (*pgxpool.Config, error)
 	return cfg, nil
 }
 
-func readFrameworksReleaseRow(ctx context.Context, builderURL, rel string, snapshotHash ...string) ([]byte, error) {
+func readFrameworksReleaseRow(ctx context.Context, builderURL, rel, snapshotHash string) ([]byte, error) {
+	if snapshotHash == "" {
+		return nil, errors.New("invalid snapshot binding")
+	}
 	cfg, err := frameworksReleaseRowConfig(builderURL, rel)
 	if err != nil {
 		return nil, err
@@ -127,14 +133,9 @@ func readFrameworksReleaseRow(ctx context.Context, builderURL, rel string, snaps
 	if json.Unmarshal(release.JSON, &row) != nil {
 		return nil, errors.New("decode frameworks release metadata failed")
 	}
-	if len(snapshotHash) > 1 {
-		return nil, errors.New("invalid snapshot binding")
-	}
-	if len(snapshotHash) == 1 {
-		var inputHash string
-		if json.Unmarshal(row["parse_input_hash"], &inputHash) != nil || inputHash != snapshotHash[0] || release.Index.Retrieval.Version != build.OrdinaryRetrievalVersion() {
-			return nil, errors.New("frameworks release snapshot binding mismatch")
-		}
+	var inputHash string
+	if json.Unmarshal(row["parse_input_hash"], &inputHash) != nil || inputHash != snapshotHash || release.Index.Retrieval.Version != build.OrdinaryRetrievalVersion() {
+		return nil, errors.New("frameworks release snapshot binding mismatch")
 	}
 	rows, err := db.Query(ctx, `SELECT extname,extversion FROM pg_extension WHERE extname<>'plpgsql' ORDER BY extname`)
 	if err != nil {
