@@ -15,7 +15,7 @@ import (
 )
 
 func formerVerifyInput(captured FormerCapturedRequest, pool FormerPoolIdentity) (FormerPoolIdentity, FormerRequestKey, error) {
-	verifiedPool, derivedKey, err := formerDeriveBinding(captured.Case, captured.Request, captured.Trace, pool)
+	verifiedPool, derivedKey, err := formerDeriveBinding(captured.Case, captured.Key.Caller, captured.Request, captured.Trace, pool)
 	if err != nil {
 		return FormerPoolIdentity{}, FormerRequestKey{}, err
 	}
@@ -25,11 +25,11 @@ func formerVerifyInput(captured FormerCapturedRequest, pool FormerPoolIdentity) 
 	return verifiedPool, derivedKey, nil
 }
 
-func formerDeriveBinding(verifiedCase FormerCase, request serve.Request, trace *serve.SearchTrace, pool FormerPoolIdentity) (FormerPoolIdentity, FormerRequestKey, error) {
+func formerDeriveBinding(verifiedCase FormerCase, caller string, request serve.Request, trace *serve.SearchTrace, pool FormerPoolIdentity) (FormerPoolIdentity, FormerRequestKey, error) {
 	if trace == nil || trace.Err != nil || verifiedCase.ID == "" {
 		return FormerPoolIdentity{}, FormerRequestKey{}, ErrFormerReplayTrace
 	}
-	if !releaseverify.ValidFrameworksRelease(trace.Response.Release) || (request.Release != "" && request.Release != trace.Response.Release) {
+	if !releaseverify.ValidFrameworksRelease(trace.Response.Release) || pool.Release != trace.Response.Release || (request.Release != "" && request.Release != trace.Response.Release) {
 		return FormerPoolIdentity{}, FormerRequestKey{}, ErrFormerReplayTrace
 	}
 	if !utf8.ValidString(verifiedCase.Query) || strings.TrimSpace(verifiedCase.Query) == "" || strings.ContainsRune(verifiedCase.Query, 0) {
@@ -50,8 +50,7 @@ func formerDeriveBinding(verifiedCase FormerCase, request serve.Request, trace *
 	if err != nil {
 		return FormerPoolIdentity{}, FormerRequestKey{}, err
 	}
-	caller, err := formerDeriveCaller(verifiedPool, trace.Request.ReleaseBodyVersions, trace.Request.ReleaseReducedVersions)
-	if err != nil {
+	if err = formerVerifyCaller(caller, verifiedPool, trace.Request.ReleaseBodyVersions, trace.Request.ReleaseReducedVersions); err != nil {
 		return FormerPoolIdentity{}, FormerRequestKey{}, err
 	}
 	normFilters, err := formerVerifyFilters(request.Filters, trace.Request.Filters, verifiedPool)
@@ -191,29 +190,30 @@ func formerVerifyPool(pool FormerPoolIdentity, releaseBody, releaseReduced []str
 		}
 		return cmp.Compare(b.Ordinal, a.Ordinal)
 	})
-	return FormerPoolIdentity{Versions: sorted}, nil
+	return FormerPoolIdentity{Release: pool.Release, Versions: sorted}, nil
 }
 
-func formerDeriveCaller(pool FormerPoolIdentity, releaseBody, releaseReduced []string) (string, error) {
+func formerVerifyCaller(caller string, pool FormerPoolIdentity, releaseBody, releaseReduced []string) error {
 	body := make(map[string]bool, len(releaseBody))
 	for _, vh := range releaseBody {
 		body[vh] = true
 	}
-	isFreeOnly := true
-	for _, v := range pool.Versions {
-		wantBody := v.Access == "free"
-		if body[v.Handle] != wantBody {
-			isFreeOnly = false
-			break
+	switch caller {
+	case FormerCallerFreeOnly:
+		for _, v := range pool.Versions {
+			if body[v.Handle] != (v.Access == "free") {
+				return ErrFormerReplayTrace
+			}
 		}
+		return nil
+	case FormerCallerFull:
+		if len(releaseReduced) != 0 || len(body) != len(pool.Versions) {
+			return ErrFormerReplayTrace
+		}
+		return nil
+	default:
+		return ErrFormerReplayTrace
 	}
-	if isFreeOnly {
-		return FormerCallerFreeOnly, nil
-	}
-	if len(releaseReduced) == 0 && len(body) == len(pool.Versions) {
-		return FormerCallerFull, nil
-	}
-	return "", ErrFormerReplayTrace
 }
 
 func formerVerifyFilters(reqFilters, traceFilters map[string][]string, pool FormerPoolIdentity) (map[string][]string, error) {

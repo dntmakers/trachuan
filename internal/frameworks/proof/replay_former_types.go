@@ -55,6 +55,7 @@ type FormerVersionIdentity struct {
 }
 
 type FormerPoolIdentity struct {
+	Release  string
 	Versions []FormerVersionIdentity
 }
 
@@ -110,8 +111,8 @@ func FormerQuerySHA256(query string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func CaptureFormerRequest(verifiedCase FormerCase, request serve.Request, trace *serve.SearchTrace, pool FormerPoolIdentity) (FormerCapturedRequest, error) {
-	_, key, err := formerDeriveBinding(verifiedCase, request, trace, pool)
+func CaptureFormerRequest(verifiedCase FormerCase, caller string, request serve.Request, trace *serve.SearchTrace, pool FormerPoolIdentity) (FormerCapturedRequest, error) {
+	_, key, err := formerDeriveBinding(verifiedCase, caller, request, trace, pool)
 	if err != nil {
 		return FormerCapturedRequest{}, err
 	}
