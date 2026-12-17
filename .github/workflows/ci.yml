@@ -219,7 +219,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [integration, proof]
+        shard: [integration, proof, frameworks-proof]
     services:
       postgres:
         image: pgvector/pgvector:pg18
@@ -268,15 +268,17 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts="$apt_sources" -o APT::Update::Error-Mode=any update
           sudo apt-get -o Acquire::Retries=3 -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts="$apt_sources" install -y postgresql-client-18
       - name: Read Temporal SDK version
+        if: matrix.shard != 'frameworks-proof'
         id: temporal
         run: echo "version=$(awk '$1 == "go.temporal.io/sdk" { print $2 }' go.mod)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.shard != 'frameworks-proof'
         with:
           path: ${{ env.TEMPORAL_CLI_CACHE }}
           key: temporal-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.temporal.outputs.version }}
       - if: matrix.shard == 'integration'
         run: make test-integration
-      - if: matrix.shard == 'integration'
+      - if: matrix.shard == 'frameworks-proof'
         run: make test-frameworks-proof-integration
       - if: matrix.shard == 'proof'
         run: make test-proof
