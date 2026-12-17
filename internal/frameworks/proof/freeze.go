@@ -28,7 +28,7 @@ func Freeze(ctx context.Context, env Env, pools []Pool) (*Frozen, error) {
 		return nil, err
 	}
 	defer locks.Close()
-	sel, _, err := readStagedBaseline(work, env.ID)
+	sel, selMember, err := readStagedBaseline(work, env.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -39,7 +39,7 @@ func Freeze(ctx context.Context, env Env, pools []Pool) (*Frozen, error) {
 	if err = locks.LockReleases(allRels); err != nil {
 		return nil, err
 	}
-	rec, frozen, err := assembleFreeze(ctx, work, env, pools, true)
+	rec, frozen, err := assembleFreeze(ctx, work, env, pools, sel, selMember, true)
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +47,7 @@ func Freeze(ctx context.Context, env Env, pools []Pool) (*Frozen, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = Publish(ctx, work, rec, frozen.Roots(), nil); err != nil {
+	if err = Publish(ctx, locks, rec, frozen.Roots(), nil); err != nil {
 		return nil, err
 	}
 	frozen.ID = env.ID
@@ -87,7 +87,7 @@ func OpenFrozen(ctx context.Context, env Env, opts VerifyOptions) (*Frozen, *Loc
 	}
 	if err = locks.LockReleases(stored.ReferencedReleases()); err != nil {
 		locks.Close()
-		return nil, nil, err
+		return nil, nil, drift(err)
 	}
 	frozen, err := verifyFreezeDecoded(ctx, work, env, opts, rec, stored, raw)
 	if err != nil {
@@ -97,31 +97,6 @@ func OpenFrozen(ctx context.Context, env Env, opts VerifyOptions) (*Frozen, *Loc
 	return frozen, locks, nil
 }
 
-func VerifyFreeze(ctx context.Context, env Env, opts VerifyOptions) (*Frozen, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	if !validID(env.ID) {
-		return nil, fail(CodeUsage, errors.New("invalid proof id"))
-	}
-	work, err := build.ProofWorkDir(env.Work)
-	if err != nil {
-		return nil, err
-	}
-	raw, _, err := ReadBounded(work, stagePrefix(env.ID, "freeze")+"manifest.json", maxFreezeManifestBytes)
-	if errors.Is(err, errTooLarge) {
-		return nil, fail(CodeInputChanged, err)
-	}
-	if err != nil {
-		return nil, err
-	}
-	rec, stored, err := decodeFreezeRecord(raw, env.ID)
-	if err != nil {
-		return nil, err
-	}
-	return verifyFreezeDecoded(ctx, work, env, opts, rec, stored, raw)
-}
-
 func verifyFreezeDecoded(ctx context.Context, work string, env Env, opts VerifyOptions, rec Record, stored Frozen, raw []byte) (*Frozen, error) {
 	if err := checkStageEntries(work, rec); err != nil {
 		return nil, err
@@ -129,12 +104,31 @@ func verifyFreezeDecoded(ctx context.Context, work string, env Env, opts VerifyO
 	if len(rec.Outputs) != 0 {
 		return nil, fail(CodeInputChanged, errors.New("unexpected freeze outputs"))
 	}
+	selKey := "proof/" + env.ID + "/input/baseline.json"
+	selExpected, ok := rec.Inputs[selKey]
+	if !ok {
+		return nil, fail(CodeInputChanged, errors.New("missing baseline selection input"))
+	}
+	selBytes, err := ReadMember(work, selKey, selExpected, maxBaselineBytes)
+	if err != nil {
+		if errors.Is(err, errTooLarge) {
+			return nil, fail(CodeInputChanged, err)
+		}
+		return nil, drift(err)
+	}
 	for key, expected := range rec.Inputs {
-		if err := VerifyMember(ctx, work, key, expected); err != nil {
-			return nil, drift(err)
+		if key == selKey {
+			continue
+		}
+		if verifyErr := VerifyMember(ctx, work, key, expected); verifyErr != nil {
+			return nil, drift(verifyErr)
 		}
 	}
-	expectedRec, _, err := assembleFreeze(ctx, work, env, stored.PoolSpecs(), opts.SnapshotOnly)
+	sel, selMember, err := decodeStagedBaseline(selBytes, selExpected)
+	if err != nil {
+		return nil, drift(err)
+	}
+	expectedRec, _, err := assembleFreeze(ctx, work, env, stored.PoolSpecs(), sel, selMember, opts.SnapshotOnly)
 	if err != nil {
 		return nil, drift(err)
 	}
@@ -152,16 +146,12 @@ func verifyFreezeDecoded(ctx context.Context, work string, env Env, opts VerifyO
 	return &stored, nil
 }
 
-func assembleFreeze(ctx context.Context, work string, env Env, pools []Pool, snapshotOnly bool) (Record, Frozen, error) {
+func assembleFreeze(ctx context.Context, work string, env Env, pools []Pool, sel stagedBaseline, selMember Member, snapshotOnly bool) (Record, Frozen, error) {
 	if err := ctx.Err(); err != nil {
 		return Record{}, Frozen{}, err
 	}
 	inputs := map[string]Member{}
-	sel, selMember, err := readStagedBaseline(work, env.ID)
-	if err != nil {
-		return Record{}, Frozen{}, err
-	}
-	if _, err = validatePoolSelection(pools, sel); err != nil {
+	if _, err := validatePoolSelection(pools, sel); err != nil {
 		return Record{}, Frozen{}, err
 	}
 	inputs["proof/"+env.ID+"/input/baseline.json"] = selMember
@@ -173,7 +163,7 @@ func assembleFreeze(ctx context.Context, work string, env Env, pools []Pool, sna
 	recordedDense := make(map[string]json.RawMessage, 2)
 	recordedVersions := make(map[string][][2]string, 2)
 	for _, name := range []string{"two", "eight"} {
-		run, dense, versions, recErr := verifyRecordedRun(ctx, work, sel.Recorded[name], inputs)
+		run, dense, versions, recErr := verifyRecordedRun(ctx, work, env, sel.Recorded[name], inputs)
 		if recErr != nil {
 			return Record{}, Frozen{}, recErr
 		}

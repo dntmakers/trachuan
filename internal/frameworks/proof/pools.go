@@ -66,7 +66,7 @@ func bindPool(ctx context.Context, work string, env Env, p Pool, active FrozenAc
 	if err != nil {
 		return poolDraft{}, err
 	}
-	if !baseView.SameExceptMode(trialView) {
+	if !baseView.SameExceptMode(trialView) || baseView.MappedCasesSHA256 != trialView.MappedCasesSHA256 {
 		return poolDraft{}, fail(CodeFreeze, errors.New("pool snapshots differ beyond run mode"))
 	}
 	lawInputs := map[string]Member{}
@@ -94,12 +94,14 @@ func bindPool(ctx context.Context, work string, env Env, p Pool, active FrozenAc
 			Trial:    FrozenModeRecipes{Steps: trialView.Recipes, RetrievalDraft: trialView.RetrievalDraft, CalibrationPolicy: trialView.CalibrationPolicy},
 		},
 		inputs: FrozenPoolInputs{
-			Golden:       baseMembers["trachuan/golden.csv"],
-			Review:       baseMembers["trachuan/golden-review.yaml"],
-			MappingEdges: mappingEdges,
-			Titles:       titles,
-			LawReleases:  baseView.LawReleases,
-			LawInputs:    lawInputs,
+			Golden:            baseMembers["trachuan/golden.csv"],
+			Review:            baseMembers["trachuan/golden-review.yaml"],
+			MappedCasesSHA256: baseView.MappedCasesSHA256,
+			CaseCounts:        baseView.CaseCounts,
+			MappingEdges:      mappingEdges,
+			Titles:            titles,
+			LawReleases:       baseView.LawReleases,
+			LawInputs:         lawInputs,
 		},
 		floors: FrozenFloors{
 			Public:   baseMembers["sources/frameworks-floors.yaml"],
@@ -126,7 +128,7 @@ func bindPoolRelease(ctx context.Context, work string, env Env, rel, expectedMod
 	if err != nil {
 		return build.ProofRelease{}, nil, err
 	}
-	view, err := build.ReadProofRelease(filepath.Join(work, rel), env.table(), markerBytes, manifestBytes, snapshotOnly)
+	view, err := build.ReadProofRelease(ctx, filepath.Join(work, rel), env.buildOptions(ctx), markerBytes, manifestBytes, snapshotOnly)
 	if err != nil {
 		return build.ProofRelease{}, nil, err
 	}

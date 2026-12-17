@@ -5,7 +5,9 @@ package proof
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -71,13 +73,17 @@ func TestProof_ManifestRoots(t *testing.T) {
 		require.Equal(t, CodeUnsafePath, Code(err), name)
 	}
 	work := proofWork(t)
-	data := map[string][]byte{"pools.jsonl": []byte("{}\n")}
-	require.Equal(t, CodeUnsafePath, Code(Publish(t.Context(), work, Record{ID: testID, Stage: "run", Inputs: map[string]Member{"20990101/.run-mode": member}}, roots, map[string][]byte{"manifest.json": []byte("{}")})))
-	require.Equal(t, CodeUnsafePath, Code(Publish(t.Context(), work, Record{ID: testID, Stage: "run", Inputs: map[string]Member{"20990199/.run-mode": member}}, roots, data)))
-	require.NoError(t, Publish(t.Context(), work, Record{ID: testID, Stage: "run", Inputs: map[string]Member{"20990101/.run-mode": member}}, roots, data))
-	r, _, err := ReadRecord(t.Context(), work, testID, "run", nil, fixedRoots(roots), 1<<20)
+	locks, err := LockProof(work, testID)
 	require.NoError(t, err)
-	require.Equal(t, map[string]Member{"proof/" + testID + "/run/pools.jsonl": memberOf(data["pools.jsonl"])}, r.Outputs)
+	defer locks.Close()
+	data := map[string][]byte{"pools.jsonl": []byte("{}\n")}
+	require.Equal(t, CodeUnsafePath, Code(Publish(t.Context(), locks, Record{ID: testID, Stage: "run", Inputs: map[string]Member{"20990101/.run-mode": member}}, roots, map[string][]byte{"manifest.json": []byte("{}")})))
+	require.Equal(t, CodeUnsafePath, Code(Publish(t.Context(), locks, Record{ID: testID, Stage: "run", Inputs: map[string]Member{"20990199/.run-mode": member}}, roots, data)))
+	writePrivate(t, filepath.Join(work, "20990101", ".run-mode"), []byte("a"))
+	require.NoError(t, Publish(t.Context(), locks, Record{ID: testID, Stage: "run", Inputs: map[string]Member{"20990101/.run-mode": member}}, roots, data))
+	vr, err := ReadRecord(t.Context(), work, testID, "run", nil, fixedRoots(roots), 1<<20)
+	require.NoError(t, err)
+	require.Equal(t, map[string]Member{"proof/" + testID + "/run/pools.jsonl": memberOf(data["pools.jsonl"])}, vr.Record.Outputs)
 	outside := filepath.Join(t.TempDir(), "outside")
 	require.NoError(t, os.WriteFile(outside, []byte("a"), 0o600))
 	require.NoError(t, os.Symlink(outside, filepath.Join(work, "proof", testID, "input", "linked.json")))
@@ -101,4 +107,41 @@ func proofWork(t *testing.T) string {
 	require.NoError(t, os.MkdirAll(filepath.Join(work, "proof", testID, "input"), 0o700))
 	require.NoError(t, os.Chmod(filepath.Join(work, "proof"), 0o700))
 	return work
+}
+
+func TestProofCustody_ExactModeSyncAndACL(t *testing.T) {
+	work := proofWork(t)
+	file := filepath.Join(work, "proof", testID, "input", "sample.json")
+	writePrivate(t, file, []byte("{}"))
+	key := "proof/" + testID + "/input/sample.json"
+	_, err := BindFile(t.Context(), work, key)
+	require.NoError(t, err)
+	for _, perm := range []os.FileMode{0o640, 0o400, 0o604} {
+		require.NoError(t, os.Chmod(file, perm))
+		_, err = BindFile(t.Context(), work, key)
+		require.Equal(t, CodeUnsafePath, Code(err), "file mode %o", perm)
+	}
+	require.NoError(t, os.Chmod(file, 0o600))
+	dir := filepath.Join(work, "proof", testID, "input")
+	for _, perm := range []os.FileMode{0o750, 0o500} {
+		require.NoError(t, os.Chmod(dir, perm))
+		_, err = BindFile(t.Context(), work, key)
+		require.Equal(t, CodeUnsafePath, Code(err), "dir mode %o", perm)
+	}
+	require.NoError(t, os.Chmod(dir, 0o700))
+	syncMarker := filepath.Join(dir, ".dropbox")
+	writePrivate(t, syncMarker, []byte{})
+	_, err = BindFile(t.Context(), work, key)
+	require.Equal(t, CodeUnsafePath, Code(err))
+	require.NoError(t, os.Remove(syncMarker))
+	if runtime.GOOS == "darwin" {
+		out, aclErr := exec.Command("/bin/chmod", "+a", "everyone allow read", file).CombinedOutput()
+		require.NoError(t, aclErr, string(out))
+		_, err = BindFile(t.Context(), work, key)
+		require.Equal(t, CodeUnsafePath, Code(err))
+		out, aclErr = exec.Command("/bin/chmod", "-N", file).CombinedOutput()
+		require.NoError(t, aclErr, string(out))
+		_, err = BindFile(t.Context(), work, key)
+		require.NoError(t, err)
+	}
 }

@@ -7,8 +7,10 @@ import (
 	"io"
 	"os"
 
+	"danny.vn/trachuan/apps/corpus/internal/ocrcheck"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/lawinput"
+	"danny.vn/trachuan/internal/frameworks/ocr"
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/proof"
 )
@@ -82,10 +84,11 @@ func runProofFreeze(ctx context.Context, args []string, run func(context.Context
 }
 
 func defaultProofFreeze(ctx context.Context, id string, pools []proof.Pool) error {
-	env, err := proof.DefaultEnv(os.Getenv("FRAMEWORKS_WORK_DIR"), id)
+	env, err := proof.DefaultEnv(ctx, os.Getenv("FRAMEWORKS_WORK_DIR"), id)
 	if err != nil {
 		return err
 	}
+	env.OCRCapture = ocr.CaptureService{Renderer: &ocrcheck.PopplerRenderer{}}
 	_, err = proof.Freeze(ctx, env, pools)
 	return err
 }

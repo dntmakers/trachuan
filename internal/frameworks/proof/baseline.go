@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"strconv"
 
 	"danny.vn/trachuan/internal/exactjson"
@@ -38,6 +37,10 @@ func readStagedBaseline(work, id string) (stagedBaseline, Member, error) {
 	if err != nil {
 		return stagedBaseline{}, Member{}, err
 	}
+	return decodeStagedBaseline(raw, member)
+}
+
+func decodeStagedBaseline(raw []byte, member Member) (stagedBaseline, Member, error) {
 	root, err := closedObject(raw, "active", "recorded")
 	if err != nil {
 		return stagedBaseline{}, Member{}, fail(CodeFreeze, err)
@@ -80,13 +83,12 @@ func readStagedBaseline(work, id string) (stagedBaseline, Member, error) {
 }
 
 func checkReleasePairEntries(work, rel string) error {
-	dir, err := openPrivateDir(work, "release-inputs", "frameworks-"+rel)
+	dir, err := openCheckedDir(work, "release-inputs", "frameworks-"+rel)
 	if err != nil {
 		return err
 	}
-	file := os.NewFile(uintptr(dir), "signed pair directory")
-	defer func() { _ = file.Close() }()
-	entries, err := file.ReadDir(-1)
+	defer func() { _ = dir.Close() }()
+	entries, err := dir.ReadDir(-1)
 	if err != nil {
 		return fail(CodeIO, err)
 	}
@@ -157,7 +159,7 @@ func verifyActiveBaseline(ctx context.Context, work string, env Env, sel stagedA
 	if dumpMember.Size != signed.dumpSize || dumpMember.SHA256 != signed.dumpSHA {
 		return FrozenActiveBaseline{}, nil, nil, fail(CodeBinding, errors.New("active dump mismatch"))
 	}
-	_, buildMember, err := ReadBounded(work, buildKey, maxManifestBytes)
+	buildBytes, buildMember, err := ReadBounded(work, buildKey, maxManifestBytes)
 	if errors.Is(err, errTooLarge) {
 		return FrozenActiveBaseline{}, nil, nil, fail(CodeBinding, err)
 	}
@@ -167,7 +169,7 @@ func verifyActiveBaseline(ctx context.Context, work string, env Env, sel stagedA
 	if buildMember.SHA256 != signed.buildSHA {
 		return FrozenActiveBaseline{}, nil, nil, fail(CodeBinding, errors.New("active build record mismatch"))
 	}
-	_, reportMember, err := ReadBounded(work, reportKey, build.MaxPreviousReportBytes)
+	reportBytes, reportMember, err := ReadBounded(work, reportKey, build.MaxPreviousReportBytes)
 	if errors.Is(err, errTooLarge) {
 		return FrozenActiveBaseline{}, nil, nil, fail(CodeBinding, err)
 	}
@@ -187,16 +189,22 @@ func verifyActiveBaseline(ctx context.Context, work string, env Env, sel stagedA
 	if identityMember.SHA256 != signed.identitySHA {
 		return FrozenActiveBaseline{}, nil, nil, fail(CodeBinding, errors.New("active identity mismatch"))
 	}
-	versions, err := readIdentityVersions(identityBytes, sel.Rel)
-	if err != nil {
-		return FrozenActiveBaseline{}, nil, nil, err
+	goldenBytes, goldenMember, err := ReadBounded(work, goldenKey, build.MaxPreviousReportBytes)
+	if errors.Is(err, errTooLarge) {
+		return FrozenActiveBaseline{}, nil, nil, fail(CodeBinding, err)
 	}
-	goldenMember, err := BindFile(ctx, work, goldenKey)
 	if err != nil {
 		return FrozenActiveBaseline{}, nil, nil, err
 	}
 	if goldenMember.Size == 0 {
 		return FrozenActiveBaseline{}, nil, nil, fail(CodeBinding, errors.New("empty active golden file"))
+	}
+	if err = build.ValidateProofActiveRun(sel.Rel, buildBytes, reportBytes, identityBytes, goldenBytes, dumpMember.SHA256, dumpMember.Size, dense); err != nil {
+		return FrozenActiveBaseline{}, nil, nil, err
+	}
+	versions, err := readIdentityVersions(identityBytes, sel.Rel)
+	if err != nil {
+		return FrozenActiveBaseline{}, nil, nil, err
 	}
 	inputs[manifestKey] = manifestMember
 	inputs[bundleKey] = bundleMember

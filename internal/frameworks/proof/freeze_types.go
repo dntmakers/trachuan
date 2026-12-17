@@ -79,12 +79,14 @@ type FrozenFloors struct {
 }
 
 type FrozenPoolInputs struct {
-	Golden       Member            `json:"golden"`
-	Review       Member            `json:"review"`
-	MappingEdges *Member           `json:"mapping_edges"`
-	Titles       *Member           `json:"titles"`
-	LawReleases  json.RawMessage   `json:"law_releases"`
-	LawInputs    map[string]Member `json:"law_inputs"`
+	Golden            Member                  `json:"golden"`
+	Review            Member                  `json:"review"`
+	MappedCasesSHA256 string                  `json:"mapped_cases_sha256"`
+	CaseCounts        []build.GoldenCaseCount `json:"case_counts"`
+	MappingEdges      *Member                 `json:"mapping_edges"`
+	Titles            *Member                 `json:"titles"`
+	LawReleases       json.RawMessage         `json:"law_releases"`
+	LawInputs         map[string]Member       `json:"law_inputs"`
 }
 
 type FrozenPoolRecipes struct {

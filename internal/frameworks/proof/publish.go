@@ -16,21 +16,25 @@ import (
 
 var errPublished = errors.New("proof stage already published")
 
-func Publish(ctx context.Context, work string, r Record, allowed Roots, files map[string][]byte) error {
+func Publish(ctx context.Context, locks *Locks, r Record, allowed Roots, files map[string][]byte) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if !validID(r.ID) || !validStage(r.Stage) || allowed.ID != r.ID {
 		return fail(CodeInternal, errors.New("invalid record identity"))
 	}
-	dir, err := openPrivateDir(work, "proof", r.ID)
+	if !locks.holdsProof(r.ID) {
+		return fail(CodeLocked, errors.New("proof lock is not held"))
+	}
+	dir, err := openCheckedDir(locks.work, "proof", r.ID)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = unix.Close(dir) }()
+	defer func() { _ = dir.Close() }()
+	dirFD := int(dir.Fd())
 	var st unix.Stat_t
-	if err = unix.Fstatat(dir, r.Stage, &st, unix.AT_SYMLINK_NOFOLLOW); err == nil {
-		if st.Mode&unix.S_IFMT == unix.S_IFLNK {
+	if err = unix.Fstatat(dirFD, r.Stage, &st, unix.AT_SYMLINK_NOFOLLOW); err == nil {
+		if uint32(st.Mode)&unix.S_IFMT == unix.S_IFLNK {
 			return fail(CodeUnsafePath, errors.New("proof stage path is a symlink"))
 		}
 		return fail(CodeIO, errPublished)
@@ -42,18 +46,23 @@ func Publish(ctx context.Context, work string, r Record, allowed Roots, files ma
 		return fail(CodeInternal, err)
 	}
 	temp := ".tmp-" + r.Stage + "-" + hex.EncodeToString(suffix)
-	if err = unix.Mkdirat(dir, temp, 0o700); err != nil {
+	if err = unix.Mkdirat(dirFD, temp, 0o700); err != nil {
 		return fail(CodeIO, err)
 	}
-	if err = stageRecord(ctx, dir, temp, r, allowed, files); err != nil {
-		_ = removeTempDir(dir, temp)
+	if err = stageRecord(ctx, dirFD, temp, r, allowed, files); err != nil {
+		_ = removeTempDir(dirFD, temp)
 		return err
 	}
-	if err = unix.Renameat(dir, temp, dir, r.Stage); err != nil {
-		_ = removeTempDir(dir, temp)
+	if err = unix.Renameat(dirFD, temp, dirFD, r.Stage); err != nil {
+		_ = removeTempDir(dirFD, temp)
 		return fail(CodeIO, err)
 	}
-	if err = unix.Fsync(dir); err != nil {
+	syncFn := unix.Fsync
+	if locks.syncParent != nil {
+		syncFn = locks.syncParent
+	}
+	if err = syncFn(dirFD); err != nil {
+		_ = withdrawStage(dirFD, r.Stage)
 		return fail(CodeIO, err)
 	}
 	return nil
@@ -125,6 +134,29 @@ func writeSynced(dir int, name string, data []byte) error {
 	return nil
 }
 
+func withdrawStage(parent int, stage string) error {
+	sub, err := unix.Openat(parent, stage, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return fail(CodeIO, err)
+	}
+	_ = unix.Unlinkat(sub, "manifest.json", 0)
+	file := os.NewFile(uintptr(sub), "withdrawn proof stage")
+	entries, readErr := file.ReadDir(-1)
+	if readErr == nil {
+		for _, entry := range entries {
+			if entry.Type().IsRegular() {
+				_ = unix.Unlinkat(sub, entry.Name(), 0)
+			}
+		}
+	}
+	_ = file.Close()
+	if err = unix.Unlinkat(parent, stage, unix.AT_REMOVEDIR); err != nil {
+		return fail(CodeIO, err)
+	}
+	_ = unix.Fsync(parent)
+	return nil
+}
+
 func removeTempDir(dir int, name string) error {
 	sub, err := unix.Openat(dir, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
@@ -151,33 +183,4 @@ func removeTempDir(dir int, name string) error {
 		return fail(CodeIO, err)
 	}
 	return nil
-}
-
-func openPrivateDir(work string, parts ...string) (int, error) {
-	dir, err := unix.Open(work, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-	if err != nil {
-		return -1, openFailure(err)
-	}
-	if err = checkPrivate(dir, unix.S_IFDIR); err != nil {
-		_ = unix.Close(dir)
-		return -1, err
-	}
-	for _, part := range parts {
-		next, openErr := unix.Openat(dir, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-		_ = unix.Close(dir)
-		if openErr != nil {
-			return -1, openFailure(openErr)
-		}
-		var st unix.Stat_t
-		if statErr := unix.Fstat(next, &st); statErr != nil {
-			_ = unix.Close(next)
-			return -1, fail(CodeIO, statErr)
-		}
-		if st.Uid != uint32(os.Getuid()) || st.Mode&0o7777 != 0o700 {
-			_ = unix.Close(next)
-			return -1, fail(CodeUnsafePath, errors.New("proof directory is not private"))
-		}
-		dir = next
-	}
-	return dir, nil
 }

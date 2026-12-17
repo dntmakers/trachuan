@@ -5,43 +5,101 @@ package proof
 import (
 	"context"
 	"errors"
-	"os"
+
+	"danny.vn/trachuan/internal/frameworks/build"
 )
 
-func ReadRecord(ctx context.Context, work, id, stage string, fields []string, roots RootsFunc, limit int64) (Record, []byte, error) {
+type VerifiedRecord struct {
+	work           string
+	Record         Record
+	Raw            []byte
+	ManifestMember Member
+}
+
+func ReadRecord(ctx context.Context, work, id, stage string, fields []string, roots RootsFunc, limit int64) (*VerifiedRecord, error) {
 	if !validID(id) || !validStage(stage) {
-		return Record{}, nil, fail(CodeInternal, errors.New("invalid record identity"))
+		return nil, fail(CodeInternal, errors.New("invalid record identity"))
 	}
-	raw, _, err := ReadBounded(work, stagePrefix(id, stage)+"manifest.json", limit)
+	checked, err := build.ProofWorkDir(work)
+	if err != nil {
+		return nil, err
+	}
+	raw, manifestMember, err := ReadBounded(checked, stagePrefix(id, stage)+"manifest.json", limit)
 	if errors.Is(err, errTooLarge) {
-		return Record{}, nil, fail(CodeInputChanged, err)
+		return nil, fail(CodeInputChanged, err)
 	}
 	if err != nil {
-		return Record{}, nil, err
+		return nil, err
 	}
 	r, err := DecodeRecord(raw, id, stage, fields, roots)
 	if err != nil {
-		return Record{}, nil, err
+		return nil, err
 	}
-	if err = checkStageEntries(work, r); err != nil {
-		return Record{}, nil, err
+	if err = checkStageEntries(checked, r); err != nil {
+		return nil, err
 	}
-	for key, expected := range r.Outputs {
-		if err = VerifyMember(ctx, work, key, expected); err != nil {
-			return Record{}, nil, err
+	for key, expected := range r.Inputs {
+		if err = VerifyMember(ctx, checked, key, expected); err != nil {
+			return nil, drift(err)
 		}
 	}
-	return r, raw, nil
+	for key, expected := range r.Outputs {
+		if err = VerifyMember(ctx, checked, key, expected); err != nil {
+			return nil, drift(err)
+		}
+	}
+	return &VerifiedRecord{work: checked, Record: r, Raw: raw, ManifestMember: manifestMember}, nil
+}
+
+func (v *VerifiedRecord) ReadInput(key string, limit int64) ([]byte, error) {
+	expected, ok := v.Record.Inputs[key]
+	if !ok {
+		return nil, fail(CodeUnsafePath, errors.New("undeclared input member"))
+	}
+	data, err := ReadMember(v.work, key, expected, limit)
+	if errors.Is(err, errTooLarge) {
+		return nil, fail(CodeInputChanged, err)
+	}
+	return data, drift(err)
+}
+
+func (v *VerifiedRecord) ReadOutput(key string, limit int64) ([]byte, error) {
+	expected, ok := v.Record.Outputs[key]
+	if !ok {
+		return nil, fail(CodeUnsafePath, errors.New("undeclared output member"))
+	}
+	data, err := ReadMember(v.work, key, expected, limit)
+	if errors.Is(err, errTooLarge) {
+		return nil, fail(CodeInputChanged, err)
+	}
+	return data, drift(err)
+}
+
+func (v *VerifiedRecord) OpenInput(key string) (*MemberReader, error) {
+	expected, ok := v.Record.Inputs[key]
+	if !ok {
+		return nil, fail(CodeUnsafePath, errors.New("undeclared input member"))
+	}
+	reader, err := OpenMember(v.work, key, expected)
+	return reader, drift(err)
+}
+
+func (v *VerifiedRecord) OpenOutput(key string) (*MemberReader, error) {
+	expected, ok := v.Record.Outputs[key]
+	if !ok {
+		return nil, fail(CodeUnsafePath, errors.New("undeclared output member"))
+	}
+	reader, err := OpenMember(v.work, key, expected)
+	return reader, drift(err)
 }
 
 func checkStageEntries(work string, r Record) error {
-	dir, err := openPrivateDir(work, "proof", r.ID, r.Stage)
+	dir, err := openCheckedDir(work, "proof", r.ID, r.Stage)
 	if err != nil {
 		return err
 	}
-	file := os.NewFile(uintptr(dir), "proof stage")
-	defer func() { _ = file.Close() }()
-	entries, err := file.ReadDir(-1)
+	defer func() { _ = dir.Close() }()
+	entries, err := dir.ReadDir(-1)
 	if err != nil {
 		return fail(CodeIO, err)
 	}

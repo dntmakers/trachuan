@@ -11,9 +11,11 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"sort"
+	"strings"
 
-	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/relate"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/releaseverify"
 	"danny.vn/trachuan/internal/retrieval/lexical"
@@ -28,6 +30,7 @@ type PairVerifier = func(context.Context, releaseverify.Kind, string, string, []
 
 func (o RunOptions) WithPairVerifier(verify PairVerifier) RunOptions {
 	o.verifyPredecessor = verify
+	o.law.verifySignature = verify
 	return o
 }
 
@@ -48,15 +51,9 @@ type ProofRelease struct {
 	RetrievalDraft    json.RawMessage
 	CalibrationPolicy ProofCalibrationPolicy
 	LawReleases       json.RawMessage
+	MappedCasesSHA256 string
+	CaseCounts        []GoldenCaseCount
 	manifest          manifest
-}
-
-type ProofBuildInfo struct {
-	RecipeVersion  int
-	DumpSHA256     string
-	DumpSize       int64
-	IdentitySHA256 string
-	Dense          json.RawMessage
 }
 
 func ProofWorkDir(path string) (string, error) {
@@ -70,7 +67,10 @@ func ProofWorkDir(path string) (string, error) {
 	return checked, nil
 }
 
-func ReadProofRelease(base string, table parse.Table, marker, snapshotManifest []byte, snapshotOnly bool) (ProofRelease, error) {
+func ReadProofRelease(ctx context.Context, base string, options RunOptions, marker, snapshotManifest []byte, snapshotOnly bool) (ProofRelease, error) {
+	if err := ctx.Err(); err != nil {
+		return ProofRelease{}, err
+	}
 	checked, err := checkedDir(base)
 	if err != nil {
 		return ProofRelease{}, err
@@ -103,16 +103,26 @@ func ReadProofRelease(base string, table parse.Table, marker, snapshotManifest [
 	default:
 		return ProofRelease{}, proofFailure("freeze", fmt.Errorf("release mode is not a proof mode"))
 	}
+	table := options.ParserTable
+	if table == nil {
+		table = parse.Default()
+	}
+	table = table.Clone()
+	if err = table.Validate(); err != nil {
+		return ProofRelease{}, proofFailure("freeze", err)
+	}
+	options.ParserTable = table
 	frozen, err := readSnapshotWithManifest(base, table, snapshotManifest)
 	if err != nil {
 		return ProofRelease{}, proofSnapshotFailure(err)
 	}
-	if err = checkProofSnapshotInputs(frozen); err != nil {
+	goldenBytes, err := checkProofSnapshotInputs(frozen)
+	if err != nil {
 		return ProofRelease{}, err
 	}
 	inputs, err := snapshotInputsFrozen(frozen)
 	if err == nil {
-		err = validateFrozenSnapshot(frozen, stepRecipe("snapshot"), inputs)
+		err = validateExistingSnapshot(ctx, frozen, stepRecipe("snapshot"), inputs, options)
 	}
 	if err != nil {
 		return ProofRelease{}, proofSnapshotFailure(err)
@@ -121,7 +131,19 @@ func ReadProofRelease(base string, table parse.Table, marker, snapshotManifest [
 	if bound == nil || *bound != digest(marker) || frozen.outputs[runModeFile] != digest(marker) {
 		return ProofRelease{}, proofFailure("input_changed", fmt.Errorf("release mode binding changed"))
 	}
-	recipes, draft, policy, err := proofRecipes(frozen, version)
+	plan, err := prepareProofParse(ctx, base, version, snapshotManifest, options)
+	if err != nil {
+		return ProofRelease{}, err
+	}
+	controls, err := parseProofControls(ctx, plan.parseInputs, options.PDFRuntime)
+	if err != nil {
+		return ProofRelease{}, err
+	}
+	cases, err := MapGoldenCases(bytes.NewReader(goldenBytes), plan.parseInputs.registry, controls)
+	if err != nil {
+		return ProofRelease{}, proofFailure("freeze", err)
+	}
+	recipes, draft, policy, err := proofRecipes(frozen, plan.recipe, version)
 	if err != nil {
 		return ProofRelease{}, err
 	}
@@ -146,6 +168,8 @@ func ReadProofRelease(base string, table parse.Table, marker, snapshotManifest [
 		RetrievalDraft:    draft,
 		CalibrationPolicy: policy,
 		LawReleases:       lawReleases,
+		MappedCasesSHA256: RecipeSHA256(cases),
+		CaseCounts:        CountGoldenCases(cases),
 		manifest:          frozen.manifest,
 	}, nil
 }
@@ -156,66 +180,155 @@ func (r ProofRelease) SameExceptMode(other ProofRelease) bool {
 	return leftErr == nil && rightErr == nil && equalJSON(left, right)
 }
 
-func ReadProofBuild(raw []byte) (ProofBuildInfo, error) {
-	m, err := decodeBuildManifest(raw)
+func prepareProofParse(ctx context.Context, base string, version int, snapshotManifest []byte, options RunOptions) (stepPlan, error) {
+	opts := options
+	opts.TrialRetrieval4 = version == 4
+	if version == 2 {
+		opts.modeOverride = ProofBaselineMode + "\n"
+	} else {
+		opts.modeOverride = ""
+	}
+	opts.validateReleaseRecipe = true
+	opts.state = &runState{parserTable: options.ParserTable, snapshotManifest: snapshotManifest}
+	plan, err := prepareStep(ctx, base, "parse", nil, opts)
 	if err != nil {
-		return ProofBuildInfo{}, proofFailure("binding", err)
+		if ctx.Err() != nil {
+			return stepPlan{}, ctx.Err()
+		}
+		if ProofFailureCode(err) == "unsafe_path" {
+			return stepPlan{}, err
+		}
+		if strings.Contains(err.Error(), "PDF runtime") {
+			return stepPlan{}, proofFailure("runtime", err)
+		}
+		return stepPlan{}, proofFailure("freeze", err)
 	}
-	dense, err := json.Marshal(m.Recipe.Parameters["dense_recipe"])
-	if err != nil {
-		return ProofBuildInfo{}, proofFailure("runtime", err)
-	}
-	if _, err = steprecipe.DecodeDense(dense); err != nil {
-		return ProofBuildInfo{}, proofFailure("runtime", err)
-	}
-	canonical, err := exactjson.CanonicalJSON(dense)
-	if err != nil {
-		return ProofBuildInfo{}, proofFailure("runtime", err)
-	}
-	return ProofBuildInfo{
-		RecipeVersion:  m.Recipe.Version,
-		DumpSHA256:     m.Dump.SHA256,
-		DumpSize:       m.Dump.Size,
-		IdentitySHA256: m.Downstream.IdentitySHA256,
-		Dense:          canonical,
-	}, nil
+	return plan, nil
 }
 
-func checkProofSnapshotInputs(frozen *snapshotParseInputs) error {
+func parseProofControls(ctx context.Context, frozen *snapshotParseInputs, extractor PDFExtractor) ([]Control, error) {
+	reg := frozen.registry
+	table := reg.ParserTable
+	titles := map[relate.Key]string{}
+	if frozen.titles != nil {
+		var err error
+		titles, err = parseTitles(frozen.titles)
+		if err != nil {
+			return nil, proofFailure("freeze", err)
+		}
+	}
+	var decisions map[OCREditionKey]OCRGateDecision
+	selection := steprecipe.OCRSelection(frozen.manifest.Recipe.Version)
+	if selection != 0 {
+		if frozen.ocr == nil {
+			return nil, proofFailure("freeze", fmt.Errorf("OCR gate unavailable"))
+		}
+		var err error
+		decisions, err = frozen.ocr.Gate(frozen.dir, reg, frozen.manifest.Outputs, frozen.waivers, frozen.approvals, selection)
+		if err != nil {
+			return nil, proofFailure("freeze", err)
+		}
+	}
+	versions := releaseVersions(reg)
+	if _, err := orderedVersions(versions); err != nil {
+		return nil, proofFailure("freeze", err)
+	}
+	var catalogs []catalog
+	titleCatalog := newTitleCatalog()
+	for _, v := range versions {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		file, err := v.SelectedSourceWithTable(table)
+		if err != nil {
+			return nil, proofFailure("freeze", err)
+		}
+		data, ok := frozen.sources[file.Path]
+		if !ok {
+			return nil, proofFailure("freeze", fmt.Errorf("snapshot source missing"))
+		}
+		var pages []string
+		entry, _ := table.Requirements(v.Parser)
+		if entry.OCRPages && selection != 0 {
+			decision, exists := decisions[OCREditionKey{Code: v.Code, Version: v.Version}]
+			if !exists {
+				return nil, proofFailure("freeze", fmt.Errorf("OCR gate decision missing"))
+			}
+			if !decision.Admitted {
+				titleCatalog.blocked[OCREditionKey{Code: v.Code, Version: v.Version}] = true
+				catalogs = append(catalogs, catalog{v.Code, v.Version, "", []parse.Node{}})
+				continue
+			}
+			pages = decision.Pages
+		}
+		result, err := parseSourceWithOCR(ctx, v, data, extractor, table, pages)
+		if err != nil {
+			return nil, proofFailure("freeze", err)
+		}
+		if err = validateLineage(result.Nodes); err != nil {
+			return nil, proofFailure("freeze", err)
+		}
+		catalogs = append(catalogs, catalog{v.Code, v.Version, "", result.Nodes})
+		titleCatalog.add(v, result.Nodes)
+	}
+	if _, err := titleCatalog.validate(titles, false); err != nil {
+		return nil, proofFailure("freeze", err)
+	}
+	var controls []Control
+	for i, v := range versions {
+		var rows []Control
+		for _, n := range catalogs[i].Nodes {
+			row := Control{Code: v.Code, Version: v.Version, Citation: n.Citation, CitationNorm: n.CitationNorm, Kind: n.Kind, Ordinal: n.Ordinal, Status: n.Status}
+			if n.Kind == "amendment" {
+				citation := n.Citation
+				row.Amends = &citation
+			}
+			rows = append(rows, row)
+		}
+		sort.Slice(rows, func(a, b int) bool { return rows[a].CitationNorm < rows[b].CitationNorm })
+		controls = append(controls, rows...)
+	}
+	if err := validateAmendments(versions, controls, table); err != nil {
+		return nil, proofFailure("freeze", err)
+	}
+	return controls, nil
+}
+
+func checkProofSnapshotInputs(frozen *snapshotParseInputs) ([]byte, error) {
 	for _, name := range []string{"trachuan/golden.csv", "trachuan/golden-review.yaml", "sources/frameworks-floors.yaml", "trachuan/floors.yaml"} {
 		if _, ok := frozen.outputs[name]; !ok {
-			return proofFailure("freeze", fmt.Errorf("snapshot missing required %s", name))
+			return nil, proofFailure("freeze", fmt.Errorf("snapshot missing required %s", name))
 		}
 	}
 	golden, err := frozen.read("trachuan/golden.csv", false)
 	if err != nil {
-		return proofSnapshotFailure(err)
+		return nil, proofSnapshotFailure(err)
 	}
 	if _, err = goldenColumns(csv.NewReader(bytes.NewReader(golden))); err != nil {
-		return proofFailure("freeze", err)
+		return nil, proofFailure("freeze", err)
 	}
 	if _, err = frozen.read("trachuan/golden-review.yaml", false); err != nil {
-		return proofSnapshotFailure(err)
+		return nil, proofSnapshotFailure(err)
 	}
 	for _, name := range []string{"sources/frameworks-floors.yaml", "trachuan/floors.yaml"} {
 		raw, readErr := frozen.read(name, false)
 		if readErr != nil {
-			return proofSnapshotFailure(readErr)
+			return nil, proofSnapshotFailure(readErr)
 		}
 		if _, parseErr := parseFloors(raw); parseErr != nil {
-			return proofFailure("freeze", parseErr)
+			return nil, proofFailure("freeze", parseErr)
 		}
 	}
-	return nil
+	return golden, nil
 }
 
-func proofRecipes(frozen *snapshotParseInputs, version int) (map[string]json.RawMessage, json.RawMessage, ProofCalibrationPolicy, error) {
+func proofRecipes(frozen *snapshotParseInputs, parseStep recipe, version int) (map[string]json.RawMessage, json.RawMessage, ProofCalibrationPolicy, error) {
 	built, err := buildRecipeFor(version, frozen.registry)
 	if err != nil {
 		return nil, nil, ProofCalibrationPolicy{}, proofFailure("freeze", err)
 	}
-	values := map[string]any{"build": built, "snapshot": frozen.manifest.Recipe}
-	for _, step := range []string{"parse", "relate", "chunk", "embed", "evaluate"} {
+	values := map[string]any{"build": built, "parse": parseStep, "snapshot": frozen.manifest.Recipe}
+	for _, step := range []string{"relate", "chunk", "embed", "evaluate"} {
 		values[step] = stepRecipe(step)
 	}
 	recipes := make(map[string]json.RawMessage, len(values))
@@ -247,48 +360,4 @@ func proofRecipes(frozen *snapshotParseInputs, version int) (map[string]json.Raw
 		policy.EntitledEngineSHA256 = &entitled
 	}
 	return recipes, draftRaw, policy, nil
-}
-
-func proofLawReleases(releases *[]lawRelease) (json.RawMessage, error) {
-	value := []lawRelease{}
-	if releases != nil {
-		value = *releases
-	}
-	canonical, err := canonicalValue(value)
-	if err != nil {
-		return nil, proofFailure("internal", err)
-	}
-	return canonical, nil
-}
-
-func canonicalValue(value any) (json.RawMessage, error) {
-	raw, err := json.Marshal(value)
-	if err != nil {
-		return nil, err
-	}
-	return exactjson.CanonicalJSON(raw)
-}
-
-func withoutRunMode(m manifest) manifest {
-	inputs := make(map[string]*string, len(m.Inputs))
-	for key, value := range m.Inputs {
-		if key != runModeFile {
-			inputs[key] = value
-		}
-	}
-	outputs := make(map[string]string, len(m.Outputs))
-	for key, value := range m.Outputs {
-		if key != runModeFile {
-			outputs[key] = value
-		}
-	}
-	m.Inputs, m.Outputs = inputs, outputs
-	return m
-}
-
-func proofSnapshotFailure(err error) error {
-	if ProofFailureCode(err) == "unsafe_path" {
-		return err
-	}
-	return proofFailure("input_changed", err)
 }

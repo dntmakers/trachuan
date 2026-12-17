@@ -8,72 +8,21 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"slices"
 
-	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/downstream"
 )
 
-func verifyRecordedRun(ctx context.Context, work, rel string, inputs map[string]Member) (FrozenRecordedRun, json.RawMessage, [][2]string, error) {
+func verifyRecordedRun(ctx context.Context, work string, env Env, rel string, inputs map[string]Member) (FrozenRecordedRun, json.RawMessage, [][2]string, error) {
 	dumpKey := rel + "/build/frameworks.dump"
 	buildKey := rel + "/build/build.json"
 	reportKey := rel + "/evaluate/report.json"
 	identityKey := rel + "/evaluate/identity.jsonl"
 	goldenKey := rel + "/snapshot/trachuan/golden.csv"
-	dumpMember, err := BindFile(ctx, work, dumpKey)
-	if err != nil {
-		return FrozenRecordedRun{}, nil, nil, err
-	}
-	if dumpMember.Size == 0 {
-		return FrozenRecordedRun{}, nil, nil, fail(CodeBinding, errors.New("empty recorded dump"))
-	}
-	buildBytes, buildMember, err := ReadBounded(work, buildKey, maxManifestBytes)
-	if errors.Is(err, errTooLarge) {
-		return FrozenRecordedRun{}, nil, nil, fail(CodeBinding, err)
-	}
-	if err != nil {
-		return FrozenRecordedRun{}, nil, nil, err
-	}
-	info, err := build.ReadProofBuild(buildBytes)
-	if err != nil {
-		return FrozenRecordedRun{}, nil, nil, err
-	}
-	if info.RecipeVersion != 2 || info.DumpSHA256 != dumpMember.SHA256 || info.DumpSize != dumpMember.Size {
-		return FrozenRecordedRun{}, nil, nil, fail(CodeBinding, errors.New("recorded build mismatch"))
-	}
-	reportBytes, reportMember, err := ReadBounded(work, reportKey, build.MaxPreviousReportBytes)
-	if errors.Is(err, errTooLarge) {
-		return FrozenRecordedRun{}, nil, nil, fail(CodeBinding, err)
-	}
-	if err != nil {
-		return FrozenRecordedRun{}, nil, nil, err
-	}
-	if _, err = exactjson.Object(reportBytes); err != nil {
-		return FrozenRecordedRun{}, nil, nil, fail(CodeBinding, err)
-	}
-	identityBytes, identityMember, err := ReadBounded(work, identityKey, build.MaxPreviousIdentityBytes)
-	if errors.Is(err, errTooLarge) {
-		return FrozenRecordedRun{}, nil, nil, fail(CodeBinding, err)
-	}
-	if err != nil {
-		return FrozenRecordedRun{}, nil, nil, err
-	}
-	if identityMember.SHA256 != info.IdentitySHA256 {
-		return FrozenRecordedRun{}, nil, nil, fail(CodeBinding, errors.New("recorded identity mismatch"))
-	}
-	versions, err := readIdentityVersions(identityBytes, rel)
-	if err != nil {
-		return FrozenRecordedRun{}, nil, nil, err
-	}
-	goldenMember, err := BindFile(ctx, work, goldenKey)
-	if err != nil {
-		return FrozenRecordedRun{}, nil, nil, err
-	}
-	if goldenMember.Size == 0 {
-		return FrozenRecordedRun{}, nil, nil, fail(CodeBinding, errors.New("empty recorded golden file"))
-	}
 	manifests := make(map[string]Member, len(originalSteps))
+	manifestBytes := make(map[string][]byte, len(originalSteps))
 	for _, step := range originalSteps {
 		key := rel + "/" + step + "/manifest.json"
 		raw, member, readErr := ReadBounded(work, key, maxManifestBytes)
@@ -83,11 +32,52 @@ func verifyRecordedRun(ctx context.Context, work, rel string, inputs map[string]
 		if readErr != nil {
 			return FrozenRecordedRun{}, nil, nil, readErr
 		}
-		if _, objErr := exactjson.Object(raw); objErr != nil {
-			return FrozenRecordedRun{}, nil, nil, fail(CodeBinding, objErr)
-		}
 		manifests[step] = member
+		manifestBytes[step] = raw
 		inputs[key] = member
+	}
+	info, err := build.ReadProofRecordedRun(ctx, filepath.Join(work, rel), rel, env.buildOptions(ctx), manifestBytes)
+	if err != nil {
+		return FrozenRecordedRun{}, nil, nil, err
+	}
+	dumpMember, err := BindFile(ctx, work, dumpKey)
+	if err != nil {
+		return FrozenRecordedRun{}, nil, nil, err
+	}
+	if dumpMember.Size != info.DumpSize || dumpMember.SHA256 != info.DumpSHA256 {
+		return FrozenRecordedRun{}, nil, nil, fail(CodeBinding, errors.New("recorded dump mismatch"))
+	}
+	buildMember, err := BindFile(ctx, work, buildKey)
+	if err != nil {
+		return FrozenRecordedRun{}, nil, nil, err
+	}
+	if buildMember.SHA256 != info.BuildSHA256 {
+		return FrozenRecordedRun{}, nil, nil, fail(CodeBinding, errors.New("recorded build mismatch"))
+	}
+	reportMember, err := BindFile(ctx, work, reportKey)
+	if err != nil {
+		return FrozenRecordedRun{}, nil, nil, err
+	}
+	if reportMember.SHA256 != info.ReportSHA256 {
+		return FrozenRecordedRun{}, nil, nil, fail(CodeBinding, errors.New("recorded report mismatch"))
+	}
+	identityMember, err := BindFile(ctx, work, identityKey)
+	if err != nil {
+		return FrozenRecordedRun{}, nil, nil, err
+	}
+	if identityMember.SHA256 != info.IdentitySHA256 {
+		return FrozenRecordedRun{}, nil, nil, fail(CodeBinding, errors.New("recorded identity mismatch"))
+	}
+	goldenMember, err := BindFile(ctx, work, goldenKey)
+	if err != nil {
+		return FrozenRecordedRun{}, nil, nil, err
+	}
+	if goldenMember.Size == 0 || goldenMember.SHA256 != info.GoldenSHA256 {
+		return FrozenRecordedRun{}, nil, nil, fail(CodeBinding, errors.New("recorded golden mismatch"))
+	}
+	versions, err := readIdentityVersions(info.IdentityBytes, rel)
+	if err != nil {
+		return FrozenRecordedRun{}, nil, nil, err
 	}
 	inputs[dumpKey] = dumpMember
 	inputs[buildKey] = buildMember

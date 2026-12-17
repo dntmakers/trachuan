@@ -3,6 +3,7 @@
 package proof
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -13,6 +14,7 @@ import (
 
 	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/build"
+	"danny.vn/trachuan/internal/frameworks/ocr"
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/releaseverify"
@@ -82,13 +84,15 @@ type Env struct {
 	ID         string
 	Executable string
 	Table      parse.Table
+	PDFRuntime build.PDFRuntime
+	OCRCapture build.OCRCapture
 	Verify     build.PairVerifier
 	Fixtures   fs.FS
 	denseFn    func() retrieval.DenseRecipe
 	rulesFn    func() Rules
 }
 
-func DefaultEnv(work, id string) (Env, error) {
+func DefaultEnv(ctx context.Context, work, id string) (Env, error) {
 	exe, err := resolveExecutable()
 	if err != nil {
 		return Env{}, err
@@ -98,6 +102,8 @@ func DefaultEnv(work, id string) (Env, error) {
 		ID:         id,
 		Executable: exe,
 		Table:      parse.Default(),
+		PDFRuntime: build.NewLazyPDFRuntime(ctx),
+		OCRCapture: ocr.CaptureService{},
 		Verify:     releaseverify.Verify,
 		Fixtures:   defaultFixtures(),
 	}, nil
@@ -115,6 +121,25 @@ func (e Env) verify() build.PairVerifier {
 		return e.Verify
 	}
 	return releaseverify.Verify
+}
+
+func (e Env) ocrCapture() build.OCRCapture {
+	if e.OCRCapture != nil {
+		return e.OCRCapture
+	}
+	return ocr.CaptureService{}
+}
+
+func (e Env) buildOptions(ctx context.Context) build.RunOptions {
+	pdfRuntime := e.PDFRuntime
+	if pdfRuntime == nil {
+		pdfRuntime = build.NewLazyPDFRuntime(ctx)
+	}
+	return build.RunOptions{
+		ParserTable: e.table(),
+		PDFRuntime:  pdfRuntime,
+		OCRCapture:  e.ocrCapture(),
+	}.WithPairVerifier(e.verify())
 }
 
 func (e Env) executable() (string, error) {

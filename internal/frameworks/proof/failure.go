@@ -8,6 +8,7 @@ import (
 	"io/fs"
 
 	"danny.vn/trachuan/internal/frameworks/build"
+	"golang.org/x/sys/unix"
 )
 
 const (
@@ -63,7 +64,7 @@ func drift(err error) error {
 	case CodeFreeze, CodeBinding, CodeRuntime:
 		return fail(CodeInputChanged, err)
 	case CodeIO:
-		if errors.Is(err, fs.ErrNotExist) {
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, unix.ENOENT) {
 			return fail(CodeInputChanged, err)
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"errors"
 
 	"danny.vn/trachuan/internal/exactjson"
+	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
@@ -163,7 +164,7 @@ func decodeFrozenRecorded(raw json.RawMessage) (FrozenRecordedRun, error) {
 }
 
 func decodeFrozenPoolInputs(raw json.RawMessage) (FrozenPoolInputs, error) {
-	obj, err := closedObject(raw, "golden", "review", "mapping_edges", "titles", "law_releases", "law_inputs")
+	obj, err := closedObject(raw, "golden", "review", "mapped_cases_sha256", "case_counts", "mapping_edges", "titles", "law_releases", "law_inputs")
 	if err != nil {
 		return FrozenPoolInputs{}, err
 	}
@@ -172,6 +173,14 @@ func decodeFrozenPoolInputs(raw json.RawMessage) (FrozenPoolInputs, error) {
 		return FrozenPoolInputs{}, err
 	}
 	review, err := decodeMember(obj["review"])
+	if err != nil {
+		return FrozenPoolInputs{}, err
+	}
+	mappedSHA, ok := decodeString(obj["mapped_cases_sha256"])
+	if !ok || !isHex64(mappedSHA) {
+		return FrozenPoolInputs{}, errors.New("invalid mapped cases digest")
+	}
+	counts, err := decodeCaseCounts(obj["case_counts"])
 	if err != nil {
 		return FrozenPoolInputs{}, err
 	}
@@ -192,9 +201,37 @@ func decodeFrozenPoolInputs(raw json.RawMessage) (FrozenPoolInputs, error) {
 		return FrozenPoolInputs{}, err
 	}
 	return FrozenPoolInputs{
-		Golden: golden, Review: review, MappingEdges: mappingEdges,
-		Titles: titles, LawReleases: obj["law_releases"], LawInputs: lawInputs,
+		Golden: golden, Review: review, MappedCasesSHA256: mappedSHA, CaseCounts: counts,
+		MappingEdges: mappingEdges, Titles: titles, LawReleases: obj["law_releases"], LawInputs: lawInputs,
 	}, nil
+}
+
+func decodeCaseCounts(raw json.RawMessage) ([]build.GoldenCaseCount, error) {
+	var items []json.RawMessage
+	if err := decodeArray(raw, &items); err != nil {
+		return nil, err
+	}
+	out := make([]build.GoldenCaseCount, 0, len(items))
+	for _, item := range items {
+		obj, err := closedObject(item, "code", "version", "accepted", "rejected", "unverified", "out_of_release")
+		if err != nil {
+			return nil, err
+		}
+		code, ok1 := decodeString(obj["code"])
+		ver, ok2 := decodeString(obj["version"])
+		acc, ok3 := decodeCount(obj["accepted"])
+		rej, ok4 := decodeCount(obj["rejected"])
+		unv, ok5 := decodeCount(obj["unverified"])
+		oor, ok6 := decodeCount(obj["out_of_release"])
+		if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 {
+			return nil, errors.New("invalid case count")
+		}
+		out = append(out, build.GoldenCaseCount{
+			Code: code, Version: ver,
+			Accepted: int(acc), Rejected: int(rej), Unverified: int(unv), OutOfRelease: int(oor),
+		})
+	}
+	return out, nil
 }
 
 func decodeNullableMember(raw json.RawMessage) (*Member, error) {

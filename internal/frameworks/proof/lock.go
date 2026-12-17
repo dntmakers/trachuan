@@ -13,44 +13,45 @@ import (
 )
 
 type Locks struct {
-	work  string
-	files []*os.File
-	held  map[string]*os.File
+	work       string
+	id         string
+	files      []*os.File
+	held       map[string]*os.File
+	syncParent func(int) error
 }
 
 func LockProof(work, id string) (*Locks, error) {
 	if !validID(id) {
 		return nil, fail(CodeUsage, errors.New("invalid proof id"))
 	}
-	dir, err := openPrivateDir(work, "proof", id)
+	dir, err := openCheckedDir(work, "proof", id)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = unix.Close(dir) }()
-	fd, err := unix.Openat(dir, ".lock", unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0o600)
+	defer func() { _ = dir.Close() }()
+	fd, err := unix.Openat(int(dir.Fd()), ".lock", unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0o600)
 	if err != nil {
 		return nil, openFailure(err)
 	}
-	var st unix.Stat_t
-	if err = unix.Fstat(fd, &st); err != nil {
-		_ = unix.Close(fd)
-		return nil, fail(CodeIO, err)
-	}
-	if st.Mode&unix.S_IFMT != unix.S_IFREG || st.Uid != uint32(os.Getuid()) || st.Mode&0o7777 != 0o600 || st.Nlink != 1 {
-		_ = unix.Close(fd)
-		return nil, fail(CodeUnsafePath, errors.New("invalid proof lock"))
-	}
 	file := os.NewFile(uintptr(fd), "proof lock")
+	if err = validatePrivateRegular(file); err != nil {
+		_ = file.Close()
+		return nil, err
+	}
 	if err = flock(file); err != nil {
 		_ = file.Close()
 		return nil, err
 	}
-	locks := &Locks{work: work, files: []*os.File{file}, held: map[string]*os.File{}}
-	if err = removeStaleStages(dir); err != nil {
+	locks := &Locks{work: work, id: id, files: []*os.File{file}, held: map[string]*os.File{}}
+	if err = removeStaleStages(int(dir.Fd())); err != nil {
 		locks.Close()
 		return nil, err
 	}
 	return locks, nil
+}
+
+func (l *Locks) holdsProof(id string) bool {
+	return l != nil && len(l.files) > 0 && l.id == id && validID(id)
 }
 
 func (l *Locks) LockReleases(rels []string) error {
@@ -77,15 +78,24 @@ func (l *Locks) LockReleases(rels []string) error {
 	return nil
 }
 
-func (l *Locks) Held(rel string) bool { return l.held[rel] != nil }
+func (l *Locks) Held(rel string) bool { return l != nil && l.held[rel] != nil }
 
-func (l *Locks) ReleaseLock(rel string) *os.File { return l.held[rel] }
+func (l *Locks) ReleaseLock(rel string) *os.File {
+	if l == nil {
+		return nil
+	}
+	return l.held[rel]
+}
 
 func (l *Locks) Close() {
+	if l == nil {
+		return
+	}
 	for i := len(l.files) - 1; i >= 0; i-- {
 		_ = l.files[i].Close()
 	}
 	l.files = nil
+	l.held = nil
 }
 
 func flock(file *os.File) error {
