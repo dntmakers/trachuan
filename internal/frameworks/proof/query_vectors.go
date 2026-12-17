@@ -5,7 +5,6 @@ package proof
 import (
 	"context"
 	"errors"
-	"fmt"
 	"reflect"
 	"sync"
 
@@ -17,6 +16,11 @@ import (
 )
 
 var ErrProofRuntime = errors.New("runtime")
+
+type proofRuntimeError struct{ cause error }
+
+func (e proofRuntimeError) Error() string   { return "runtime" }
+func (e proofRuntimeError) Unwrap() []error { return []error{ErrProofRuntime, e.cause} }
 
 type checkedQuerySource struct {
 	source retrieval.Embedder
@@ -30,7 +34,7 @@ func (s checkedQuerySource) Embed(ctx context.Context, text string) (embedding.V
 		return embedding.Vector{}, ctx.Err()
 	}
 	if err != nil {
-		return embedding.Vector{}, fmt.Errorf("%w: %w", ErrProofRuntime, err)
+		return embedding.Vector{}, proofRuntimeError{cause: err}
 	}
 	if r != s.recipe {
 		return embedding.Vector{}, ErrProofRuntime
@@ -40,10 +44,10 @@ func (s checkedQuerySource) Embed(ctx context.Context, text string) (embedding.V
 		return embedding.Vector{}, ctx.Err()
 	}
 	if err != nil {
-		return embedding.Vector{}, fmt.Errorf("%w: %w", ErrProofRuntime, err)
+		return embedding.Vector{}, proofRuntimeError{cause: err}
 	}
 	if err := serve.ValidateProofVector(v, s.recipe); err != nil {
-		return embedding.Vector{}, fmt.Errorf("%w: %w", ErrProofRuntime, err)
+		return embedding.Vector{}, proofRuntimeError{cause: err}
 	}
 	return v, nil
 }
@@ -51,6 +55,19 @@ func (s checkedQuerySource) Embed(ctx context.Context, text string) (embedding.V
 type queryFlight struct {
 	cache *evaluate.QueryCache
 	done  chan struct{}
+	state uint8
+}
+
+func (f *queryFlight) finish(published bool) bool {
+	if f.state != 0 {
+		return false
+	}
+	f.state = 1
+	if !published {
+		f.state = 2
+	}
+	close(f.done)
+	return true
 }
 
 type PinnedQueryCache struct {
@@ -79,7 +96,7 @@ func NewPinnedQueryCache(ctx context.Context, denseJSON []byte, source retrieval
 		return nil, ctx.Err()
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrProofRuntime, err)
+		return nil, proofRuntimeError{cause: err}
 	}
 	if recipe != dense.Query {
 		return nil, ErrProofRuntime
@@ -111,10 +128,10 @@ func (c *PinnedQueryCache) Embed(ctx context.Context, text string) (embedding.Ve
 				_, _ = flight.cache.Embed(ctx, text)
 				c.mu.Lock()
 				if c.queries[text] == flight {
-					if ctx.Err() != nil {
+					published := ctx.Err() == nil
+					if flight.finish(published) && !published {
 						delete(c.queries, text)
 					}
-					close(flight.done)
 				}
 				c.mu.Unlock()
 			}()
@@ -123,9 +140,8 @@ func (c *PinnedQueryCache) Embed(ctx context.Context, text string) (embedding.Ve
 		case <-ctx.Done():
 			if !ok {
 				c.mu.Lock()
-				if c.queries[text] == flight {
+				if c.queries[text] == flight && flight.finish(false) {
 					delete(c.queries, text)
-					close(flight.done)
 				}
 				c.mu.Unlock()
 			}
@@ -158,7 +174,7 @@ func (c *PinnedQueryCache) PrepareRequired(ctx context.Context, cases []evaluate
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			return fmt.Errorf("%w: %w", ErrProofRuntime, err)
+			return proofRuntimeError{cause: err}
 		}
 	}
 	return nil

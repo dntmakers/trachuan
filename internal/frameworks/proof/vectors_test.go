@@ -291,6 +291,90 @@ func TestPinnedQueryCache_Concurrent(t *testing.T) {
 		t.Fatalf("calls %d", src.calls)
 	}
 }
+
+type cancelAfterPublishContext struct {
+	context.Context
+	cache  *PinnedQueryCache
+	cancel context.CancelFunc
+	guard  <-chan struct{}
+}
+
+func (c cancelAfterPublishContext) Done() <-chan struct{} {
+	c.cache.mu.Lock()
+	flight := c.cache.queries["query"]
+	c.cache.mu.Unlock()
+	select {
+	case <-flight.done:
+	case <-c.guard:
+	}
+	c.cancel()
+	return c.Context.Done()
+}
+
+func TestPinnedQueryCache_CancelAfterPublication(t *testing.T) {
+	src := validVectorSource()
+	cache, err := NewPinnedQueryCache(t.Context(), denseBytes(t), src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	ctx = cancelAfterPublishContext{Context: ctx, cache: cache, cancel: cancel, guard: testwait.Context(t, t.Context()).Done()}
+	if _, err = cache.Embed(ctx, "query"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled caller: %v", err)
+	}
+	if _, err = cache.Embed(t.Context(), "query"); err != nil || src.calls != 1 {
+		t.Fatalf("published cache: %v, calls %d", err, src.calls)
+	}
+}
+
+func TestQueryFlight_CancellationAfterPublication(t *testing.T) {
+	flight := &queryFlight{done: make(chan struct{})}
+	if !flight.finish(true) {
+		t.Fatal("publication failed")
+	}
+	if flight.finish(false) {
+		t.Fatal("abandoned a published flight")
+	}
+	select {
+	case <-flight.done:
+	default:
+		t.Fatal("publication did not wake waiters")
+	}
+}
+
+type failingEmbedSource struct{ cause error }
+
+func (f failingEmbedSource) Recipe(context.Context) (embedding.Recipe, error) {
+	return embedding.QueryRecipe1(), nil
+}
+func (f failingEmbedSource) Embed(context.Context, string) (embedding.Vector, error) {
+	return embedding.Vector{}, f.cause
+}
+
+func TestPinnedQueryCache_ErrorDoesNotExposeSource(t *testing.T) {
+	cause := errors.New("invented private query")
+	src := validVectorSource()
+	src.failure = cause
+	_, err := NewPinnedQueryCache(t.Context(), denseBytes(t), src)
+	check := func(err error) {
+		t.Helper()
+		if !errors.Is(err, ErrProofRuntime) || !errors.Is(err, cause) || strings.Contains(err.Error(), cause.Error()) {
+			t.Fatalf("unsafe runtime error: %v", err)
+		}
+	}
+	check(err)
+	cache, err := NewPinnedQueryCache(t.Context(), denseBytes(t), failingEmbedSource{cause: cause})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		_, err = cache.Embed(t.Context(), "query")
+		check(err)
+	}
+	check(cache.PrepareRequired(t.Context(), []evaluate.GoldenCase{{Question: "query"}}))
+}
+
 func TestPinnedQueryCache_Runtime(t *testing.T) {
 	ctx := context.Background()
 	cancelled, cancel := context.WithCancel(ctx)
