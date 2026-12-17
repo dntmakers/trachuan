@@ -4,6 +4,8 @@ package proof
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -40,7 +42,7 @@ type FormerVersionIdentity struct {
 	Code         string
 	Version      string
 	Handle       string
-	Released     string
+	Released     *string
 	Ordinal      int
 	Aliases      []string
 	CISBenchmark bool
@@ -51,13 +53,57 @@ type FormerPoolIdentity struct {
 	Versions []FormerVersionIdentity
 }
 
-type FormerReplayInput struct {
-	SourceRelease  string
+type FormerRequestKey struct {
+	Release        string
+	Recipe         int
 	RequestKey     string
 	SourceTraceKey string
-	Request        serve.Request
-	Trace          *serve.SearchTrace
-	Pool           FormerPoolIdentity
+	Path           string
+	Filters        map[string][]string
+}
+
+type FormerCapturedRequest struct {
+	Key         FormerRequestKey
+	Request     serve.Request
+	Trace       *serve.SearchTrace
+	QuerySHA256 string
+}
+
+func FormerQuerySHA256(query string) string {
+	sum := sha256.Sum256([]byte(query))
+	return hex.EncodeToString(sum[:])
+}
+
+func CaptureFormerRequest(release, requestKey, sourceTraceKey string, request serve.Request, trace *serve.SearchTrace) (FormerCapturedRequest, error) {
+	if trace == nil {
+		return FormerCapturedRequest{}, ErrFormerReplayTrace
+	}
+	req := request
+	req.Filters = formerCloneFilters(request.Filters)
+	return FormerCapturedRequest{
+		Key: FormerRequestKey{
+			Release:        release,
+			Recipe:         trace.Recipe.Version,
+			RequestKey:     requestKey,
+			SourceTraceKey: sourceTraceKey,
+			Path:           trace.Request.Path,
+			Filters:        formerCloneFilters(trace.Request.Filters),
+		},
+		Request:     req,
+		Trace:       trace,
+		QuerySHA256: FormerQuerySHA256(request.Query),
+	}, nil
+}
+
+func formerCloneFilters(filters map[string][]string) map[string][]string {
+	if filters == nil {
+		return nil
+	}
+	out := make(map[string][]string, len(filters))
+	for k, vals := range filters {
+		out[k] = slices.Clone(vals)
+	}
+	return out
 }
 
 type FormerDiagnosticLeader struct {

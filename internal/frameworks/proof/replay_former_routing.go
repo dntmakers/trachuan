@@ -13,20 +13,21 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-func ReplayFormerRouting(in FormerReplayInput) (FormerDiagnosticRow, error) {
-	pool, err := formerVerifyInput(in)
+func ReplayFormerRouting(captured FormerCapturedRequest, pool FormerPoolIdentity) (FormerDiagnosticRow, error) {
+	verifiedPool, err := formerVerifyInput(captured, pool)
 	if err != nil {
 		return FormerDiagnosticRow{}, err
 	}
-	if in.Trace.Request.WholeLookup {
-		return formerLookupRow(in.SourceRelease, in.RequestKey, FormerVariantRoutingOnly, in.SourceTraceKey, in.Trace)
+	key, trace := captured.Key, captured.Trace
+	if trace.Request.WholeLookup {
+		return formerLookupRow(key, FormerVariantRoutingOnly, trace)
 	}
-	pinHandle := formerPin(in.Request.Query, pool, in.Trace.Request.Filters)
-	order := make([]string, 0, len(in.Trace.Order)+1)
+	pinHandle := formerPin(captured.Request.Query, verifiedPool, trace.Request.Filters)
+	order := make([]string, 0, len(trace.Order)+1)
 	if pinHandle != "" {
 		order = append(order, pinHandle)
 	}
-	for _, entry := range in.Trace.Order {
+	for _, entry := range trace.Order {
 		if entry.Handle == pinHandle {
 			continue
 		}
@@ -35,11 +36,11 @@ func ReplayFormerRouting(in FormerReplayInput) (FormerDiagnosticRow, error) {
 	if pinHandle != "" {
 		route, decision := "pins", "answer"
 		row := FormerDiagnosticRow{
-			SourceReleases:  []string{in.SourceRelease},
+			SourceReleases:  []string{key.Release},
 			Recipe:          2,
-			RequestKey:      in.RequestKey,
+			RequestKey:      key.RequestKey,
 			Variant:         FormerVariantRoutingOnly,
-			SourceTraceKeys: []string{in.SourceTraceKey},
+			SourceTraceKeys: []string{key.SourceTraceKey},
 			Order:           order,
 			Leader:          &FormerDiagnosticLeader{Handle: pinHandle},
 			Route:           &route,
@@ -53,22 +54,22 @@ func ReplayFormerRouting(in FormerReplayInput) (FormerDiagnosticRow, error) {
 	route := "ranked"
 	decision := "abstain"
 	var leader *FormerDiagnosticLeader
-	if len(in.Trace.Order) > 0 {
-		if in.Trace.Order[0].Cosine == nil || !formerFiniteCosine(*in.Trace.Order[0].Cosine) {
+	if len(trace.Order) > 0 {
+		if trace.Order[0].Cosine == nil || !formerFiniteCosine(*trace.Order[0].Cosine) {
 			return FormerDiagnosticRow{}, ErrFormerReplayTrace
 		}
-		cosine := *in.Trace.Order[0].Cosine
-		leader = &FormerDiagnosticLeader{Handle: in.Trace.Order[0].Handle, Cosine: &cosine}
-		if cosine >= *in.Trace.Threshold {
+		cosine := *trace.Order[0].Cosine
+		leader = &FormerDiagnosticLeader{Handle: trace.Order[0].Handle, Cosine: &cosine}
+		if cosine >= *trace.Threshold {
 			decision = "answer"
 		}
 	}
 	row := FormerDiagnosticRow{
-		SourceReleases:  []string{in.SourceRelease},
+		SourceReleases:  []string{key.Release},
 		Recipe:          2,
-		RequestKey:      in.RequestKey,
+		RequestKey:      key.RequestKey,
 		Variant:         FormerVariantRoutingOnly,
-		SourceTraceKeys: []string{in.SourceTraceKey},
+		SourceTraceKeys: []string{key.SourceTraceKey},
 		Order:           order,
 		Leader:          leader,
 		Route:           &route,

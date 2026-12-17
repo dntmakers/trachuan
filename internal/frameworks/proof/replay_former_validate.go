@@ -14,60 +14,65 @@ import (
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
-func formerVerifyInput(in FormerReplayInput) (FormerPoolIdentity, error) {
-	if !releaseverify.ValidFrameworksRelease(in.SourceRelease) || in.RequestKey == "" || in.SourceTraceKey == "" || in.Trace == nil || in.Trace.Err != nil {
+func formerVerifyInput(captured FormerCapturedRequest, pool FormerPoolIdentity) (FormerPoolIdentity, error) {
+	key := captured.Key
+	trace := captured.Trace
+	if !releaseverify.ValidFrameworksRelease(key.Release) || key.RequestKey == "" || key.SourceTraceKey == "" || trace == nil || trace.Err != nil {
 		return FormerPoolIdentity{}, ErrFormerReplayTrace
 	}
-	if in.Trace.Response.Release != in.SourceRelease || (in.Request.Release != "" && in.Request.Release != in.SourceRelease) {
+	if trace.Response.Release != key.Release || (captured.Request.Release != "" && captured.Request.Release != key.Release) {
 		return FormerPoolIdentity{}, ErrFormerReplayTrace
 	}
-	if !utf8.ValidString(in.Request.Query) || strings.TrimSpace(in.Request.Query) == "" || strings.ContainsRune(in.Request.Query, 0) {
+	if !utf8.ValidString(captured.Request.Query) || strings.TrimSpace(captured.Request.Query) == "" || strings.ContainsRune(captured.Request.Query, 0) {
 		return FormerPoolIdentity{}, ErrFormerReplayTrace
 	}
-	r := in.Trace.Recipe
-	if r.Version != 2 || r.DenseDepth <= 0 || r.LexicalDepth <= 0 || r.K <= 0 ||
+	if captured.QuerySHA256 != FormerQuerySHA256(captured.Request.Query) {
+		return FormerPoolIdentity{}, ErrFormerReplayTrace
+	}
+	r := trace.Recipe
+	if key.Recipe != 2 || r.Version != 2 || r.DenseDepth <= 0 || r.LexicalDepth <= 0 || r.K <= 0 ||
 		!formerFinite(r.DenseWeight) || r.DenseWeight <= 0 || !formerFinite(r.LexicalWeight) || r.LexicalWeight <= 0 {
 		return FormerPoolIdentity{}, ErrFormerReplayTrace
 	}
-	if in.Trace.Request.Path != "retrieval_2" || in.Trace.Order == nil {
+	if key.Path != "retrieval_2" || trace.Request.Path != key.Path || trace.Order == nil {
 		return FormerPoolIdentity{}, ErrFormerReplayTrace
 	}
-	pool, err := formerVerifyPool(in.Pool, in.Trace.Request.ReleaseBodyVersions, in.Trace.Request.ReleaseReducedVersions)
+	verifiedPool, err := formerVerifyPool(pool, trace.Request.ReleaseBodyVersions, trace.Request.ReleaseReducedVersions)
 	if err != nil {
 		return FormerPoolIdentity{}, err
 	}
-	if err = formerVerifyFilters(in.Request.Filters, in.Trace.Request.Filters, pool); err != nil {
+	if err = formerVerifyFilters(key.Filters, captured.Request.Filters, trace.Request.Filters, verifiedPool); err != nil {
 		return FormerPoolIdentity{}, err
 	}
-	poolVersions := make(map[string]bool, len(pool.Versions))
-	for _, v := range pool.Versions {
+	poolVersions := make(map[string]bool, len(verifiedPool.Versions))
+	for _, v := range verifiedPool.Versions {
 		poolVersions[v.Handle] = true
 	}
-	seenOrder := make(map[string]bool, len(in.Trace.Order))
-	if in.Trace.Request.WholeLookup {
-		if in.Trace.Request.Route != "lookup" || len(in.Trace.Order) == 0 {
+	seenOrder := make(map[string]bool, len(trace.Order))
+	if trace.Request.WholeLookup {
+		if trace.Request.Route != "lookup" || len(trace.Order) == 0 {
 			return FormerPoolIdentity{}, ErrFormerReplayTrace
 		}
-		for _, entry := range in.Trace.Order {
+		for _, entry := range trace.Order {
 			vh, ok := formerControlVersion(entry.Handle)
 			if !entry.Lookup || !ok || !poolVersions[vh] || seenOrder[entry.Handle] {
 				return FormerPoolIdentity{}, ErrFormerReplayTrace
 			}
 			seenOrder[entry.Handle] = true
 		}
-		return pool, nil
+		return verifiedPool, nil
 	}
-	if in.Trace.Request.Route != "ranked" || in.Trace.Threshold == nil || !formerFinite(*in.Trace.Threshold) || in.Trace.Global == nil {
+	if trace.Request.Route != "ranked" || trace.Threshold == nil || !formerFinite(*trace.Threshold) || trace.Global == nil {
 		return FormerPoolIdentity{}, ErrFormerReplayTrace
 	}
-	for _, entry := range in.Trace.Order {
+	for _, entry := range trace.Order {
 		vh, ok := formerControlVersion(entry.Handle)
 		if !ok || !poolVersions[vh] || seenOrder[entry.Handle] {
 			return FormerPoolIdentity{}, ErrFormerReplayTrace
 		}
 		seenOrder[entry.Handle] = true
 	}
-	return pool, nil
+	return verifiedPool, nil
 }
 
 func formerVerifyPool(pool FormerPoolIdentity, releaseBody, releaseReduced []string) (FormerPoolIdentity, error) {
@@ -75,23 +80,29 @@ func formerVerifyPool(pool FormerPoolIdentity, releaseBody, releaseReduced []str
 		return FormerPoolIdentity{}, ErrFormerReplayTrace
 	}
 	type orderKey struct {
-		code, released string
-		ordinal        int
+		code     string
+		dated    bool
+		released string
+		ordinal  int
 	}
 	versionSet := make(map[string]bool, len(pool.Versions))
 	orderKeys := make(map[orderKey]bool, len(pool.Versions))
 	sorted := make([]FormerVersionIdentity, len(pool.Versions))
 	for i, v := range pool.Versions {
-		if !formerValidVersionHandle(v.Handle) || v.Handle != "fw:"+v.Code+":"+v.Version || versionSet[v.Handle] {
+		if !formerValidVersionHandle(v.Handle) || v.Handle != "fw:"+v.Code+":"+v.Version || versionSet[v.Handle] || v.Ordinal <= 0 {
 			return FormerPoolIdentity{}, ErrFormerReplayTrace
 		}
-		if len(v.Released) != len(time.DateOnly) {
-			return FormerPoolIdentity{}, ErrFormerReplayTrace
+		key := orderKey{code: v.Code, ordinal: v.Ordinal}
+		if v.Released != nil {
+			date := *v.Released
+			if len(date) != len(time.DateOnly) {
+				return FormerPoolIdentity{}, ErrFormerReplayTrace
+			}
+			if _, err := time.Parse(time.DateOnly, date); err != nil {
+				return FormerPoolIdentity{}, ErrFormerReplayTrace
+			}
+			key.dated, key.released = true, date
 		}
-		if _, err := time.Parse(time.DateOnly, v.Released); err != nil || v.Ordinal <= 0 {
-			return FormerPoolIdentity{}, ErrFormerReplayTrace
-		}
-		key := orderKey{v.Code, v.Released, v.Ordinal}
 		if orderKeys[key] {
 			return FormerPoolIdentity{}, ErrFormerReplayTrace
 		}
@@ -123,16 +134,23 @@ func formerVerifyPool(pool FormerPoolIdentity, releaseBody, releaseReduced []str
 		if n := cmp.Compare(a.Code, b.Code); n != 0 {
 			return n
 		}
-		if n := cmp.Compare(b.Released, a.Released); n != 0 {
-			return n
+		switch {
+		case a.Released != nil && b.Released == nil:
+			return -1
+		case a.Released == nil && b.Released != nil:
+			return 1
+		case a.Released != nil && b.Released != nil:
+			if n := cmp.Compare(*b.Released, *a.Released); n != 0 {
+				return n
+			}
 		}
 		return cmp.Compare(b.Ordinal, a.Ordinal)
 	})
 	return FormerPoolIdentity{Versions: sorted}, nil
 }
 
-func formerVerifyFilters(reqFilters, traceFilters map[string][]string, pool FormerPoolIdentity) error {
-	if traceFilters == nil {
+func formerVerifyFilters(keyFilters, reqFilters, traceFilters map[string][]string, pool FormerPoolIdentity) error {
+	if keyFilters == nil || traceFilters == nil {
 		return ErrFormerReplayTrace
 	}
 	codes := make(map[string]bool, len(pool.Versions))
@@ -156,24 +174,24 @@ func formerVerifyFilters(reqFilters, traceFilters map[string][]string, pool Form
 			norm[key] = slices.Compact(cp)
 		}
 	}
-	if !maps.EqualFunc(norm, traceFilters, slices.Equal) {
+	if !maps.EqualFunc(norm, traceFilters, slices.Equal) || !maps.EqualFunc(norm, keyFilters, slices.Equal) {
 		return ErrFormerReplayTrace
 	}
 	return nil
 }
 
-func formerLookupRow(release, requestKey, variant, traceKey string, trace *serve.SearchTrace) (FormerDiagnosticRow, error) {
+func formerLookupRow(key FormerRequestKey, variant string, trace *serve.SearchTrace) (FormerDiagnosticRow, error) {
 	order := make([]string, 0, len(trace.Order))
 	for _, entry := range trace.Order {
 		order = append(order, entry.Handle)
 	}
 	route, decision := "lookup", "answer"
 	row := FormerDiagnosticRow{
-		SourceReleases:  []string{release},
+		SourceReleases:  []string{key.Release},
 		Recipe:          2,
-		RequestKey:      requestKey,
+		RequestKey:      key.RequestKey,
 		Variant:         variant,
-		SourceTraceKeys: []string{traceKey},
+		SourceTraceKeys: []string{key.SourceTraceKey},
 		Order:           order,
 		Leader:          &FormerDiagnosticLeader{Handle: order[0]},
 		Route:           &route,

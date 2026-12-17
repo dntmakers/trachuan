@@ -11,15 +11,16 @@ import (
 	"danny.vn/trachuan/internal/retrieval"
 )
 
-func ReplayFormerFusion(in FormerReplayInput) (FormerDiagnosticRow, error) {
-	pool, err := formerVerifyInput(in)
+func ReplayFormerFusion(captured FormerCapturedRequest, pool FormerPoolIdentity) (FormerDiagnosticRow, error) {
+	verifiedPool, err := formerVerifyInput(captured, pool)
 	if err != nil {
 		return FormerDiagnosticRow{}, err
 	}
-	if in.Trace.Request.WholeLookup {
-		return formerLookupRow(in.SourceRelease, in.RequestKey, FormerVariantFusionOnly, in.SourceTraceKey, in.Trace)
+	key, trace := captured.Key, captured.Trace
+	if trace.Request.WholeLookup {
+		return formerLookupRow(key, FormerVariantFusionOnly, trace)
 	}
-	ranked, err := formerRankEditions(in.Trace.Recipe, in.Trace.Request.Filters, pool, in.Trace.Global, in.Trace.Restricted)
+	ranked, err := formerRankEditions(trace.Recipe, trace.Request.Filters, verifiedPool, trace.Global, trace.Restricted)
 	if err != nil {
 		return FormerDiagnosticRow{}, err
 	}
@@ -33,16 +34,16 @@ func ReplayFormerFusion(in FormerReplayInput) (FormerDiagnosticRow, error) {
 	if len(ranked) > 0 {
 		cosine := ranked[0].cosine
 		leader = &FormerDiagnosticLeader{Handle: ranked[0].handle, Cosine: &cosine}
-		if cosine >= *in.Trace.Threshold {
+		if cosine >= *trace.Threshold {
 			decision = "answer"
 		}
 	}
 	row := FormerDiagnosticRow{
-		SourceReleases:  []string{in.SourceRelease},
+		SourceReleases:  []string{key.Release},
 		Recipe:          2,
-		RequestKey:      in.RequestKey,
+		RequestKey:      key.RequestKey,
 		Variant:         FormerVariantFusionOnly,
-		SourceTraceKeys: []string{in.SourceTraceKey},
+		SourceTraceKeys: []string{key.SourceTraceKey},
 		Order:           order,
 		Leader:          leader,
 		Route:           &route,
