@@ -3,9 +3,11 @@ package proof
 func ImplementationFiles() []string {
 	return []string{
 		"apps/corpus/internal/cli/frameworks_proof_enabled.go",
+		"internal/frameworks/build/proof_custody.go",
 		"internal/frameworks/build/proof_entry.go",
 		"internal/frameworks/build/proof_freeze.go",
 		"internal/frameworks/build/proof_historical.go",
+		"internal/frameworks/build/proof_historical_build.go",
 		"internal/frameworks/proof/baseline.go",
 		"internal/frameworks/proof/baseline_decode.go",
 		"internal/frameworks/proof/dispatch.go",

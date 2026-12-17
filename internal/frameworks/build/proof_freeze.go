@@ -71,15 +71,13 @@ func ReadProofRelease(ctx context.Context, base string, options RunOptions, mark
 	if err := ctx.Err(); err != nil {
 		return ProofRelease{}, err
 	}
-	checked, err := checkedDir(base)
+	baseDir, err := ProofOpenCheckedDir(base)
 	if err != nil {
-		return ProofRelease{}, err
-	}
-	if checked != base {
-		return ProofRelease{}, unsafePathError{fmt.Errorf("release directory is not its real path")}
+		return ProofRelease{}, proofSnapshotFailure(err)
 	}
 	if snapshotOnly {
-		entries, readErr := os.ReadDir(base)
+		entries, readErr := baseDir.ReadDir(-1)
+		_ = baseDir.Close()
 		if readErr != nil {
 			return ProofRelease{}, proofFailure("io", hide("read release directory", readErr))
 		}
@@ -93,6 +91,8 @@ func ReadProofRelease(ctx context.Context, base string, options RunOptions, mark
 				return ProofRelease{}, proofFailure("freeze", fmt.Errorf("release holds state after snapshot"))
 			}
 		}
+	} else {
+		_ = baseDir.Close()
 	}
 	var version int
 	switch string(marker) {
@@ -112,17 +112,19 @@ func ReadProofRelease(ctx context.Context, base string, options RunOptions, mark
 		return ProofRelease{}, proofFailure("freeze", err)
 	}
 	options.ParserTable = table
-	frozen, err := readSnapshotWithManifest(base, table, snapshotManifest)
+	frozen, err := loadCustodySnapshot(base, table, snapshotManifest)
 	if err != nil {
 		return ProofRelease{}, proofSnapshotFailure(err)
 	}
+	frozen.ocr = options.OCRCapture
 	goldenBytes, err := checkProofSnapshotInputs(frozen)
 	if err != nil {
 		return ProofRelease{}, err
 	}
-	inputs, err := snapshotInputsFrozen(frozen)
+	validation := cloneSnapshotInputs(frozen)
+	inputs, err := snapshotInputsFrozen(validation)
 	if err == nil {
-		err = validateExistingSnapshot(ctx, frozen, stepRecipe("snapshot"), inputs, options)
+		err = validateExistingSnapshot(ctx, validation, stepRecipe("snapshot"), inputs, options)
 	}
 	if err != nil {
 		return ProofRelease{}, proofSnapshotFailure(err)
@@ -131,19 +133,19 @@ func ReadProofRelease(ctx context.Context, base string, options RunOptions, mark
 	if bound == nil || *bound != digest(marker) || frozen.outputs[runModeFile] != digest(marker) {
 		return ProofRelease{}, proofFailure("input_changed", fmt.Errorf("release mode binding changed"))
 	}
-	plan, err := prepareProofParse(ctx, base, version, snapshotManifest, options)
+	parseRecipe, err := prepareProofParseRecipe(ctx, frozen, options)
 	if err != nil {
 		return ProofRelease{}, err
 	}
-	controls, err := parseProofControls(ctx, plan.parseInputs, options.PDFRuntime)
+	controls, err := parseProofControls(ctx, frozen, options.PDFRuntime)
 	if err != nil {
 		return ProofRelease{}, err
 	}
-	cases, err := MapGoldenCases(bytes.NewReader(goldenBytes), plan.parseInputs.registry, controls)
+	cases, err := MapGoldenCases(bytes.NewReader(goldenBytes), frozen.registry, controls)
 	if err != nil {
 		return ProofRelease{}, proofFailure("freeze", err)
 	}
-	recipes, draft, policy, err := proofRecipes(frozen, plan.recipe, version)
+	recipes, draft, policy, err := proofRecipes(frozen, parseRecipe, version)
 	if err != nil {
 		return ProofRelease{}, err
 	}
@@ -180,30 +182,54 @@ func (r ProofRelease) SameExceptMode(other ProofRelease) bool {
 	return leftErr == nil && rightErr == nil && equalJSON(left, right)
 }
 
-func prepareProofParse(ctx context.Context, base string, version int, snapshotManifest []byte, options RunOptions) (stepPlan, error) {
-	opts := options
-	opts.TrialRetrieval4 = version == 4
-	if version == 2 {
-		opts.modeOverride = ProofBaselineMode + "\n"
-	} else {
-		opts.modeOverride = ""
+func prepareProofParseRecipe(ctx context.Context, frozen *snapshotParseInputs, options RunOptions) (recipe, error) {
+	reg := frozen.registry
+	table := options.ParserTable
+	needsPDF := false
+	for _, v := range releaseVersions(reg) {
+		if table.NeedsPDF(v.Parser) {
+			needsPDF = true
+		}
 	}
-	opts.validateReleaseRecipe = true
-	opts.state = &runState{parserTable: options.ParserTable, snapshotManifest: snapshotManifest}
-	plan, err := prepareStep(ctx, base, "parse", nil, opts)
+	pdfIdentity := ""
+	if needsPDF && availablePDFRuntime(options.PDFRuntime) {
+		pdfIdentity = options.PDFRuntime.RuntimeIdentity()
+		if pdfIdentity == "" {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return recipe{}, ctxErr
+			}
+			return recipe{}, proofFailure("runtime", fmt.Errorf("PDF runtime configuration error"))
+		}
+	}
+	r, err := pdfParseRecipe(reg, pdfIdentity, table)
 	if err != nil {
-		if ctx.Err() != nil {
-			return stepPlan{}, ctx.Err()
-		}
-		if ProofFailureCode(err) == "unsafe_path" {
-			return stepPlan{}, err
-		}
 		if strings.Contains(err.Error(), "PDF runtime") {
-			return stepPlan{}, proofFailure("runtime", err)
+			return recipe{}, proofFailure("runtime", err)
 		}
-		return stepPlan{}, proofFailure("freeze", err)
+		return recipe{}, proofFailure("freeze", err)
 	}
-	return plan, nil
+	if selection := steprecipe.OCRSelection(frozen.manifest.Recipe.Version); selection != 0 {
+		r, err = parseRecipeOCR(r, table, selection)
+		if err != nil {
+			return recipe{}, proofFailure("freeze", err)
+		}
+	}
+	raw, err := json.Marshal(r)
+	if err != nil {
+		return recipe{}, proofFailure("freeze", err)
+	}
+	if _, err = steprecipe.DecodeStep("parse", raw, table); err != nil {
+		return recipe{}, proofFailure("freeze", fmt.Errorf("invalid parse recipe"))
+	}
+	if _, pdfRequired := r.Parameters["pdf_runtime_sha256"]; pdfRequired {
+		if verifyErr := options.PDFRuntime.VerifyRuntime(ctx); verifyErr != nil || options.PDFRuntime.RuntimeIdentity() != pdfIdentity {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return recipe{}, ctxErr
+			}
+			return recipe{}, proofFailure("runtime", fmt.Errorf("PDF runtime verification failed"))
+		}
+	}
+	return r, nil
 }
 
 func parseProofControls(ctx context.Context, frozen *snapshotParseInputs, extractor PDFExtractor) ([]Control, error) {

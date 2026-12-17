@@ -16,6 +16,28 @@ import (
 
 var errPublished = errors.New("proof stage already published")
 
+func unsettledMarker(stage string) string { return ".unsettled-" + stage }
+
+func checkStageUnsettled(work, id, stage string) error {
+	dir, err := openCheckedDir(work, "proof", id)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dir.Close() }()
+	var st unix.Stat_t
+	err = unix.Fstatat(int(dir.Fd()), unsettledMarker(stage), &st, unix.AT_SYMLINK_NOFOLLOW)
+	if errors.Is(err, unix.ENOENT) {
+		return nil
+	}
+	if err != nil {
+		return fail(CodeIO, err)
+	}
+	if uint32(st.Mode)&unix.S_IFMT == unix.S_IFLNK {
+		return fail(CodeUnsafePath, errors.New("unsettled stage marker is a symlink"))
+	}
+	return fail(CodeInputChanged, errors.New("proof stage publication unsettled"))
+}
+
 func Publish(ctx context.Context, locks *Locks, r Record, allowed Roots, files map[string][]byte) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -32,7 +54,26 @@ func Publish(ctx context.Context, locks *Locks, r Record, allowed Roots, files m
 	}
 	defer func() { _ = dir.Close() }()
 	dirFD := int(dir.Fd())
+	syncFn := unix.Fsync
+	if locks.syncParent != nil {
+		syncFn = locks.syncParent
+	}
+	withdrawFn := withdrawStage
+	if locks.withdrawStage != nil {
+		withdrawFn = locks.withdrawStage
+	}
+	marker := unsettledMarker(r.Stage)
 	var st unix.Stat_t
+	if err = unix.Fstatat(dirFD, marker, &st, unix.AT_SYMLINK_NOFOLLOW); err == nil {
+		if uint32(st.Mode)&unix.S_IFMT == unix.S_IFLNK {
+			return fail(CodeUnsafePath, errors.New("unsettled stage marker is a symlink"))
+		}
+		if err = recoverUnsettledStage(dirFD, r.Stage, marker, withdrawFn, syncFn); err != nil {
+			return err
+		}
+	} else if !errors.Is(err, unix.ENOENT) {
+		return fail(CodeIO, err)
+	}
 	if err = unix.Fstatat(dirFD, r.Stage, &st, unix.AT_SYMLINK_NOFOLLOW); err == nil {
 		if uint32(st.Mode)&unix.S_IFMT == unix.S_IFLNK {
 			return fail(CodeUnsafePath, errors.New("proof stage path is a symlink"))
@@ -53,16 +94,59 @@ func Publish(ctx context.Context, locks *Locks, r Record, allowed Roots, files m
 		_ = removeTempDir(dirFD, temp)
 		return err
 	}
-	if err = unix.Renameat(dirFD, temp, dirFD, r.Stage); err != nil {
+	if err = writeSynced(dirFD, marker, []byte(r.Stage+"\n")); err != nil {
+		_ = removeTempDir(dirFD, temp)
+		return err
+	}
+	if err = unix.Fsync(dirFD); err != nil {
+		_ = unix.Unlinkat(dirFD, marker, 0)
 		_ = removeTempDir(dirFD, temp)
 		return fail(CodeIO, err)
 	}
-	syncFn := unix.Fsync
-	if locks.syncParent != nil {
-		syncFn = locks.syncParent
+	if err = unix.Renameat(dirFD, temp, dirFD, r.Stage); err != nil {
+		_ = unix.Unlinkat(dirFD, marker, 0)
+		_ = removeTempDir(dirFD, temp)
+		return fail(CodeIO, err)
+	}
+	if syncErr := syncFn(dirFD); syncErr != nil {
+		if wErr := withdrawFn(dirFD, r.Stage); wErr != nil {
+			return fail(CodeIO, errors.Join(syncErr, wErr))
+		}
+		if uErr := unix.Unlinkat(dirFD, marker, 0); uErr != nil && !errors.Is(uErr, unix.ENOENT) {
+			return fail(CodeIO, errors.Join(syncErr, uErr))
+		}
+		if fErr := unix.Fsync(dirFD); fErr != nil {
+			return fail(CodeIO, errors.Join(syncErr, fErr))
+		}
+		return fail(CodeIO, syncErr)
+	}
+	if err = unix.Unlinkat(dirFD, marker, 0); err != nil {
+		return fail(CodeIO, err)
 	}
 	if err = syncFn(dirFD); err != nil {
-		_ = withdrawStage(dirFD, r.Stage)
+		return fail(CodeIO, err)
+	}
+	return nil
+}
+
+func recoverUnsettledStage(dirFD int, stage, marker string, withdrawFn func(int, string) error, syncFn func(int) error) error {
+	fd, err := unix.Openat(dirFD, marker, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return openFailure(err)
+	}
+	markerFile := os.NewFile(uintptr(fd), "unsettled proof marker")
+	valErr := validatePrivateRegular(markerFile)
+	_ = markerFile.Close()
+	if valErr != nil {
+		return valErr
+	}
+	if err = withdrawFn(dirFD, stage); err != nil {
+		return fail(CodeIO, err)
+	}
+	if err = unix.Unlinkat(dirFD, marker, 0); err != nil && !errors.Is(err, unix.ENOENT) {
+		return fail(CodeIO, err)
+	}
+	if err = syncFn(dirFD); err != nil {
 		return fail(CodeIO, err)
 	}
 	return nil
@@ -137,23 +221,37 @@ func writeSynced(dir int, name string, data []byte) error {
 func withdrawStage(parent int, stage string) error {
 	sub, err := unix.Openat(parent, stage, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
+		if errors.Is(err, unix.ENOENT) {
+			return nil
+		}
 		return fail(CodeIO, err)
 	}
-	_ = unix.Unlinkat(sub, "manifest.json", 0)
+	if err = unix.Unlinkat(sub, "manifest.json", 0); err != nil && !errors.Is(err, unix.ENOENT) {
+		_ = unix.Close(sub)
+		return fail(CodeIO, err)
+	}
 	file := os.NewFile(uintptr(sub), "withdrawn proof stage")
 	entries, readErr := file.ReadDir(-1)
-	if readErr == nil {
-		for _, entry := range entries {
-			if entry.Type().IsRegular() {
-				_ = unix.Unlinkat(sub, entry.Name(), 0)
-			}
+	if readErr != nil {
+		_ = file.Close()
+		return fail(CodeIO, readErr)
+	}
+	for _, entry := range entries {
+		if !entry.Type().IsRegular() {
+			_ = file.Close()
+			return fail(CodeUnsafePath, errors.New("unexpected withdrawn stage entry"))
+		}
+		if err = unix.Unlinkat(sub, entry.Name(), 0); err != nil && !errors.Is(err, unix.ENOENT) {
+			_ = file.Close()
+			return fail(CodeIO, err)
 		}
 	}
-	_ = file.Close()
-	if err = unix.Unlinkat(parent, stage, unix.AT_REMOVEDIR); err != nil {
+	if err = file.Close(); err != nil {
 		return fail(CodeIO, err)
 	}
-	_ = unix.Fsync(parent)
+	if err = unix.Unlinkat(parent, stage, unix.AT_REMOVEDIR); err != nil && !errors.Is(err, unix.ENOENT) {
+		return fail(CodeIO, err)
+	}
 	return nil
 }
 

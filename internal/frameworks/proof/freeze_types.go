@@ -64,13 +64,14 @@ type FrozenActiveBaseline struct {
 }
 
 type FrozenRecordedRun struct {
-	Rel       string            `json:"rel"`
-	Dump      Member            `json:"dump"`
-	Build     Member            `json:"build"`
-	Report    Member            `json:"report"`
-	Identity  Member            `json:"identity"`
-	Golden    Member            `json:"golden"`
-	Manifests map[string]Member `json:"manifests"`
+	Rel            string            `json:"rel"`
+	Dump           Member            `json:"dump"`
+	Build          Member            `json:"build"`
+	Report         Member            `json:"report"`
+	Identity       Member            `json:"identity"`
+	Golden         Member            `json:"golden"`
+	LexicalRuntime map[string]string `json:"lexical_runtime"`
+	Manifests      map[string]Member `json:"manifests"`
 }
 
 type FrozenFloors struct {

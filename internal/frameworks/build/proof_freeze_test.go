@@ -5,9 +5,11 @@ package build
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -19,6 +21,9 @@ import (
 )
 
 func TestProofFreeze_BuildParseRecipeAndLawSnapshotChecks(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("ACL validation requires Darwin")
+	}
 	work := fixture(t)
 	csv := "id,question,framework_code,version_label,citation_norm,expect_abstain,expect_fail,notes,adjudication,reason\n" +
 		"c1,invented question,fw-beta,v1,A-2,false,false,,accepted,\n"
@@ -106,6 +111,9 @@ func TestProofFreeze_BuildParseRecipeAndLawSnapshotChecks(t *testing.T) {
 }
 
 func TestProofFreeze_RecordedRunUsesBuildResumeReaders(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("ACL validation requires Darwin")
+	}
 	work := fixture(t)
 	require.NoError(t, os.WriteFile("sources/frameworks-floors.yaml", []byte("baselines: []\n"), 0o600))
 	require.NoError(t, testRun(t.Context(), "20990101", &bytes.Buffer{}))
@@ -120,7 +128,7 @@ func TestProofFreeze_RecordedRunUsesBuildResumeReaders(t *testing.T) {
 	}
 	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
 	info, err := ReadProofRecordedRun(t.Context(), base, "20990101", opts, manifests)
-	require.NoError(t, err)
+	require.NoError(t, err, "%v", errors.Unwrap(err))
 	require.Equal(t, 2, info.RecipeVersion)
 	require.True(t, isLowerHex64(info.DumpSHA256))
 	require.True(t, isLowerHex64(info.ReportSHA256))
@@ -133,4 +141,178 @@ func TestProofFreeze_RecordedRunUsesBuildResumeReaders(t *testing.T) {
 	_, err = ReadProofRecordedRun(t.Context(), base, "20990101", opts, badManifests)
 	require.Equal(t, "binding", ProofFailureCode(err))
 	var _ releaseverify.Manifest
+}
+
+func TestProofFreeze_RejectsHardLinkedHistoricalFile(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("ACL validation requires Darwin")
+	}
+	work := fixture(t)
+	require.NoError(t, os.WriteFile("sources/frameworks-floors.yaml", []byte("baselines: []\n"), 0o600))
+	require.NoError(t, testRun(t.Context(), "20990101", &bytes.Buffer{}))
+	base, err := filepath.EvalSymlinks(filepath.Join(work, "20990101"))
+	require.NoError(t, err)
+	steps := []string{"snapshot", "parse", "relate", "chunk", "embed", "build", "evaluate"}
+	manifests := make(map[string][]byte, len(steps))
+	for _, step := range steps {
+		raw, readErr := os.ReadFile(filepath.Join(base, step, "manifest.json"))
+		require.NoError(t, readErr)
+		manifests[step] = raw
+	}
+	controlsPath := filepath.Join(base, "parse", "controls.jsonl")
+	aliasPath := filepath.Join(work, "controls-hardlink.jsonl")
+	require.NoError(t, os.Link(controlsPath, aliasPath))
+	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
+	_, err = ReadProofRecordedRun(t.Context(), base, "20990101", opts, manifests)
+	require.Equal(t, "unsafe_path", ProofFailureCode(err))
+	require.NoError(t, os.Remove(aliasPath))
+	_, err = ReadProofRecordedRun(t.Context(), base, "20990101", opts, manifests)
+	require.NoError(t, err)
+	snapFile := filepath.Join(base, "snapshot", "files", "fw-beta.json")
+	snapAlias := filepath.Join(work, "snapshot-hardlink.json")
+	require.NoError(t, os.Link(snapFile, snapAlias))
+	_, err = ReadProofRecordedRun(t.Context(), base, "20990101", opts, manifests)
+	require.Equal(t, "unsafe_path", ProofFailureCode(err))
+	require.NoError(t, os.Remove(snapAlias))
+}
+
+func TestProofFreeze_RecordedRunAllowsDifferentSupportedLexicalRuntime(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("ACL validation requires Darwin")
+	}
+	work := fixture(t)
+	require.NoError(t, os.WriteFile("sources/frameworks-floors.yaml", []byte("baselines: []\n"), 0o600))
+	require.NoError(t, testRun(t.Context(), "20990101", &bytes.Buffer{}))
+	base, err := filepath.EvalSymlinks(filepath.Join(work, "20990101"))
+	require.NoError(t, err)
+	otherLex := map[string]string{"go": "go1.25.0", "golang.org/x/text": "v0.29.0"}
+	if otherLex["go"] == runtime.Version() {
+		otherLex["go"] = "go1.24.0"
+	}
+	rewriteRecordedLexicalRuntime(t, base, otherLex)
+	steps := []string{"snapshot", "parse", "relate", "chunk", "embed", "build", "evaluate"}
+	manifests := make(map[string][]byte, len(steps))
+	for _, step := range steps {
+		raw, readErr := os.ReadFile(filepath.Join(base, step, "manifest.json"))
+		require.NoError(t, readErr)
+		manifests[step] = raw
+	}
+	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
+	info, err := ReadProofRecordedRun(t.Context(), base, "20990101", opts, manifests)
+	require.NoError(t, err, "%v", errors.Unwrap(err))
+	require.Equal(t, otherLex, info.LexicalRuntime)
+	frozen, err := readSnapshotParseInputs(base, parse.Default())
+	require.NoError(t, err)
+	_, err = storedBuildRecipe(base, frozen)
+	require.Error(t, err)
+	rewriteRecordedLexicalRuntime(t, base, map[string]string{"go": "not-go", "golang.org/x/text": "v0.29.0"})
+	for _, step := range steps {
+		raw, readErr := os.ReadFile(filepath.Join(base, step, "manifest.json"))
+		require.NoError(t, readErr)
+		manifests[step] = raw
+	}
+	_, err = ReadProofRecordedRun(t.Context(), base, "20990101", opts, manifests)
+	require.Equal(t, "binding", ProofFailureCode(err))
+}
+
+func TestProofFreeze_RejectsUnknownAndDuplicateStepManifestKeys(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("ACL validation requires Darwin")
+	}
+	work := fixture(t)
+	require.NoError(t, os.WriteFile("sources/frameworks-floors.yaml", []byte("baselines: []\n"), 0o600))
+	require.NoError(t, testRun(t.Context(), "20990101", &bytes.Buffer{}))
+	base, err := filepath.EvalSymlinks(filepath.Join(work, "20990101"))
+	require.NoError(t, err)
+	steps := []string{"snapshot", "parse", "relate", "chunk", "embed", "build", "evaluate"}
+	orig := make(map[string][]byte, len(steps))
+	for _, step := range steps {
+		raw, readErr := os.ReadFile(filepath.Join(base, step, "manifest.json"))
+		require.NoError(t, readErr)
+		orig[step] = raw
+	}
+	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
+	for _, step := range steps {
+		t.Run("unknown_key_"+step, func(t *testing.T) {
+			trimmed := bytes.TrimSpace(orig[step])
+			mutated := append(append([]byte{}, trimmed[:len(trimmed)-1]...), []byte(`,"extra":1}`+"\n")...)
+			path := filepath.Join(base, step, "manifest.json")
+			require.NoError(t, os.WriteFile(path, mutated, 0o600))
+			t.Cleanup(func() { require.NoError(t, os.WriteFile(path, orig[step], 0o600)) })
+			manifests := map[string][]byte{}
+			for k, v := range orig {
+				manifests[k] = v
+			}
+			manifests[step] = mutated
+			_, runErr := ReadProofRecordedRun(t.Context(), base, "20990101", opts, manifests)
+			require.Equal(t, "binding", ProofFailureCode(runErr))
+		})
+	}
+	t.Run("duplicate_key_evaluate", func(t *testing.T) {
+		trimmed := bytes.TrimSpace(orig["evaluate"])
+		idx := bytes.Index(trimmed, []byte(`"outputs":`))
+		require.Greater(t, idx, 0)
+		mutated := append(append([]byte{}, trimmed[:len(trimmed)-1]...), []byte(`,"outputs":{}}`+"\n")...)
+		path := filepath.Join(base, "evaluate", "manifest.json")
+		require.NoError(t, os.WriteFile(path, mutated, 0o600))
+		t.Cleanup(func() { require.NoError(t, os.WriteFile(path, orig["evaluate"], 0o600)) })
+		manifests := map[string][]byte{}
+		for k, v := range orig {
+			manifests[k] = v
+		}
+		manifests["evaluate"] = mutated
+		_, runErr := ReadProofRecordedRun(t.Context(), base, "20990101", opts, manifests)
+		require.Equal(t, "binding", ProofFailureCode(runErr))
+	})
+}
+
+func rewriteRecordedLexicalRuntime(t *testing.T, base string, lex map[string]string) {
+	t.Helper()
+	buildPath := filepath.Join(base, "build", "build.json")
+	raw, err := os.ReadFile(buildPath)
+	require.NoError(t, err)
+	var buildObj map[string]any
+	require.NoError(t, json.Unmarshal(raw, &buildObj))
+	recipeObj := buildObj["recipe"].(map[string]any)
+	recipeObj["parameters"].(map[string]any)["lexical_runtime"] = lex
+	newBuild, err := json.Marshal(buildObj)
+	require.NoError(t, err)
+	newBuild = append(newBuild, '\n')
+	require.NoError(t, os.WriteFile(buildPath, newBuild, 0o600))
+
+	buildManPath := filepath.Join(base, "build", "manifest.json")
+	raw, err = os.ReadFile(buildManPath)
+	require.NoError(t, err)
+	var buildMan map[string]any
+	require.NoError(t, json.Unmarshal(raw, &buildMan))
+	buildMan["recipe"] = recipeObj
+	buildMan["outputs"].(map[string]any)["build.json"] = digest(newBuild)
+	newBuildMan, err := json.Marshal(buildMan)
+	require.NoError(t, err)
+	newBuildMan = append(newBuildMan, '\n')
+	require.NoError(t, os.WriteFile(buildManPath, newBuildMan, 0o600))
+
+	reportPath := filepath.Join(base, "evaluate", "report.json")
+	raw, err = os.ReadFile(reportPath)
+	require.NoError(t, err)
+	var reportObj map[string]any
+	require.NoError(t, json.Unmarshal(raw, &reportObj))
+	reportObj["build_manifest_sha256"] = digest(newBuild)
+	reportObj["recipe_hashes"].(map[string]any)["build"] = RecipeSHA256(recipeObj)
+	newReport, err := json.Marshal(reportObj)
+	require.NoError(t, err)
+	newReport = append(newReport, '\n')
+	require.NoError(t, os.WriteFile(reportPath, newReport, 0o600))
+
+	evalManPath := filepath.Join(base, "evaluate", "manifest.json")
+	raw, err = os.ReadFile(evalManPath)
+	require.NoError(t, err)
+	var evalMan map[string]any
+	require.NoError(t, json.Unmarshal(raw, &evalMan))
+	evalMan["inputs"].(map[string]any)["build/manifest.json"] = digest(newBuildMan)
+	evalMan["outputs"].(map[string]any)["report.json"] = digest(newReport)
+	newEvalMan, err := json.Marshal(evalMan)
+	require.NoError(t, err)
+	newEvalMan = append(newEvalMan, '\n')
+	require.NoError(t, os.WriteFile(evalManPath, newEvalMan, 0o600))
 }

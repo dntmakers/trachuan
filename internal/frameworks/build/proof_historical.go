@@ -25,6 +25,7 @@ type ProofRecordedInfo struct {
 	IdentitySHA256 string
 	GoldenSHA256   string
 	Dense          json.RawMessage
+	LexicalRuntime map[string]string
 	IdentityBytes  []byte
 }
 
@@ -35,6 +36,9 @@ func ValidateProofActiveRun(rel string, buildBytes, reportBytes, identityBytes, 
 	}
 	if m.Recipe.Version != 2 || m.Dump.SHA256 != dumpSHA || m.Dump.Size != dumpSize || m.Downstream.IdentitySHA256 != digest(identityBytes) {
 		return proofFailure("binding", fmt.Errorf("active build binding mismatch"))
+	}
+	if _, err = validHistoricalLexicalRuntime(m.Recipe.Parameters["lexical_runtime"]); err != nil {
+		return proofFailure("binding", err)
 	}
 	if !equalJSON(dense, signedDense) {
 		return proofFailure("runtime", fmt.Errorf("active build dense recipe mismatch"))
@@ -71,13 +75,11 @@ func ReadProofRecordedRun(ctx context.Context, base, rel string, options RunOpti
 	if err := ctx.Err(); err != nil {
 		return ProofRecordedInfo{}, err
 	}
-	checked, err := checkedDir(base)
+	baseDir, err := ProofOpenCheckedDir(base)
 	if err != nil {
-		return ProofRecordedInfo{}, err
+		return ProofRecordedInfo{}, proofRecordedFailure(err)
 	}
-	if checked != base {
-		return ProofRecordedInfo{}, unsafePathError{fmt.Errorf("release directory is not its real path")}
-	}
+	_ = baseDir.Close()
 	table := options.ParserTable
 	if table == nil {
 		table = parse.Default()
@@ -91,20 +93,17 @@ func ReadProofRecordedRun(ctx context.Context, base, rel string, options RunOpti
 	if !ok {
 		return ProofRecordedInfo{}, proofFailure("binding", fmt.Errorf("recorded snapshot manifest missing"))
 	}
-	frozen, err := readSnapshotWithManifest(base, table, snapRaw)
+	frozen, err := loadCustodySnapshot(base, table, snapRaw)
 	if err != nil {
 		return ProofRecordedInfo{}, proofRecordedFailure(err)
 	}
 	if _, bound := frozen.outputs[runModeFile]; bound {
 		return ProofRecordedInfo{}, proofFailure("binding", fmt.Errorf("recorded run cannot bind proof or trial mode"))
 	}
-	validation := *frozen
-	validation.files = map[string][]byte{}
-	validation.hashes = map[string]string{}
-	validation.loaded = map[string]bool{}
-	snapInputs, err := snapshotInputsFrozen(&validation)
+	validation := cloneSnapshotInputs(frozen)
+	snapInputs, err := snapshotInputsFrozen(validation)
 	if err == nil {
-		err = validateExistingSnapshot(ctx, &validation, stepRecipe("snapshot"), snapInputs, options)
+		err = validateExistingSnapshot(ctx, validation, stepRecipe("snapshot"), snapInputs, options)
 	}
 	if err != nil {
 		return ProofRecordedInfo{}, proofRecordedFailure(err)
@@ -115,18 +114,27 @@ func ReadProofRecordedRun(ctx context.Context, base, rel string, options RunOpti
 	if _, err = state.captureBytes(base, "snapshot", snapRaw); err != nil {
 		return ProofRecordedInfo{}, proofRecordedFailure(err)
 	}
+	var buildSizes map[string]int64
 	for _, step := range []string{"parse", "relate", "chunk", "embed", "build", "evaluate"} {
 		raw, present := manifests[step]
 		if !present {
 			return ProofRecordedInfo{}, proofFailure("binding", fmt.Errorf("recorded %s manifest missing", step))
 		}
-		if _, err = state.captureBytes(base, step, raw); err != nil {
-			return ProofRecordedInfo{}, proofRecordedFailure(err)
+		sizes, loadErr := loadCustodyStep(base, step, state, raw)
+		if loadErr != nil {
+			return ProofRecordedInfo{}, proofRecordedFailure(loadErr)
+		}
+		if step == "build" {
+			buildSizes = sizes
 		}
 	}
 	parseStep, err := state.capture(base, "parse")
 	if err != nil || !steprecipe.ValidPair(frozen.manifest.Recipe.Version, parseStep.manifest.Recipe.Version) {
 		return ProofRecordedInfo{}, proofFailure("binding", fmt.Errorf("recorded snapshot and parse recipes incompatible"))
+	}
+	expectedBuild, lexRuntime, err := historicalBuildRecipe(base, frozen)
+	if err != nil {
+		return ProofRecordedInfo{}, proofFailure("binding", err)
 	}
 	for _, step := range []string{"parse", "relate", "chunk", "embed", "build", "evaluate"} {
 		expectedInputs, inputErr := stepInputs(base, step, &frozen.manifestHash, state)
@@ -137,10 +145,6 @@ func ReadProofRecordedRun(ctx context.Context, base, rel string, options RunOpti
 		case "relate":
 			err = validateExistingRelate(ctx, frozen, base, expectedInputs)
 		case "build":
-			expectedBuild, buildErr := storedBuildRecipe(base, frozen)
-			if buildErr != nil || expectedBuild.Version != 2 {
-				return ProofRecordedInfo{}, proofFailure("binding", fmt.Errorf("recorded build recipe mismatch"))
-			}
 			err = state.validateStep(base, "build", expectedBuild, expectedInputs)
 		case "evaluate":
 			err = state.validateStep(base, "evaluate", stepRecipe("evaluate"), expectedInputs)
@@ -155,24 +159,13 @@ func ReadProofRecordedRun(ctx context.Context, base, rel string, options RunOpti
 			return ProofRecordedInfo{}, proofRecordedFailure(err)
 		}
 	}
-	if err = validateStoredEvaluation(ctx, base, rel, frozen); err != nil {
-		return ProofRecordedInfo{}, proofRecordedFailure(err)
-	}
-	expectedBuild, err := storedBuildRecipe(base, frozen)
-	if err != nil {
-		return ProofRecordedInfo{}, proofRecordedFailure(err)
-	}
-	vb, err := validatedBuildManifest(base, frozen, expectedBuild)
+	vb, reportRaw, err := validateHistoricalEvaluation(ctx, base, rel, frozen, expectedBuild, buildSizes["frameworks.dump"])
 	if err != nil {
 		return ProofRecordedInfo{}, proofRecordedFailure(err)
 	}
 	_, dense, err := decodeProofBuild(vb.raw)
 	if err != nil {
 		return ProofRecordedInfo{}, err
-	}
-	reportRaw, err := state.read(base, "evaluate", "report.json")
-	if err != nil {
-		return ProofRecordedInfo{}, proofRecordedFailure(err)
 	}
 	return ProofRecordedInfo{
 		RecipeVersion:  vb.manifest.Recipe.Version,
@@ -183,12 +176,62 @@ func ReadProofRecordedRun(ctx context.Context, base, rel string, options RunOpti
 		IdentitySHA256: vb.manifest.Downstream.IdentitySHA256,
 		GoldenSHA256:   frozen.outputs["trachuan/golden.csv"],
 		Dense:          dense,
+		LexicalRuntime: lexRuntime,
 		IdentityBytes:  vb.identityBytes,
 	}, nil
 }
 
+func validateHistoricalEvaluation(ctx context.Context, base, rel string, frozen *snapshotParseInputs, expected recipe, dumpSize int64) (validatedBuild, []byte, error) {
+	state := frozen.artifactState()
+	vb, err := validateHistoricalBuild(base, frozen, expected, dumpSize)
+	if err != nil {
+		return validatedBuild{}, nil, err
+	}
+	data, err := readDatabaseInputsContext(ctx, base, frozen, expected)
+	if err != nil {
+		return validatedBuild{}, nil, err
+	}
+	raw, err := state.read(base, "evaluate", "report.json")
+	if err != nil {
+		return validatedBuild{}, nil, err
+	}
+	var report EvaluationReport
+	if json.Unmarshal(raw, &report) != nil || !exactjson.MatchesJSON(raw, report) {
+		return validatedBuild{}, nil, fmt.Errorf("evaluation report mismatch")
+	}
+	if err = bindReport(frozen, report, rel, vb, data); err != nil {
+		return validatedBuild{}, nil, err
+	}
+	for _, name := range []string{downstreamIdentityOutput, downstreamChangesOutput} {
+		a, hashErr := state.hash(base, "build", name)
+		if hashErr != nil {
+			return validatedBuild{}, nil, hashErr
+		}
+		b, hashErr := state.hash(base, "evaluate", name)
+		if hashErr != nil || a != b {
+			return validatedBuild{}, nil, fmt.Errorf("evaluation downstream artifact mismatch")
+		}
+	}
+	reference, prev, err := readPreviousReportFrozen(frozen, rel)
+	if err != nil {
+		return validatedBuild{}, nil, err
+	}
+	if !reflect.DeepEqual(reference, report.Previous) {
+		return validatedBuild{}, nil, fmt.Errorf("evaluation previous report mismatch")
+	}
+	stored := report.PreviousDiff
+	compareRelease(frozen, prev, &report, data.cases, false)
+	if !reflect.DeepEqual(stored, report.PreviousDiff) {
+		return validatedBuild{}, nil, fmt.Errorf("evaluation comparison mismatch")
+	}
+	if report.QualityPass != qualityPass(report) {
+		return validatedBuild{}, nil, fmt.Errorf("evaluation verdict mismatch")
+	}
+	return vb, raw, nil
+}
+
 func decodeProofBuild(raw []byte) (buildManifest, json.RawMessage, error) {
-	m, err := decodeBuildManifest(raw)
+	m, _, err := decodeHistoricalBuildManifest(raw)
 	if err != nil {
 		return buildManifest{}, nil, proofFailure("binding", err)
 	}
@@ -211,48 +254,4 @@ func proofRecordedFailure(err error) error {
 		return err
 	}
 	return proofFailure("binding", err)
-}
-
-func proofLawReleases(releases *[]lawRelease) (json.RawMessage, error) {
-	value := []lawRelease{}
-	if releases != nil {
-		value = *releases
-	}
-	canonical, err := canonicalValue(value)
-	if err != nil {
-		return nil, proofFailure("internal", err)
-	}
-	return canonical, nil
-}
-
-func canonicalValue(value any) (json.RawMessage, error) {
-	raw, err := json.Marshal(value)
-	if err != nil {
-		return nil, err
-	}
-	return exactjson.CanonicalJSON(raw)
-}
-
-func withoutRunMode(m manifest) manifest {
-	inputs := make(map[string]*string, len(m.Inputs))
-	for key, value := range m.Inputs {
-		if key != runModeFile {
-			inputs[key] = value
-		}
-	}
-	outputs := make(map[string]string, len(m.Outputs))
-	for key, value := range m.Outputs {
-		if key != runModeFile {
-			outputs[key] = value
-		}
-	}
-	m.Inputs, m.Outputs = inputs, outputs
-	return m
-}
-
-func proofSnapshotFailure(err error) error {
-	if ProofFailureCode(err) == "unsafe_path" {
-		return err
-	}
-	return proofFailure("input_changed", err)
 }

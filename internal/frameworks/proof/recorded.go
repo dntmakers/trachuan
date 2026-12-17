@@ -85,13 +85,14 @@ func verifyRecordedRun(ctx context.Context, work string, env Env, rel string, in
 	inputs[identityKey] = identityMember
 	inputs[goldenKey] = goldenMember
 	return FrozenRecordedRun{
-		Rel:       rel,
-		Dump:      dumpMember,
-		Build:     buildMember,
-		Report:    reportMember,
-		Identity:  identityMember,
-		Golden:    goldenMember,
-		Manifests: manifests,
+		Rel:            rel,
+		Dump:           dumpMember,
+		Build:          buildMember,
+		Report:         reportMember,
+		Identity:       identityMember,
+		Golden:         goldenMember,
+		LexicalRuntime: info.LexicalRuntime,
+		Manifests:      manifests,
 	}, info.Dense, versions, nil
 }
 

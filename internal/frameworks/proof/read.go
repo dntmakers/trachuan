@@ -24,6 +24,9 @@ func ReadRecord(ctx context.Context, work, id, stage string, fields []string, ro
 	if err != nil {
 		return nil, err
 	}
+	if err = checkStageUnsettled(checked, id, stage); err != nil {
+		return nil, err
+	}
 	raw, manifestMember, err := ReadBounded(checked, stagePrefix(id, stage)+"manifest.json", limit)
 	if errors.Is(err, errTooLarge) {
 		return nil, fail(CodeInputChanged, err)

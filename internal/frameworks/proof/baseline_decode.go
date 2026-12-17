@@ -117,7 +117,7 @@ func decodeFrozenActive(raw json.RawMessage) (FrozenActiveBaseline, error) {
 }
 
 func decodeFrozenRecorded(raw json.RawMessage) (FrozenRecordedRun, error) {
-	obj, err := closedObject(raw, "rel", "dump", "build", "report", "identity", "golden", "manifests")
+	obj, err := closedObject(raw, "rel", "dump", "build", "report", "identity", "golden", "lexical_runtime", "manifests")
 	if err != nil {
 		return FrozenRecordedRun{}, err
 	}
@@ -145,6 +145,16 @@ func decodeFrozenRecorded(raw json.RawMessage) (FrozenRecordedRun, error) {
 	if err != nil {
 		return FrozenRecordedRun{}, err
 	}
+	lexObj, err := closedObject(obj["lexical_runtime"], "go", "golang.org/x/text")
+	if err != nil {
+		return FrozenRecordedRun{}, err
+	}
+	goVer, okGo := decodeString(lexObj["go"])
+	textVer, okText := decodeString(lexObj["golang.org/x/text"])
+	if !okGo || !okText || goVer == "" || textVer == "" {
+		return FrozenRecordedRun{}, errors.New("invalid recorded lexical runtime")
+	}
+	lex := map[string]string{"go": goVer, "golang.org/x/text": textVer}
 	manifestsObj, err := closedObject(obj["manifests"], originalSteps...)
 	if err != nil {
 		return FrozenRecordedRun{}, err
@@ -159,7 +169,7 @@ func decodeFrozenRecorded(raw json.RawMessage) (FrozenRecordedRun, error) {
 	}
 	return FrozenRecordedRun{
 		Rel: rel, Dump: dump, Build: bld, Report: report,
-		Identity: identity, Golden: golden, Manifests: manifests,
+		Identity: identity, Golden: golden, LexicalRuntime: lex, Manifests: manifests,
 	}, nil
 }
 

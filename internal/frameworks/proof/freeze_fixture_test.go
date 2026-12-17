@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -63,6 +64,9 @@ func poolCodes(name string) []string {
 
 func newFreezeFixture(t *testing.T) *freezeFixture {
 	t.Helper()
+	if runtime.GOOS != "darwin" {
+		t.Skip("ACL validation requires Darwin")
+	}
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	f := &freezeFixture{root: root, work: filepath.Join(root, "work"), source: filepath.Join(root, "source")}
