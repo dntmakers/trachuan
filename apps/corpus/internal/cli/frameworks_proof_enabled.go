@@ -24,8 +24,13 @@ func runFrameworkProof(ctx context.Context, args []string, _, _ io.Writer) int {
 	status := 1
 	if reason == "usage" {
 		status = 2
-	} else if verb == "snapshot" {
-		status, reason = runProofSnapshot(ctx, args[2:], build.ProofSnapshot)
+	} else {
+		switch verb {
+		case "snapshot":
+			status, reason = runProofSnapshot(ctx, args[2:], build.ProofSnapshot)
+		case "freeze":
+			status, reason = runProofFreeze(ctx, args[2:], defaultProofFreeze)
+		}
 	}
 	if status != 0 {
 		_ = writeFrameworkDiagnostics(os.Getenv("FRAMEWORKS_WORK_DIR"), []byte(verb+" "+reason+"\n"))
@@ -54,4 +59,33 @@ func runProofSnapshot(ctx context.Context, args []string, run func(context.Conte
 		return 1, build.ProofFailureCode(err)
 	}
 	return 0, ""
+}
+
+func runProofFreeze(ctx context.Context, args []string, run func(context.Context, string, []proof.Pool) error) (status int, reason string) {
+	defer func() {
+		if recover() != nil {
+			status, reason = 1, proof.CodeInternal
+		}
+	}()
+	id, pools, err := proof.ParseFreezeArgs(args)
+	if err != nil {
+		return 2, proof.CodeUsage
+	}
+	if err = run(ctx, id, pools); err != nil {
+		code := proof.Code(err)
+		if code == proof.CodeUsage {
+			return 2, code
+		}
+		return 1, code
+	}
+	return 0, ""
+}
+
+func defaultProofFreeze(ctx context.Context, id string, pools []proof.Pool) error {
+	env, err := proof.DefaultEnv(os.Getenv("FRAMEWORKS_WORK_DIR"), id)
+	if err != nil {
+		return err
+	}
+	_, err = proof.Freeze(ctx, env, pools)
+	return err
 }
