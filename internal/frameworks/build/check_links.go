@@ -51,10 +51,16 @@ func stageLinkReview(ctx context.Context, prefix string, options RunOptions, fn 
 	if err = ctx.Err(); err != nil {
 		return err
 	}
-	source, work, err := prepare()
+	cfg, err := resolveRunConfig(options.Config)
 	if err != nil {
 		return err
 	}
+	cfg, err = prepareConfig(cfg)
+	if err != nil {
+		return err
+	}
+	options.Config = cfg
+	work := cfg.WorkDir
 	id := make([]byte, 16)
 	if _, err = rand.Read(id); err != nil {
 		return hide("create run id", err)
@@ -88,7 +94,7 @@ func stageLinkReview(ctx context.Context, prefix string, options RunOptions, fn 
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return fmt.Errorf("%s: %w", step, ctxErr)
 		}
-		if stepErr := runStep(ctx, base, step, request, source, io.Discard, nil, nil, options); stepErr != nil {
+		if stepErr := runStep(ctx, base, step, request, cfg.SourceDir, io.Discard, nil, nil, options); stepErr != nil {
 			return fmt.Errorf("%s: %w", step, stepErr)
 		}
 	}

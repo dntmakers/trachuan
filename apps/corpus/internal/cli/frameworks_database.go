@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/netip"
 	"net/url"
-	"os"
 	"path/filepath"
 	"regexp"
 
@@ -24,15 +23,18 @@ type frameworkDatabase struct {
 	table parse.Table
 }
 
-func newFrameworkDatabase(table parse.Table) *frameworkDatabase {
-	template, dump := os.Getenv("CORPUS_BUILDER_TEMPLATE"), os.Getenv("CORPUS_PG_DUMP")
+func newFrameworkDatabaseWithConfig(table parse.Table, cfg build.Config, pgDump string) *frameworkDatabase {
+	template, dump, restore := cfg.BuilderTemplate, pgDump, cfg.PgRestorePath
 	if template == "" {
 		template = "corpus_template"
 	}
 	if dump == "" {
 		dump = "pg_dump"
 	}
-	return &frameworkDatabase{table: table, cfg: lawbuild.Config{BuilderURL: os.Getenv("CORPUS_BUILDER_DATABASE_URL"), Template: template, PgDump: dump}}
+	if restore == "" {
+		restore = "pg_restore"
+	}
+	return &frameworkDatabase{table: table, cfg: lawbuild.Config{BuilderURL: cfg.BuilderDatabaseURL, Template: template, PgDump: dump, PgRestore: restore}}
 }
 
 type frameworkDatabaseMarker struct {

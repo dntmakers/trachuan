@@ -241,9 +241,9 @@ key, detail) computed from public data for `public` gaps; the build fails on
 duplicate keys. Pages are ordered and continued by that key, never by a database
 sequence, so adding or removing a private gap cannot renumber or move a public
 one. Each gap kind is classified at build: `public` or `text`, as the gap kind
-table in [build](frameworks-build.md#gaps-and-signing) fixes it. A caller gets
-`public` gaps for every version and `text` gaps only for readable versions; the
-query filters by class and version, so unreadable text gaps are never read. Gap
+table in [build](frameworks-build-signing.md) fixes it. A caller gets `public`
+gaps for every version and `text` gaps only for readable versions; the query
+filters by class and version, so unreadable text gaps are never read. Gap
 details carry identities, counts or reason codes and never quote text.
 
 Errors are the law set with fixed messages: `invalid_request`, `invalid_handle`,

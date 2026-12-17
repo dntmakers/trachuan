@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"regexp"
 
 	"danny.vn/trachuan/internal/frameworks/parse"
@@ -41,7 +40,6 @@ func (d *frameworkDatabase) restore(ctx context.Context, req build.DatabaseReque
 		return err
 	}
 	cfg := d.cfg
-	cfg.PgRestore = os.Getenv("CORPUS_PG_RESTORE")
 	if cfg.PgRestore == "" {
 		cfg.PgRestore = "pg_restore"
 	}

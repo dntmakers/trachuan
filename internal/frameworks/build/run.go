@@ -22,6 +22,7 @@ type runState struct {
 }
 
 type RunOptions struct {
+	Config                Config
 	TrialRetrieval4       bool
 	snapshotOnly          bool
 	modeOverride          string
@@ -54,10 +55,16 @@ func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Emb
 	if !regexp.MustCompile(`^[0-9]{8}(_[0-9]{1,2})?$`).MatchString(rel) {
 		return fmt.Errorf("invalid release id")
 	}
-	source, work, err := prepare()
+	cfg, err := resolveRunConfig(options.Config)
 	if err != nil {
 		return err
 	}
+	cfg, err = prepareConfig(cfg)
+	if err != nil {
+		return err
+	}
+	options.Config = cfg
+	work := cfg.WorkDir
 	if err = CheckReleaseEntry(work, rel); err != nil {
 		return err
 	}
@@ -102,7 +109,7 @@ func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Emb
 				return fmt.Errorf("%s: %w", step, err)
 			}
 		}
-		if err = runStep(ctx, base, step, request, source, out, embedder, database, options, calibration...); err != nil {
+		if err = runStep(ctx, base, step, request, cfg.SourceDir, out, embedder, database, options, calibration...); err != nil {
 			return options.stepFailure(step, err)
 		}
 		if step == "snapshot" && options.snapshotOnly {
@@ -118,6 +125,19 @@ func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Emb
 	return nil
 }
 func runStep(ctx context.Context, base, step string, request DatabaseRequest, source string, out io.Writer, embedder Embedder, database Database, options RunOptions, calibration ...CalibrationOpener) error {
+	if options.Config.isZero() {
+		cfg, cfgErr := ConfigFromEnv()
+		if cfgErr != nil {
+			return cfgErr
+		}
+		if source != "" {
+			cfg.SourceDir = source
+		}
+		if request.WorkDir != "" {
+			cfg.WorkDir = request.WorkDir
+		}
+		options.Config = cfg
+	}
 	plan, err := prepareStep(ctx, base, step, embedder, options)
 	if err != nil {
 		return err
@@ -149,7 +169,7 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 
 	switch step {
 	case "snapshot":
-		inputs, err = snapshotForRun(ctx, base, tmp, source, request, options, stage, pair, registryData)
+		inputs, err = snapshotForRun(ctx, base, tmp, request, options, stage, pair, registryData)
 	case "parse":
 		err = parseStepWith(ctx, base, tmp, options.PDFRuntime, parseInputs)
 	case "relate":

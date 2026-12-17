@@ -58,16 +58,15 @@ mode `0700`, set as `TMPDIR` for every child process and deleted on exit; the
 uploader refuses a work directory inside a synced folder, as build does.
 
 The uploader checks a new release (the checks of
-[build](frameworks-build.md#gaps-and-signing)): `quality_pass` is true; the
-dump's SHA-256 equals the report's `dump_sha256` and `build.json`'s; the SHA-256
-of `build.json` equals the report's `build_manifest_sha256`; the report's `rel`
-and its `snapshot`, `parse`, `relate`, `chunk` and `embed` recipe hashes equal
-the release row's; its `build` recipe hash equals that of `build.json`'s
-`recipe` and its `evaluate` hash that of `evaluate.json`'s. Its previous report
-must be the active one: the `frameworks-production` manifest, verified with
-`oras` and `cosign` as for law, whose report, fetched from the bucket, has the
-SHA-256 the report names. With no frameworks manifest published, `previous` must
-be null.
+[build](frameworks-build-signing.md)): `quality_pass` is true; the dump's
+SHA-256 equals the report's `dump_sha256` and `build.json`'s; the SHA-256 of
+`build.json` equals the report's `build_manifest_sha256`; the report's `rel` and
+its `snapshot`, `parse`, `relate`, `chunk` and `embed` recipe hashes equal the
+release row's; its `build` recipe hash equals that of `build.json`'s `recipe`
+and its `evaluate` hash that of `evaluate.json`'s. Its previous report must be
+the active one: the `frameworks-production` manifest, verified with `oras` and
+`cosign` as for law, whose report, fetched from the bucket, has the SHA-256 the
+report names. With no frameworks manifest published, `previous` must be null.
 
 ## Signing workflow
 

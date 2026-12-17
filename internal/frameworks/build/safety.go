@@ -220,42 +220,31 @@ func checkHomeSync(path, home string) error {
 	return nil
 }
 
-func PrepareSafety() (string, string, error) { return prepare() }
-
-func prepare() (string, string, error) {
-	var source, work string
-	for _, name := range []string{"FRAMEWORKS_SOURCE_DIR", "FRAMEWORKS_WORK_DIR"} {
-		value := os.Getenv(name)
-		if value == "" {
-			return "", "", fmt.Errorf("%s is required", name)
-		}
-		path, err := checkedDir(value)
-		if err != nil {
-			return "", "", err
-		}
-		if name == "FRAMEWORKS_WORK_DIR" {
-			work = path
-		} else {
-			source = path
-		}
-	}
-	if err := disableCoreDumps(); err != nil {
-		return "", "", err
-	}
-	tmp, err := checkedDir(filepath.Join(work, "tmp"))
+func PrepareSafety() (string, string, error) {
+	cfg, err := ConfigFromEnv()
 	if err != nil {
 		return "", "", err
 	}
-	if !contained(tmp, work) {
-		return "", "", unsafePathError{fmt.Errorf("temporary directory outside work directory")}
-	}
-	if err := makeDirectory(tmp); err != nil {
+	resolved, err := prepareConfig(cfg)
+	if err != nil {
 		return "", "", err
 	}
-	if err := os.Setenv("TMPDIR", tmp); err != nil {
+	if err = os.Setenv("TMPDIR", resolved.TempDir); err != nil {
 		return "", "", hide("set temporary directory", err)
 	}
-	return source, work, nil
+	return resolved.SourceDir, resolved.WorkDir, nil
+}
+
+func prepare() (string, string, error) {
+	cfg, err := ConfigFromEnv()
+	if err != nil {
+		return "", "", err
+	}
+	resolved, err := prepareConfig(cfg)
+	if err != nil {
+		return "", "", err
+	}
+	return resolved.SourceDir, resolved.WorkDir, nil
 }
 
 func makeDirectory(path string) error {

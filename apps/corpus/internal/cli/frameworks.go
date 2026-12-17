@@ -43,6 +43,8 @@ func runIDCommand(args []string) func(context.Context, []string, io.Writer, io.W
 
 type frameworkBuildDeps struct {
 	table       parse.Table
+	config      build.Config
+	configErr   error
 	newEmbedder func() build.Embedder
 	newDatabase func() build.Database
 	calibration build.CalibrationOpener
@@ -53,10 +55,14 @@ type frameworkBuildDeps struct {
 }
 
 func defaultFrameworkBuildDeps(table parse.Table) frameworkBuildDeps {
+	cfg, cfgErr := build.ConfigFromEnv()
+	pgDump := os.Getenv("CORPUS_PG_DUMP")
 	return frameworkBuildDeps{
 		table:       table,
+		config:      cfg,
+		configErr:   cfgErr,
 		newEmbedder: func() build.Embedder { return newFrameworkEmbedder() },
-		newDatabase: func() build.Database { return newFrameworkDatabase(table) },
+		newDatabase: func() build.Database { return newFrameworkDatabaseWithConfig(table, cfg, pgDump) },
 		calibration: func(ctx context.Context, conn *pgx.Conn) (build.CalibrationEngine, func(), error) {
 			return openFrameworkCalibration(ctx, conn, table)
 		},
@@ -98,8 +104,12 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 	if (isBuild || isOCR) && !isChild {
 		return runFrameworkIsolated(ctx, args, out, errout)
 	}
+	cfg, cfgErr := deps.config, deps.configErr
+	if cfg == (build.Config{}) && cfgErr == nil {
+		cfg, cfgErr = build.ConfigFromEnv()
+	}
 	childErrout := errout
-	work := resolvedWorkRoot(os.Getenv("FRAMEWORKS_WORK_DIR"))
+	work := resolvedWorkRoot(cfg.WorkDir)
 	if isChild {
 		defer child.close()
 	} else {
@@ -153,11 +163,13 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 		return service.LocalGate(ctx, reg, ocrcheck.CountPages, runtime)
 	}
 	if len(args) == 1 && args[0] == "check-titles" || len(args) == 3 && args[0] == "import-titles" && args[1] == "--input" {
-		var err error
-		if args[0] == "check-titles" {
-			err = build.CheckTitlesWithLocalGate(ctx, runtime, deps.table, localGate)
-		} else {
-			err = build.ImportTitlesWithLocalGate(ctx, args[2], runtime, deps.table, localGate)
+		err := cfgErr
+		if err == nil {
+			if args[0] == "check-titles" {
+				err = build.CheckTitlesWithConfig(ctx, cfg, runtime, deps.table, localGate)
+			} else {
+				err = build.ImportTitlesWithConfig(ctx, cfg, args[2], runtime, deps.table, localGate)
+			}
 		}
 		if err != nil {
 			_, _ = fmt.Fprintln(errout, "frameworks titles command failed")
@@ -169,7 +181,13 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 		return runFrameworksReleaseRow(ctx, args[1], errout)
 	}
 	if len(args) > 0 && args[0] == "check-links" {
-		return runFrameworksCheckLinksWith(ctx, args[1:], out, errout, newFrameworkBuildOptions(runtime, deps.table), func(ctx context.Context, out io.Writer, options build.RunOptions) error {
+		opts := newFrameworkBuildOptions(runtime, deps.table)
+		opts.Config = cfg
+		return runFrameworksCheckLinksWith(ctx, args[1:], out, errout, opts, func(ctx context.Context, out io.Writer, options build.RunOptions) error {
+			if cfgErr != nil {
+				gate.RecordError(cfgErr)
+				return cfgErr
+			}
 			err := deps.checkLinks(ctx, out, options)
 			if err != nil && !errors.Is(err, build.ErrLinksStale) {
 				gate.RecordError(err)
@@ -178,7 +196,13 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 		})
 	}
 	if len(args) > 0 && args[0] == "draft-links" {
-		return runFrameworksDraftLinksWith(ctx, args[1:], out, errout, newFrameworkBuildOptions(runtime, deps.table), func(ctx context.Context, path string, out, errOut io.Writer, options build.RunOptions) error {
+		opts := newFrameworkBuildOptions(runtime, deps.table)
+		opts.Config = cfg
+		return runFrameworksDraftLinksWith(ctx, args[1:], out, errout, opts, func(ctx context.Context, path string, out, errOut io.Writer, options build.RunOptions) error {
+			if cfgErr != nil {
+				gate.RecordError(cfgErr)
+				return cfgErr
+			}
 			err := deps.draftLinks(ctx, path, out, errOut, options)
 			if err != nil && !errors.Is(err, build.ErrDraftLinksFailed) {
 				gate.RecordError(err)
@@ -200,7 +224,13 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 		_, _ = fmt.Fprintln(errout, frameworksUsage)
 		return 2
 	}
-	return runFrameworksBuildWith(ctx, args[1:], out, errout, newFrameworkBuildOptions(runtime, deps.table), func(ctx context.Context, rel string, options build.RunOptions) error {
+	opts := newFrameworkBuildOptions(runtime, deps.table)
+	opts.Config = cfg
+	return runFrameworksBuildWith(ctx, args[1:], out, errout, opts, func(ctx context.Context, rel string, options build.RunOptions) error {
+		if cfgErr != nil {
+			gate.RecordError(cfgErr)
+			return cfgErr
+		}
 		err := deps.runBuild(ctx, rel, out, deps.newEmbedder(), deps.newDatabase(), options, deps.calibration)
 		if err != nil {
 			gate.RecordError(err)

@@ -16,12 +16,17 @@ func runAcceptance(ctx context.Context, args []string, out, errout io.Writer, ta
 		_, _ = fmt.Fprintln(errout, "usage: corpus frameworks ocr acceptance <code> <version>")
 		return 2
 	}
+	cfg, err := build.ConfigFromEnv()
+	if err != nil {
+		_, _ = fmt.Fprintln(errout, err)
+		return 1
+	}
 	source, work, err := build.PrepareSafety()
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
-	reg, err := build.SourceRegistry(table)
+	reg, err := build.SourceRegistryAt(cfg.RegistryPath, table)
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 1

@@ -11,9 +11,11 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 
+	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/output"
 	"danny.vn/trachuan/internal/releaseverify"
 	"golang.org/x/sys/unix"
@@ -88,14 +90,25 @@ func runFrameworkIsolated(ctx context.Context, args []string, out, errout io.Wri
 
 func frameworkChildEnv(args, environ []string, work, token string) []string {
 	substitute := IsFrameworksProof(args) || work != "" && len(args) > 1 && args[0] == "ocr" && args[1] == "acceptance"
+	tmpDir := ""
+	if work != "" {
+		if checkedTmp, err := build.CheckedDirectory(filepath.Join(work, "tmp")); err == nil && strings.HasPrefix(checkedTmp, work+string(filepath.Separator)) {
+			tmpDir = checkedTmp
+		}
+	}
 	var env []string
 	for _, entry := range environ {
-		if !strings.HasPrefix(entry, output.ChildEnvName()+"=") && (!substitute || !strings.HasPrefix(entry, "FRAMEWORKS_WORK_DIR=")) {
+		if !strings.HasPrefix(entry, output.ChildEnvName()+"=") &&
+			(!substitute || !strings.HasPrefix(entry, "FRAMEWORKS_WORK_DIR=")) &&
+			(tmpDir == "" || !strings.HasPrefix(entry, "TMPDIR=")) {
 			env = append(env, entry)
 		}
 	}
 	if substitute {
 		env = append(env, "FRAMEWORKS_WORK_DIR="+work)
+	}
+	if tmpDir != "" {
+		env = append(env, "TMPDIR="+tmpDir)
 	}
 	return append(env, output.ChildEnvName()+"="+token)
 }

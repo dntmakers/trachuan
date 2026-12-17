@@ -225,6 +225,48 @@ func TestNewRunRecipePairUsesOCR(t *testing.T) {
 	require.Equal(t, recipePair{snapshot: 4, parse: 7}, newRunRecipePair())
 }
 
+func testEnvConfig(sourceDir, work string) (Config, error) {
+	cfg, err := ConfigFromEnv()
+	if err != nil {
+		return Config{}, err
+	}
+	if sourceDir != "" {
+		cfg.SourceDir = sourceDir
+	}
+	if work != "" {
+		cfg.WorkDir = work
+	}
+	return cfg, nil
+}
+
+func snapshotWithCapture(ctx context.Context, dir, sourceDir, work string, table parse.Table, stage *stagedOutputs, pair recipePair, capture OCRCapture, count func(context.Context, []byte) (int, error)) (map[string]*string, error) {
+	cfg, err := testEnvConfig(sourceDir, work)
+	if err != nil {
+		return nil, err
+	}
+	data, err := readFile(cfg.RegistryPath)
+	if err != nil {
+		return nil, err
+	}
+	return snapshotWithConfig(ctx, dir, cfg, "", table, stage, pair, capture, count, data, nil, false, nil, lawRunOptions{})
+}
+
+func snapshotWithRegistry(ctx context.Context, dir, sourceDir, work string, table parse.Table, stage *stagedOutputs, pair recipePair, capture OCRCapture, count func(context.Context, []byte) (int, error), data []byte) (map[string]*string, error) {
+	cfg, err := testEnvConfig(sourceDir, work)
+	if err != nil {
+		return nil, err
+	}
+	return snapshotWithConfig(ctx, dir, cfg, "", table, stage, pair, capture, count, data, nil, false, nil, lawRunOptions{})
+}
+
+func titleSources(ctx context.Context, extractor PDFExtractor, table parse.Table, gate LocalOCRGate) (*titleCatalog, string, error) {
+	cfg, err := ConfigFromEnv()
+	if err != nil {
+		return nil, "", err
+	}
+	return titleSourcesWithConfig(ctx, cfg, extractor, table, gate)
+}
+
 func snapshotWithStage(ctx context.Context, dir, source string, table parse.Table, stage *stagedOutputs) (map[string]*string, error) {
 	return snapshotWithCapture(ctx, dir, source, "", table, stage, recipePair{2, 5}, nil, nil)
 }

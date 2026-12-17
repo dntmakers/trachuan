@@ -47,7 +47,12 @@ func runProofSnapshot(ctx context.Context, args []string, run func(context.Conte
 	if err != nil {
 		return 2, "usage"
 	}
+	cfg, err := build.ConfigFromEnv()
+	if err != nil {
+		return 1, build.ProofFailureCode(err)
+	}
 	options := newFrameworkBuildOptions(build.NewLazyPDFRuntime(ctx), parse.Default())
+	options.Config = cfg
 	options.TrialRetrieval4 = trial
 	options.LawReleases = selections
 	if err = run(ctx, rel, options); err != nil {
