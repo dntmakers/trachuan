@@ -21,11 +21,9 @@ type ranked struct {
 }
 
 type rankPass struct {
-	dense     []candidate
-	lex       []candidate
-	effective map[int64]int
-	fused     map[int64]*ranked
-	hits      []ranked
+	dense []candidate
+	lex   []candidate
+	hits  []ranked
 }
 
 type rankResult struct {
@@ -134,7 +132,7 @@ func (e *Engine) rank(chunks []candidate, controls map[int64]*control) rankPass 
 		}
 		return e.less(controls[result[i].controlID], controls[result[j].controlID])
 	})
-	return rankPass{dense: dense, lex: lex, fused: fused, hits: result}
+	return rankPass{dense: dense, lex: lex, hits: result}
 }
 
 func (e *Engine) threshold(licensed bool) float64 {

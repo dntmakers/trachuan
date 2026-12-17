@@ -56,7 +56,7 @@ func (e *Engine) observe(run searchRun, err error) SearchTrace {
 	}
 	traced.Request = TraceRequest{
 		Filters: cloneFilters(run.request.Filters), ReleaseBodyVersions: releaseBody, ReleaseReducedVersions: releaseReduced,
-		Path: path, WholeLookup: run.route.whole,
+		Path: path, WholeLookup: run.whole,
 	}
 	traced.Lookup, traced.Position = run.lookup, run.position
 	traced.Decision = "answer"
@@ -71,15 +71,16 @@ func (e *Engine) observe(run searchRun, err error) SearchTrace {
 			traced.FirstCosine = &cosine
 		}
 	}
-	controls := run.route.scan
-	if controls == nil {
-		controls = run.route.controls
+	allowedControls := e.controlsFor(run.ids)
+	controls := allowedControls
+	if !run.whole && !licensed {
+		controls = e.controlsFor(e.selectVersions(Request{}))
 	}
 	handleOf := func(id int64) string {
 		c := controls[id]
 		return controlHandle(versions[c.versionID].v, c)
 	}
-	if run.route.whole {
+	if run.whole {
 		traced.Request.Route = "lookup"
 		traced.Order = make([]TracedRank, 0, len(run.ranks.hits))
 		for _, r := range run.ranks.hits {
@@ -105,7 +106,7 @@ func (e *Engine) observe(run searchRun, err error) SearchTrace {
 	}
 	traced.Request.Route = "ranked"
 	if run.ranks.hasRestricted {
-		traced.Restricted = e.observePass(run.ranks.restricted, run.route.controls, versions, false)
+		traced.Restricted = e.observePass(run.ranks.restricted, allowedControls, versions, false)
 	}
 	traced.Order = make([]TracedRank, 0, len(run.ranks.hits))
 	for i, r := range run.ranks.hits {
@@ -122,9 +123,9 @@ func (e *Engine) observe(run searchRun, err error) SearchTrace {
 }
 
 func (e *Engine) observeLicensed(traced *SearchTrace, run searchRun, controls map[int64]*control, versions map[int64]traceVersion, handleOf func(int64) string) {
-	pins := make([]string, 0, len(run.route.pins))
-	pinSet := make(map[int64]bool, len(run.route.pins))
-	for _, pin := range run.route.pins {
+	pins := make([]string, 0, len(run.pins))
+	pinSet := make(map[int64]bool, len(run.pins))
+	for _, pin := range run.pins {
 		pins = append(pins, handleOf(pin.controlID))
 		pinSet[pin.controlID] = true
 	}
@@ -209,16 +210,33 @@ func (e *Engine) observeLicensed(traced *SearchTrace, run searchRun, controls ma
 func (e *Engine) observePass(pass rankPass, controls map[int64]*control, versions map[int64]traceVersion, licensed bool) []TracedControl {
 	lexRank := make(map[int64]int, len(pass.lex))
 	lexCand := make(map[int64]candidate, len(pass.lex))
+	effective := make(map[int64]int, len(pass.lex))
+	freeCount := 0
+	licensedCount := map[int64]int{}
 	for i, c := range pass.lex {
 		lexRank[c.controlID] = i + 1
 		lexCand[c.controlID] = c
+		if licensed {
+			vid := controls[c.controlID].versionID
+			if versions[vid].v.info.Access == "free" {
+				freeCount++
+				effective[c.controlID] = freeCount
+			} else {
+				licensedCount[vid]++
+				effective[c.controlID] = freeCount + licensedCount[vid]
+			}
+		}
+	}
+	byHit := make(map[int64]ranked, len(pass.hits))
+	for _, hit := range pass.hits {
+		byHit[hit.controlID] = hit
 	}
 	emitted := make(map[int64]bool, len(pass.dense))
 	out := make([]TracedControl, 0, len(controls))
 	for i, d := range pass.dense {
 		emitted[d.controlID] = true
 		rank := i + 1
-		out = append(out, e.observeControl(controls[d.controlID], versions, &d, &rank, lexCand, lexRank, pass, licensed))
+		out = append(out, e.observeControl(controls[d.controlID], versions, &d, &rank, lexCand, lexRank, effective, byHit, licensed))
 	}
 	missing := make([]*control, 0, max(0, len(controls)-len(emitted)))
 	for id, c := range controls {
@@ -230,12 +248,12 @@ func (e *Engine) observePass(pass rankPass, controls map[int64]*control, version
 		return tieLess(controlTieKey(missing[i], versions), controlTieKey(missing[j], versions))
 	})
 	for _, c := range missing {
-		out = append(out, e.observeControl(c, versions, nil, nil, lexCand, lexRank, pass, licensed))
+		out = append(out, e.observeControl(c, versions, nil, nil, lexCand, lexRank, effective, byHit, licensed))
 	}
 	return out
 }
 
-func (e *Engine) observeControl(c *control, versions map[int64]traceVersion, dense *candidate, denseRank *int, lexCand map[int64]candidate, lexRank map[int64]int, pass rankPass, licensed bool) TracedControl {
+func (e *Engine) observeControl(c *control, versions map[int64]traceVersion, dense *candidate, denseRank *int, lexCand map[int64]candidate, lexRank, effective map[int64]int, byHit map[int64]ranked, licensed bool) TracedControl {
 	vi := versions[c.versionID]
 	entry := TracedControl{
 		Handle: controlHandle(vi.v, c), Free: vi.v.info.Access == "free",
@@ -250,16 +268,18 @@ func (e *Engine) observeControl(c *control, versions map[int64]traceVersion, den
 		entry.BM25, entry.LexicalChunk, entry.LexicalRank = &bm25, &chunk, &rank
 	}
 	if licensed {
-		eff := pass.effective[c.id]
+		eff := effective[c.id]
 		if eff > 0 {
 			er, kept := eff, eff <= e.recipe.LexicalDepth
 			entry.EffectiveRank, entry.LexicalKept = &er, &kept
 		}
 		if dense != nil {
 			base, floor, credit := traceLicensedScores(e.recipe, *denseRank, eff)
-			score, chunk := base+credit, dense.ordinal
 			entry.Base, entry.Floor, entry.Credit = &base, &floor, &credit
 			entry.DenseContribution, entry.LexicalContribution = base, credit
+		}
+		if hit, ok := byHit[c.id]; ok {
+			score, chunk := hit.score, hit.ordinal
 			entry.Score, entry.Chunk = &score, &chunk
 		}
 		return entry
@@ -280,7 +300,7 @@ func (e *Engine) observeControl(c *control, versions map[int64]traceVersion, den
 			entry.LexicalContribution = retrieval.ReciprocalRank(e.recipe.RRF.K, *entry.LexicalRank, e.recipe.RRF.LexicalWeight)
 		}
 	}
-	if fused := pass.fused[c.id]; fused != nil {
+	if fused, ok := byHit[c.id]; ok {
 		score, chunk := fused.score, fused.ordinal
 		entry.Score, entry.Chunk = &score, &chunk
 	}

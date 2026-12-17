@@ -44,7 +44,8 @@ func consistentPass(pass []TracedControl, r TraceRecipe, versions map[string]boo
 		seen[c.Handle] = true
 		if c.DenseRank == nil {
 			denseEnded = true
-			if c.DenseChunk != nil || c.Cosine != nil || c.DenseKept != nil || c.DenseContribution != 0 {
+			if c.DenseChunk != nil || c.Cosine != nil || c.DenseKept != nil || c.DenseContribution != 0 ||
+				c.BM25 != nil || c.LexicalChunk != nil || c.LexicalRank != nil || c.EffectiveRank != nil || c.LexicalKept != nil || c.LexicalContribution != 0 {
 				return false
 			}
 			if i > 0 && pass[i-1].DenseRank == nil && !tieLess(pass[i-1].TieKey, c.TieKey) {

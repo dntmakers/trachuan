@@ -15,24 +15,17 @@ const transactionSettingsSQL = `SELECT set_config('statement_timeout','2000',tru
  set_config('plan_cache_mode','force_custom_plan',true),set_config('enable_seqscan','off',true),
  set_config('enable_indexscan','on',true),set_config('enable_bitmapscan','on',true)`
 
-type searchRoute struct {
-	ids      []int64
-	controls map[int64]*control
-	scan     map[int64]*control
-	lookup   []ranked
-	pins     []ranked
-	whole    bool
-}
-
 type searchRun struct {
 	response   Response
 	request    Request
 	projection projection
-	route      searchRoute
+	ids        []int64
+	pins       []ranked
 	vector     []float32
 	ranks      rankResult
 	position   int
 	lookup     bool
+	whole      bool
 	threshold  float64
 }
 
@@ -69,26 +62,47 @@ func (e *Engine) search(ctx context.Context, request Request, caller Caller, obs
 	if _, err = tx.Exec(ctx, transactionSettingsSQL); err != nil {
 		return run, ErrUnavailable
 	}
-	p, route := e.route(r, p)
-	var chunks []candidate
+	ids := e.selectVersions(r)
+	if p.licensedPath {
+		p = p.restrict(ids)
+	}
+	controls := e.controlsFor(ids)
+	rankedHits := e.lookup(r.Query, controls)
+	whole := len(rankedHits) > 0
+	lookup := whole
+	var pins []ranked
 	var vector []float32
-	if !route.whole {
+	var ranks rankResult
+	if whole {
+		ranks = rankResult{hits: rankedHits}
+	} else {
+		scanControls := controls
+		if p.licensedPath {
+			pins = e.terminalPins(r.Query, controls)
+		} else {
+			scanControls = e.controlsFor(e.selectVersions(Request{}))
+		}
 		embedded, embedErr := e.embed(ctx, r.Query)
 		if embedErr != nil {
 			return run, embedErr
 		}
 		vector = embedded.Values
-		var collectErr error
-		chunks, collectErr = e.collect(ctx, tx, p, vector, r.Query, route.scan)
+		chunks, collectErr := e.collect(ctx, tx, p, vector, r.Query, scanControls)
 		if collectErr != nil {
 			return run, collectErr
 		}
+		if p.licensedPath {
+			ranks = e.rankLicensed(chunks, controls)
+			ranks.hits = prependPins(pins, ranks.hits)
+			lookup = len(pins) > 0
+		} else {
+			ranks = e.rankFiltered(chunks, scanControls, controls)
+		}
+		if ctx.Err() != nil {
+			return run, ErrUnavailable
+		}
+		rankedHits = ranks.hits
 	}
-	ranks, lookup := e.settle(p, route, chunks)
-	if !route.whole && ctx.Err() != nil {
-		return run, ErrUnavailable
-	}
-	rankedHits := ranks.hits
 	var threshold float64
 	if observation != nil {
 		observation.lookup = lookup
@@ -103,11 +117,11 @@ func (e *Engine) search(ctx context.Context, request Request, caller Caller, obs
 		return run, ErrInvalidRequest
 	}
 	page := rankedHits[position:min(len(rankedHits), position+r.Limit)]
-	hits, frameworks, err := e.hydrate(ctx, tx, page, route.controls, p)
+	hits, frameworks, err := e.hydrate(ctx, tx, page, controls, p)
 	if err != nil {
 		return run, err
 	}
-	gaps, err := e.searchGaps(ctx, tx, route.ids, p)
+	gaps, err := e.searchGaps(ctx, tx, ids, p)
 	if err != nil {
 		return run, err
 	}
@@ -118,39 +132,8 @@ func (e *Engine) search(ctx context.Context, request Request, caller Caller, obs
 	if next := position + len(page); next < len(rankedHits) {
 		response.NextCursor = e.encodeCursor(r, p, next)
 	}
-	run.request, run.projection, run.route, run.vector, run.ranks, run.position, run.lookup, run.threshold = r, p, route, vector, ranks, position, lookup, threshold
+	run.request, run.projection, run.ids, run.pins, run.vector, run.ranks, run.position, run.lookup, run.whole, run.threshold = r, p, ids, pins, vector, ranks, position, lookup, whole, threshold
 	return run, nil
-}
-
-func (e *Engine) route(r Request, p projection) (projection, searchRoute) {
-	ids := e.selectVersions(r)
-	if p.licensedPath {
-		p = p.restrict(ids)
-	}
-	controls := e.controlsFor(ids)
-	lookup := e.lookup(r.Query, controls)
-	if len(lookup) > 0 {
-		return p, searchRoute{ids: ids, controls: controls, lookup: lookup, whole: true}
-	}
-	route := searchRoute{ids: ids, controls: controls, scan: controls}
-	if p.licensedPath {
-		route.pins = e.terminalPins(r.Query, controls)
-	} else {
-		route.scan = e.controlsFor(e.selectVersions(Request{}))
-	}
-	return p, route
-}
-
-func (e *Engine) settle(p projection, route searchRoute, chunks []candidate) (rankResult, bool) {
-	if route.whole {
-		return rankResult{hits: route.lookup}, true
-	}
-	if p.licensedPath {
-		result := e.rankLicensed(chunks, route.controls)
-		result.hits = prependPins(route.pins, result.hits)
-		return result, len(route.pins) > 0
-	}
-	return e.rankFiltered(chunks, route.scan, route.controls), false
 }
 
 func (e *Engine) lookup(query string, controls map[int64]*control) []ranked {

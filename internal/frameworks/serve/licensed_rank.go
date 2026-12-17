@@ -80,5 +80,5 @@ func (e *Engine) rankLicensed(chunks []candidate, controls map[int64]*control) r
 			deferred = append(deferred, hit)
 		}
 	}
-	return rankResult{hits: append(first, deferred[:limit-len(first)]...), global: rankPass{dense: dense, lex: lex, effective: lexicalRanks, hits: hits}}
+	return rankResult{hits: append(first, deferred[:limit-len(first)]...), global: rankPass{dense: dense, lex: lex, hits: hits}}
 }

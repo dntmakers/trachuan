@@ -93,23 +93,45 @@ func traceFixtureWithChunks(t *testing.T, e *Engine, caller Caller, request Requ
 	t.Helper()
 	r, err := e.validate(request)
 	require.NoError(t, err)
-	p, route := e.route(r, e.project(caller))
-	var chunks []candidate
-	var vector []float32
-	if !route.whole {
-		vector = fixtureQueryVector
-		chunks = buildChunks(route.scan, p)
+	p := e.project(caller)
+	ids := e.selectVersions(r)
+	if p.licensedPath {
+		p = p.restrict(ids)
 	}
-	ranks, lookup := e.settle(p, route, chunks)
-	run := searchRun{response: Response{Release: e.release, AccessSetVersion: p.version}, request: r, projection: p, route: route, vector: vector, ranks: ranks, lookup: lookup}
+	controls := e.controlsFor(ids)
+	lookupHits := e.lookup(r.Query, controls)
+	whole := len(lookupHits) > 0
+	lookup := whole
+	var pins []ranked
+	var vector []float32
+	var ranks rankResult
+	scanControls := controls
+	if whole {
+		ranks = rankResult{hits: lookupHits}
+	} else {
+		if p.licensedPath {
+			pins = e.terminalPins(r.Query, controls)
+		} else {
+			scanControls = e.controlsFor(e.selectVersions(Request{}))
+		}
+		vector = fixtureQueryVector
+		chunks := buildChunks(scanControls, p)
+		if p.licensedPath {
+			ranks = e.rankLicensed(chunks, controls)
+			ranks.hits = prependPins(pins, ranks.hits)
+			lookup = len(pins) > 0
+		} else {
+			ranks = e.rankFiltered(chunks, scanControls, controls)
+		}
+	}
+	run := searchRun{
+		response: Response{Release: e.release, AccessSetVersion: p.version},
+		request:  r, projection: p, ids: ids, pins: pins, vector: vector, ranks: ranks, lookup: lookup, whole: whole,
+	}
 	if !lookup {
 		threshold := e.threshold(p.licensedPath)
 		abstainBelow(&run.response, ranks.hits, threshold)
 		run.threshold = threshold
-	}
-	controls := route.scan
-	if controls == nil {
-		controls = route.controls
 	}
 	versions := map[int64]version{}
 	for _, v := range e.versions {
@@ -117,7 +139,7 @@ func traceFixtureWithChunks(t *testing.T, e *Engine, caller Caller, request Requ
 	}
 	page := ranks.hits[:min(len(ranks.hits), r.Limit)]
 	for _, h := range page {
-		c := controls[h.controlID]
+		c := scanControls[h.controlID]
 		hit := Hit{Handle: controlHandle(versions[c.versionID], c), Citation: c.citation}
 		if h.lookup {
 			yes := true
@@ -427,7 +449,7 @@ func TestTraceRules_RecordsCutsAtBothDepths(t *testing.T) {
 	require.Equal(t, "answer", lookup.Decision)
 }
 
-func TestTraceRules_RejectsRosterDropAndAcceptsLexicalOnly(t *testing.T) {
+func TestTraceRules_RejectsRosterDropAndLexicalWithoutDense(t *testing.T) {
 	for _, tc := range []struct {
 		name, scenario string
 		dropRestricted bool
@@ -490,7 +512,93 @@ func TestTraceRules_RejectsRosterDropAndAcceptsLexicalOnly(t *testing.T) {
 			{Handle: "fw:fw-beta:1#B-2", Score: floatPtr(sLex), ChunkOrdinal: intPtr(1), FillSource: "global"},
 		},
 	}
-	require.NoError(t, agree(traced, response, nil))
+	require.ErrorIs(t, agree(traced, response, nil), ErrTraceDisagreement)
+
+	two, _ := scenarioTrace(t, "two public open")
+	seenLexOnlyBeyondCut := false
+	for _, c := range two.Global {
+		if c.DenseRank != nil && *c.DenseRank > 50 && c.LexicalKept != nil && *c.LexicalKept {
+			seenLexOnlyBeyondCut = true
+			require.False(t, *c.DenseKept)
+			require.Zero(t, c.DenseContribution)
+			require.Positive(t, c.LexicalContribution)
+			require.NotNil(t, c.Score)
+			require.Equal(t, c.LexicalContribution, *c.Score)
+			require.NotNil(t, c.Chunk)
+			require.Equal(t, *c.LexicalChunk, *c.Chunk)
+		}
+	}
+	require.True(t, seenLexOnlyBeyondCut)
+}
+
+func TestTraceRules_RejectsMutatedCappedHit(t *testing.T) {
+	entitled := .5
+	e := &Engine{release: "20990101", key: []byte(strings.Repeat("s", 32)), recipe: rankRecipe(), partitions: map[int64]*partition{}}
+	e.recipe.Version, e.recipe.Status, e.recipe.Abstention.EntitledThreshold = 4, "measured", &entitled
+	for i := 0; i < 30; i++ {
+		id := int64(i + 1)
+		code := fmt.Sprintf("fw-fam-%02d", i)
+		handle := "fw:" + code + ":1"
+		e.versions = append(e.versions, version{id: id, ordinal: i, handle: handle, info: Framework{Code: code, Version: "1", Access: "licensed"}})
+		part := &partition{handle: handle, controls: map[int64]*control{}, citations: map[string]*control{}}
+		for n := 1; n <= 5; n++ {
+			citation := fmt.Sprintf("C-%d", n)
+			c := &control{id: id*100 + int64(n), versionID: id, citation: citation, norm: citation, kind: "control", order: []int{n}}
+			part.controls[c.id], part.citations[citation] = c, c
+		}
+		e.partitions[id] = part
+	}
+	caller := fakeCaller("*")
+	request := Request{Query: "quartz", Limit: 8}
+	r, err := e.validate(request)
+	require.NoError(t, err)
+	p := e.project(caller)
+	ids := e.selectVersions(r)
+	p = p.restrict(ids)
+	controls := e.controlsFor(ids)
+	controlIDs := make([]int64, 0, len(controls))
+	for id := range controls {
+		controlIDs = append(controlIDs, id)
+	}
+	slices.Sort(controlIDs)
+	chunks := make([]candidate, 0, len(controlIDs))
+	for i, id := range controlIDs {
+		c := controls[id]
+		chunks = append(chunks, candidate{chunkID: id, controlID: id, versionID: c.versionID, ordinal: 0, length: 9, cosine: .99 - float64(i)/1000})
+	}
+	for _, mutate := range []struct {
+		name   string
+		change func(*ranked)
+	}{
+		{"capped score", func(h *ranked) { h.score += 0.0001 }},
+		{"capped chunk", func(h *ranked) { h.ordinal = 9 }},
+	} {
+		t.Run(mutate.name, func(t *testing.T) {
+			ranks := e.rankLicensed(chunks, controls)
+			require.Len(t, ranks.global.hits, 150)
+			require.Len(t, ranks.hits, 100)
+			mutate.change(&ranks.global.hits[110])
+			run := searchRun{
+				response: Response{Release: e.release, AccessSetVersion: p.version},
+				request:  r, projection: p, ids: ids, vector: fixtureQueryVector, ranks: ranks, threshold: e.threshold(true),
+			}
+			abstainBelow(&run.response, ranks.hits, run.threshold)
+			versions := map[int64]version{}
+			for _, v := range e.versions {
+				versions[v.id] = v
+			}
+			for _, h := range ranks.hits[:r.Limit] {
+				c := controls[h.controlID]
+				score := h.score
+				run.response.Hits = append(run.response.Hits, Hit{Handle: controlHandle(versions[c.versionID], c), Citation: c.citation, Score: &score})
+			}
+			run.response.NextCursor = "invented-next"
+			traced := e.observe(run, nil)
+			response := run.response
+			response.Hits = slices.Clone(run.response.Hits)
+			require.ErrorIs(t, e.agreeTrace(traced, request, caller, response, nil), ErrTraceDisagreement)
+		})
+	}
 }
 
 func TestTraceRules_LicensedEarlyBreakParity(t *testing.T) {
@@ -674,6 +782,8 @@ func TestTraceRules_RejectsObservationViolations(t *testing.T) {
 			t.Fatal("missing positive credit control")
 		}},
 		{"r4 filtered excluded version leaked", "four entitled filtered", func(s *SearchTrace) { s.Global[0].Handle = "fw:fw-beta:1#B-1" }},
+		{"r4 filtered malformed release version", "four entitled filtered", func(s *SearchTrace) { s.Request.ReleaseBodyVersions[0] = "bogus" }},
+		{"r4 filtered malformed scan version", "four entitled filtered", func(s *SearchTrace) { s.Request.ScanBodyVersions[0] = "bogus" }},
 		{"r4 free filter excluded body listed as scanned", "four entitled free filter", func(s *SearchTrace) {
 			s.Request.ScanBodyVersions = []string{"fw:fw-beta:1", "fw:fw-gamma:1"}
 		}},

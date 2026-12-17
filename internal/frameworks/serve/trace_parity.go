@@ -175,7 +175,7 @@ func disjointUniqueVersions(a, b []string) bool {
 	seen := make(map[string]bool, len(a)+len(b))
 	for _, list := range [][]string{a, b} {
 		for _, vh := range list {
-			if vh == "" || seen[vh] {
+			if !validVersionHandle(vh) || seen[vh] {
 				return false
 			}
 			seen[vh] = true
@@ -263,7 +263,7 @@ func wellFormed(entry TracedRank) bool {
 	if entry.Lookup {
 		return entry.Score == nil && entry.Cosine == nil && entry.ChunkOrdinal == nil
 	}
-	return entry.Score != nil && entry.ChunkOrdinal != nil
+	return entry.Score != nil && entry.Cosine != nil && entry.ChunkOrdinal != nil
 }
 
 func decided(s SearchTrace) bool {
@@ -317,16 +317,20 @@ func tieLess(a, b TracedTieKey) bool {
 	return a.Citation < b.Citation
 }
 
+func validVersionHandle(vh string) bool {
+	parts := strings.Split(vh, ":")
+	return len(parts) == 3 && parts[0] == "fw" && parts[1] != "" && parts[2] != ""
+}
+
 func handleVersion(raw string) (string, bool) {
 	vh, citation, ok := strings.Cut(raw, "#")
-	if !ok || citation == "" {
-		return "", false
-	}
-	parts := strings.Split(vh, ":")
-	return vh, len(parts) == 3 && parts[0] == "fw" && parts[1] != "" && parts[2] != ""
+	return vh, ok && citation != "" && validVersionHandle(vh)
 }
 
 func versionAllowed(vh string, filters map[string][]string) bool {
+	if !validVersionHandle(vh) {
+		return false
+	}
 	parts := strings.Split(vh, ":")
 	if f := filters["frameworks"]; len(f) > 0 && !slices.Contains(f, parts[1]) {
 		return false
