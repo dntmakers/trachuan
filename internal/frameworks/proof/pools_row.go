@@ -60,6 +60,9 @@ func DecodePoolRow(r io.Reader) (PoolRow, error) {
 	if row.Version != 1 || row.Release == "" || len(row.Bindings) == 0 || row.Membership == nil || row.RuntimeDeltas == nil || row.Snapshot.Versions == nil || row.Snapshot.Frameworks == nil || row.Snapshot.Membership == nil || row.Snapshot.LawBasis == nil || row.Snapshot.Mappings == nil || row.Snapshot.Unresolved == nil || row.Snapshot.Controls == nil || row.Snapshot.Chunks == nil {
 		return PoolRow{}, fmt.Errorf("incomplete pool row")
 	}
+	if ComparePools(row.Snapshot, row.Snapshot, nil) == PoolMembership {
+		return PoolRow{}, PoolMembership
+	}
 	if !validPoolRow(row) {
 		return PoolRow{}, fmt.Errorf("invalid pool row")
 	}

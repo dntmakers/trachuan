@@ -4,6 +4,7 @@ package proof
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -38,6 +39,28 @@ func TestComparePools(t *testing.T) {
 				t.Fatalf("got %q want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestDecodePoolRow_OrphanMappingOwner(t *testing.T) {
+	hash := strings.Repeat("a", 64)
+	key := VersionKey{Code: "alpha", Version: "1"}
+	s := PoolSnapshot{Versions: []PoolVersion{{Key: key, Hash: hash, Released: "2099-01-01", Ordinal: 1}}, Frameworks: []PoolRecord{}, Membership: []PoolRecord{}, LawBasis: []PoolRecord{}, Unresolved: []PoolRecord{}, Controls: []PoolRecord{}, Chunks: []PoolChunkRecord{}, Mappings: []PoolMapping{{Owner: VersionKey{Code: "missing", Version: "1"}, Target: key, Key: `["cross_version","A","alpha","1","B",null,null,null,"related","invented"]`, RelaxedKey: `["cross_version","A","alpha","1",null,null,null,"related","invented"]`, Hash: hash}}}
+	row := PoolRow{Version: 1, Release: "20990101", Bindings: map[string]PoolBinding{"dump": {Size: 1, SHA256: hash}}, Membership: []VersionKey{key}, RuntimeDeltas: []PoolRuntimeDelta{}, Snapshot: s}
+	encoded, err := json.Marshal(row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = DecodePoolRow(strings.NewReader(string(encoded))); !errors.Is(err, PoolMembership) {
+		t.Fatalf("orphan owner: %v", err)
+	}
+}
+
+func TestComparePools_OrphanMappingOwner(t *testing.T) {
+	owner := VersionKey{Code: "missing", Version: "1"}
+	s := PoolSnapshot{Versions: []PoolVersion{{Key: VersionKey{Code: "alpha", Version: "1"}, Hash: "v"}}, Mappings: []PoolMapping{{Owner: owner, Target: VersionKey{Code: "beta", Version: "1"}, Key: `["cross_version","A","beta","1","B",null,null,null,"related","invented"]`, RelaxedKey: `["cross_version","A","beta","1",null,null,null,"related","invented"]`, Hash: "h"}}}
+	if got := ComparePools(s, s, nil); got != PoolMembership {
+		t.Fatalf("orphan mapping owner: %q", got)
 	}
 }
 
@@ -133,6 +156,18 @@ func TestComparePools_MissingEmptyHash(t *testing.T) {
 	old := PoolSnapshot{Versions: []PoolVersion{{Key: VersionKey{Code: "alpha", Version: "1"}}}}
 	if got := ComparePools(old, PoolSnapshot{}, nil); got != PoolMembership {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestComparePools_DateOrdering(t *testing.T) {
+	a := VersionKey{Code: "alpha", Version: "a"}
+	b := VersionKey{Code: "alpha", Version: "b"}
+	for _, dates := range [][4]string{{"-infinity", "-9999-01-01", "-10000-01-01", "-9999-01-01"}, {"9999-01-01", "10000-01-01", "0001-01-01", "9999-01-01"}, {"-10000-01-01", "-9999-01-01", "-9999-01-01", "0001-01-01"}} {
+		old := []PoolVersion{{Key: a, Released: dates[0], Ordinal: 1}, {Key: b, Released: dates[1], Ordinal: 1}}
+		next := []PoolVersion{{Key: a, Released: dates[2], Ordinal: 1}, {Key: b, Released: dates[3], Ordinal: 1}}
+		if !samePoolVersionOrder(old, next, map[VersionKey]string{a: "a", b: "b"}) {
+			t.Fatalf("order changed for %v", dates)
+		}
 	}
 }
 

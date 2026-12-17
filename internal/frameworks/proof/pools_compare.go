@@ -5,6 +5,8 @@ package proof
 import (
 	"encoding/json"
 	"sort"
+	"strconv"
+	"strings"
 )
 
 type VersionKey struct {
@@ -56,6 +58,8 @@ type PoolSnapshot struct {
 }
 type PoolCode string
 
+func (c PoolCode) Error() string { return string(c) }
+
 const (
 	PoolMembership PoolCode = "membership"
 	PoolControl    PoolCode = "control"
@@ -84,6 +88,16 @@ func ComparePools(old, next PoolSnapshot, entrants []VersionKey) PoolCode {
 			return PoolMembership
 		}
 		b[v.Key] = v.Hash
+	}
+	for _, m := range old.Mappings {
+		if _, ok := a[m.Owner]; !ok {
+			return PoolMembership
+		}
+	}
+	for _, m := range next.Mappings {
+		if _, ok := b[m.Owner]; !ok {
+			return PoolMembership
+		}
 	}
 	for k, h := range a {
 		got, ok := b[k]
@@ -268,7 +282,7 @@ func samePoolVersionOrder(old, next []PoolVersion, keys map[VersionKey]string) b
 				return a.Key.Code < b.Key.Code
 			}
 			if a.Released != b.Released {
-				return a.Released < b.Released
+				return poolDateLess(a.Released, b.Released)
 			}
 			if a.Ordinal != b.Ordinal {
 				return a.Ordinal < b.Ordinal
@@ -287,6 +301,36 @@ func samePoolVersionOrder(old, next []PoolVersion, keys map[VersionKey]string) b
 		}
 	}
 	return true
+}
+
+func poolDateLess(a, b string) bool {
+	if a == "-infinity" || b == "infinity" {
+		return true
+	}
+	if b == "-infinity" || a == "infinity" {
+		return false
+	}
+	parts := func(s string) (int, string, bool) {
+		last := strings.LastIndexByte(s, '-')
+		if last < 0 {
+			return 0, "", false
+		}
+		prior := strings.LastIndexByte(s[:last], '-')
+		if prior < 0 {
+			return 0, "", false
+		}
+		year, err := strconv.Atoi(s[:prior])
+		return year, s[prior:], err == nil
+	}
+	ay, ar, aok := parts(a)
+	by, br, bok := parts(b)
+	if !aok || !bok {
+		return a < b
+	}
+	if ay != by {
+		return ay < by
+	}
+	return ar < br
 }
 
 func sortPoolSnapshot(s *PoolSnapshot) {

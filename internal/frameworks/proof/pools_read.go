@@ -10,6 +10,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type PoolDatabase interface {
@@ -23,16 +24,33 @@ func ReadPoolSnapshot(ctx context.Context, db PoolDatabase) (PoolSnapshot, error
 		return out, fmt.Errorf("begin pool snapshot: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	rows, err := tx.Query(ctx, `SELECT v.framework_code,v.version,jsonb_build_array(f.name,f.publisher,f.aliases,v.language,v.access,v.licence_kind,v.licence_url,v.released,s.version,a.version)::text,to_char(v.released, 'YYYY-MM-DD'),v.ordinal FROM framework_version v JOIN framework f ON f.code=v.framework_code LEFT JOIN framework_version s ON s.id=v.supersedes_id LEFT JOIN framework_version a ON a.id=v.amends_id`)
+	var orphan bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM source_file s LEFT JOIN framework_version v ON v.id=s.version_id WHERE v.id IS NULL) OR EXISTS (SELECT 1 FROM quality_gap g LEFT JOIN framework_version v ON v.id=g.version_id WHERE v.id IS NULL) OR EXISTS (SELECT 1 FROM control_mapping m LEFT JOIN framework_version v ON v.framework_code=m.from_code AND v.version=m.from_version WHERE v.id IS NULL) OR EXISTS (SELECT 1 FROM mapping_evidence e LEFT JOIN control_mapping m ON m.id=e.mapping_id WHERE m.id IS NULL)`).Scan(&orphan); err != nil {
+		return out, fmt.Errorf("validate pool owners: %w", err)
+	}
+	if orphan {
+		return out, PoolMembership
+	}
+	rows, err := tx.Query(ctx, `SELECT v.framework_code,v.version,jsonb_build_array(f.name,f.publisher,f.aliases,v.language,v.access,v.licence_kind,v.licence_url,v.released,s.version,a.version)::text,v.released,v.ordinal FROM framework_version v JOIN framework f ON f.code=v.framework_code LEFT JOIN framework_version s ON s.id=v.supersedes_id LEFT JOIN framework_version a ON a.id=v.amends_id`)
 	if err != nil {
 		return out, fmt.Errorf("read pool versions: %w", err)
 	}
 	for rows.Next() {
 		var v PoolVersion
 		var data string
-		if err = rows.Scan(&v.Key.Code, &v.Key.Version, &data, &v.Released, &v.Ordinal); err != nil {
+		var released pgtype.Date
+		if err = rows.Scan(&v.Key.Code, &v.Key.Version, &data, &released, &v.Ordinal); err != nil {
 			rows.Close()
 			return out, fmt.Errorf("scan pool version: %w", err)
+		}
+		if !released.Valid {
+			rows.Close()
+			return out, fmt.Errorf("invalid pool release date")
+		}
+		if released.InfinityModifier != pgtype.Finite {
+			v.Released = released.InfinityModifier.String()
+		} else {
+			v.Released = released.Time.Format("2006-01-02")
 		}
 		v.Hash = poolHash([]byte(data))
 		out.Versions = append(out.Versions, v)
@@ -46,7 +64,7 @@ func ReadPoolSnapshot(ctx context.Context, db PoolDatabase) (PoolSnapshot, error
 	if out.Frameworks, err = readPoolRecords(ctx, tx, frameworks, false); err != nil {
 		return out, err
 	}
-	lawBasis := `SELECT '', '', country, jsonb_build_array(country,rel)::text FROM mapping_law_basis`
+	lawBasis := `SELECT '', '', lb.country, jsonb_build_array(lb.country,lb.rel)::text FROM mapping_law_basis lb`
 	if out.LawBasis, err = readPoolRecords(ctx, tx, lawBasis, false); err != nil {
 		return out, err
 	}
@@ -174,6 +192,8 @@ const poolValidationQuery = `WITH expected AS (
 )
 SELECT EXISTS (SELECT 1 FROM expected e FULL JOIN actual a ON a.framework_code=e.from_code AND a.version=e.from_version AND a.subject=e.from_citation WHERE e.count IS NULL OR a.subject IS NULL OR a.class <> 'public' OR a.blocks OR a.detail <> e.count::text),
 EXISTS (SELECT 1 FROM control_mapping m WHERE
+	((m.from_version_id IS NOT NULL) <> EXISTS (SELECT 1 FROM control c JOIN framework_version v ON v.id=c.version_id WHERE v.framework_code=m.from_code AND v.version=m.from_version AND c.citation=m.from_citation)) OR
+	(m.kind <> 'control_law' AND (m.to_version_id IS NOT NULL) <> EXISTS (SELECT 1 FROM control c JOIN framework_version v ON v.id=c.version_id WHERE v.framework_code=m.to_code AND v.version=m.to_version AND c.citation=m.to_citation)) OR
 	(m.kind <> 'control_law' AND m.resolved <> (EXISTS (SELECT 1 FROM control c JOIN framework_version v ON v.id=c.version_id WHERE v.framework_code=m.from_code AND v.version=m.from_version AND c.citation=m.from_citation) AND EXISTS (SELECT 1 FROM control c JOIN framework_version v ON v.id=c.version_id WHERE v.framework_code=m.to_code AND v.version=m.to_version AND c.citation=m.to_citation))) OR
 	(m.kind = 'control_law' AND NOT EXISTS (SELECT 1 FROM control c JOIN framework_version v ON v.id=c.version_id WHERE v.framework_code=m.from_code AND v.version=m.from_version AND c.citation=m.from_citation)) OR
 	(m.from_version_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM framework_version v WHERE v.id=m.from_version_id AND v.framework_code=m.from_code AND v.version=m.from_version)) OR

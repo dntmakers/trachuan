@@ -5,9 +5,18 @@ package proof
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
+	"unicode"
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/testpg"
@@ -47,25 +56,182 @@ func poolFixture(t *testing.T, renumber ...bool) *pgx.Conn {
 	return conn
 }
 
+func TestPoolProjectionIgnoresOrderingOnlyColumns(t *testing.T) {
+	query := `SELECT (SELECT jsonb_agg(jsonb_build_array(p.token,p.tf) ORDER BY p.token) FROM body_posting p WHERE p.chunk_id=b.id), (SELECT count(DISTINCT p.token) FROM body_posting p WHERE p.chunk_id=b.id) FROM body_chunk b`
+	if !poolProjectionColumns(query)["body_posting.token"] {
+		t.Fatal("original posting token missing")
+	}
+	query = strings.Replace(query, "p.token,p.tf", "p.tf", 1)
+	if poolProjectionColumns(query)["body_posting.token"] {
+		t.Fatal("ordering-only token remains classified")
+	}
+}
+
+func TestPoolProjectionDetectsMissingColumn(t *testing.T) {
+	if !poolReaderProjections(t, false)["source_file.text_complete"] {
+		t.Fatal("original projection missing")
+	}
+	if poolReaderProjections(t, true)["source_file.text_complete"] {
+		t.Fatal("removed projection remains classified")
+	}
+}
+
+func poolProjectionColumns(query string) map[string]bool {
+	aliases := regexp.MustCompile(`(?i)\b(?:FROM|JOIN)\s+(framework|framework_version|source_file|quality_gap|control|control_text|body_chunk|body_posting|public_chunk|public_posting|mapping_law_basis|control_mapping|mapping_evidence)\s+([a-z][a-z0-9_]*)\b`)
+	refs := regexp.MustCompile(`\b([a-z][a-z0-9_]*)\.([a-z][a-z0-9_]*)\b`)
+	out := map[string]bool{}
+	for _, branch := range strings.Split(query, " UNION ALL ") {
+		tables := map[string]string{}
+		for _, match := range aliases.FindAllStringSubmatch(branch, -1) {
+			tables[match[2]] = match[1]
+		}
+		depth := 0
+		quote := byte(0)
+		end := -1
+		lastComma := -1
+		for i := 0; i+4 < len(branch); i++ {
+			ch := branch[i]
+			if quote != 0 {
+				if ch == quote {
+					if i+1 < len(branch) && branch[i+1] == quote {
+						i++
+					} else {
+						quote = 0
+					}
+				}
+				continue
+			}
+			if ch == '\'' || ch == '"' {
+				quote = ch
+				continue
+			}
+			if ch == '(' {
+				depth++
+			}
+			if ch == ')' {
+				depth--
+			}
+			if depth == 0 && ch == ',' {
+				lastComma = i
+			}
+			if depth == 0 && i > 0 && unicode.IsSpace(rune(branch[i-1])) && strings.EqualFold(branch[i:i+4], "FROM") && unicode.IsSpace(rune(branch[i+4])) {
+				end = i
+				break
+			}
+		}
+		if end < 0 {
+			continue
+		}
+		if (strings.Contains(branch, "FROM body_chunk b") || strings.Contains(branch, "FROM public_chunk b")) && lastComma >= 0 {
+			end = lastComma
+		}
+		for _, match := range refs.FindAllStringSubmatch(poolOnlyProjectedExpressions(branch[:end]), -1) {
+			if table, ok := tables[match[1]]; ok {
+				out[table+"."+match[2]] = true
+			}
+		}
+	}
+	return out
+}
+
+func poolOnlyProjectedExpressions(projection string) string {
+	out := []byte(projection)
+	depth, skipDepth := 0, -1
+	quote := byte(0)
+	for i := 0; i < len(projection); i++ {
+		ch := projection[i]
+		if skipDepth >= 0 {
+			out[i] = ' '
+		}
+		if quote != 0 {
+			if ch == quote {
+				if i+1 < len(projection) && projection[i+1] == quote {
+					i++
+					if skipDepth >= 0 {
+						out[i] = ' '
+					}
+				} else {
+					quote = 0
+				}
+			}
+			continue
+		}
+		if ch == '\'' || ch == '"' {
+			quote = ch
+			continue
+		}
+		if ch == '(' {
+			depth++
+			continue
+		}
+		if ch == ')' {
+			depth--
+			if skipDepth >= 0 && depth < skipDepth {
+				skipDepth = -1
+			}
+			continue
+		}
+		if skipDepth >= 0 || i == 0 || !unicode.IsSpace(rune(projection[i-1])) {
+			continue
+		}
+		for _, keyword := range []string{"FROM", "ORDER BY"} {
+			end := i + len(keyword)
+			if end < len(projection) && strings.EqualFold(projection[i:end], keyword) && unicode.IsSpace(rune(projection[end])) {
+				skipDepth = depth
+				out[i] = ' '
+				break
+			}
+		}
+	}
+	return string(out)
+}
+
+func poolReaderProjections(t *testing.T, mutate bool) map[string]bool {
+	t.Helper()
+	_, file, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("caller path unavailable")
+	}
+	node, err := parser.ParseFile(token.NewFileSet(), filepath.Join(filepath.Dir(file), "pools_read.go"), nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]bool{}
+	mutations := 0
+	ast.Inspect(node, func(n ast.Node) bool {
+		literal, ok := n.(*ast.BasicLit)
+		if !ok || literal.Kind != token.STRING {
+			return true
+		}
+		query, err := strconv.Unquote(literal.Value)
+		if err != nil || !strings.HasPrefix(query, "SELECT ") {
+			return true
+		}
+		if mutate && strings.Contains(query, "FROM source_file s") && strings.Contains(query, ",s.text_complete") {
+			query = strings.Replace(query, ",s.text_complete", "", 1)
+			mutations++
+		}
+		for column := range poolProjectionColumns(query) {
+			out[column] = true
+		}
+		return true
+	})
+	if mutate && mutations != 1 {
+		t.Fatalf("mutated %d source queries", mutations)
+	}
+	return out
+}
+
 func TestPoolSnapshot_SchemaCoverage(t *testing.T) {
 	ctx := context.Background()
 	db := poolFixture(t)
-	compared := strings.Fields(`framework.code framework.name framework.publisher framework.aliases
-	framework_version.framework_code framework_version.version framework_version.language framework_version.access framework_version.licence_kind framework_version.licence_url framework_version.released framework_version.ordinal
-	source_file.name source_file.role source_file.sha256 source_file.size source_file.licence_kind source_file.text_source source_file.text_complete
-	quality_gap.kind quality_gap.class quality_gap.subject quality_gap.detail quality_gap.blocks
-	control.ordinal control.citation control.citation_norm control.kind control.title control.status
-	control_text.title_original control_text.body control_text.notes control_text.tables
-	body_chunk.ordinal body_chunk.content body_chunk.input_sha256 body_chunk.token_count body_chunk.embedding
-	public_chunk.content public_chunk.input_sha256 public_chunk.token_count public_chunk.embedding
-	body_posting.token body_posting.tf public_posting.token public_posting.tf
-	mapping_law_basis.country mapping_law_basis.rel
-	control_mapping.kind control_mapping.from_code control_mapping.from_version control_mapping.from_citation control_mapping.to_code control_mapping.to_version control_mapping.to_citation control_mapping.law_country control_mapping.law_document_key control_mapping.law_anchor control_mapping.relation control_mapping.source control_mapping.resolved
-	mapping_evidence.kind mapping_evidence.evidence mapping_evidence.text_source`)
+	classified := poolReaderProjections(t, false)
 	identity := strings.Fields(`framework.id framework_version.id framework_version.supersedes_id framework_version.amends_id source_file.id source_file.version_id quality_gap.version_id control.id control.version_id control.parent_id control.supersedes_id control.amends_id control_text.control_id body_chunk.id body_chunk.version_id body_chunk.control_id public_chunk.id public_chunk.version_id public_chunk.control_id body_posting.version_id body_posting.chunk_id public_posting.version_id public_posting.chunk_id control_mapping.id control_mapping.from_version_id control_mapping.to_version_id mapping_evidence.mapping_id mapping_evidence.licensed_version_ids`)
 	binding := strings.Fields(`release.singleton release.kind release.rel release.schema_version release.dense_recipe release.chunk_recipe release.lexical_recipe release.retrieval_recipe release.snapshot_recipe release.parse_recipe release.relate_recipe release.embed_recipe release.snapshot_input_hash release.parse_input_hash release.relate_input_hash release.chunk_input_hash release.embed_input_hash release.framework_count release.version_count release.control_count release.built_at release.versions_sealed`)
-	classified := map[string]bool{}
-	for _, group := range [][]string{compared, identity, binding} {
+	for _, name := range identity {
+		delete(classified, name)
+	}
+	for _, group := range [][]string{identity, binding} {
 		for _, name := range group {
 			if classified[name] {
 				t.Fatalf("duplicate classification %s", name)
@@ -121,7 +287,7 @@ func TestPoolSnapshot_DateStyle(t *testing.T) {
 	ctx := context.Background()
 	db := poolFixture(t)
 	//nolint:misspell // Match the schema column.
-	if _, err := db.Exec(ctx, `INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,released,ordinal) VALUES (2,'alpha','2','en','free','invented','2098-12-01',1)`); err != nil {
+	if _, err := db.Exec(ctx, `INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,released,ordinal) VALUES (2,'alpha','2','en','free','invented','2098-12-01',1),(3,'alpha','3','en','free','invented','-infinity',1)`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(ctx, `SET DateStyle = 'ISO, YMD'`); err != nil {
@@ -138,11 +304,54 @@ func TestPoolSnapshot_DateStyle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, version := range old.Versions {
+		if version.Key.Version == "3" && version.Released != "-infinity" {
+			t.Fatalf("undated key: %q", version.Released)
+		}
+		if version.Key.Version != "3" && !poolDateLess("-infinity", version.Released) {
+			t.Fatalf("undated key sorted after %q", version.Released)
+		}
+	}
 	if old.Versions[0].Released != next.Versions[0].Released {
 		t.Fatalf("date changed with DateStyle: %q != %q", old.Versions[0].Released, next.Versions[0].Released)
 	}
 	if got := ComparePools(old, next, nil); got != "" {
 		t.Fatalf("DateStyle changed snapshot: %q", got)
+	}
+}
+
+func TestPoolSnapshot_OrphanOwners(t *testing.T) {
+	ctx := context.Background()
+	for _, sql := range []string{
+		`ALTER TABLE source_file DROP CONSTRAINT source_file_version_fkey; INSERT INTO source_file VALUES (1,999,'source','text',repeat('a',64),1,'invented','structured',true)`,
+		`ALTER TABLE quality_gap DROP CONSTRAINT quality_gap_version_fkey; INSERT INTO quality_gap VALUES ('title_missing','public',999,'A','1',true)`,
+		`INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,resolved) VALUES (1,'cross_version','missing','1','A','beta','1','B','related','invented',false)`,
+		`ALTER TABLE mapping_evidence DROP CONSTRAINT mapping_evidence_mapping_fkey; UPDATE release SET versions_sealed=true; INSERT INTO mapping_evidence VALUES (999,'cross_version','invented','{}',NULL)`,
+	} {
+		db := poolFixture(t)
+		if _, err := db.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+		_, err := ReadPoolSnapshot(ctx, db)
+		if !errors.Is(err, PoolMembership) {
+			t.Fatalf("orphan owner: %v", err)
+		}
+	}
+}
+
+func TestPoolSnapshot_MissingEndpointReference(t *testing.T) {
+	ctx := context.Background()
+	db := poolFixture(t)
+	_, err := db.Exec(ctx, `INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,resolved) VALUES (1,'cross_version','alpha','1','A','beta','1','B','related','invented',false); INSERT INTO quality_gap VALUES ('mapping_unresolved','public',1,'A','1',false)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := ReadPoolSnapshot(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ComparePools(snapshot, snapshot, nil); got != PoolControl {
+		t.Fatalf("missing endpoint reference: %q", got)
 	}
 }
 
@@ -241,6 +450,8 @@ func TestPoolSnapshot_Databases(t *testing.T) {
 		{"orphan framework", `INSERT INTO framework VALUES (2,'beta','Invented','Invented','{}')`, nil, PoolMembership},
 		{"quality gap", `INSERT INTO quality_gap VALUES ('title_missing','public',1,'A','1',true)`, nil, PoolMembership},
 		{"duplicate", `ALTER TABLE body_chunk DROP CONSTRAINT body_chunk_control_ordinal_key; INSERT INTO body_chunk VALUES(2,1,1,0,'Invented',repeat('a',64),1,array_prepend(0::real,array_fill(1::real,ARRAY[1023]))::vector)`, nil, PoolChunk},
+		//nolint:misspell // Match the schema column.
+		{"entrant with chunks", `INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,released,ordinal) VALUES (2,'alpha','2','en','free','invented','2099-01-02',2); INSERT INTO control(id,version_id,ordinal,citation,citation_norm,kind,title,status) VALUES(3,2,1,'C','C','control','New','active'); INSERT INTO body_chunk VALUES(2,2,3,0,'New',repeat('b',64),1,array_fill(1::real,ARRAY[1024])::vector); INSERT INTO body_posting VALUES(2,2,'new',1)`, []VersionKey{{Code: "alpha", Version: "2"}}, ""},
 		//nolint:misspell // Match the schema column.
 		{"entrant with old mutation", `INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,released,ordinal) VALUES (2,'alpha','2','en','free','invented','2099-01-02',2); INSERT INTO control(id,version_id,ordinal,citation,citation_norm,kind,title,status) VALUES(3,2,1,'C','C','control','New','active'); INSERT INTO body_chunk VALUES(2,2,3,0,'New',repeat('b',64),1,array_fill(1::real,ARRAY[1024])::vector); INSERT INTO body_posting VALUES(2,2,'new',1); UPDATE body_posting SET tf=2 WHERE version_id=1`, []VersionKey{{Code: "alpha", Version: "2"}}, PoolChunk},
 		{"duplicate posting", `ALTER TABLE body_posting DROP CONSTRAINT body_posting_pkey; INSERT INTO body_posting VALUES (1,1,'invented',1)`, nil, PoolChunk},
