@@ -5,6 +5,7 @@ package proof
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"sync"
 
@@ -28,7 +29,10 @@ func (s checkedQuerySource) Embed(ctx context.Context, text string) (embedding.V
 	if ctx.Err() != nil {
 		return embedding.Vector{}, ctx.Err()
 	}
-	if err != nil || r != s.recipe {
+	if err != nil {
+		return embedding.Vector{}, fmt.Errorf("%w: %w", ErrProofRuntime, err)
+	}
+	if r != s.recipe {
 		return embedding.Vector{}, ErrProofRuntime
 	}
 	v, err := s.source.Embed(ctx, text)
@@ -36,18 +40,23 @@ func (s checkedQuerySource) Embed(ctx context.Context, text string) (embedding.V
 		return embedding.Vector{}, ctx.Err()
 	}
 	if err != nil {
-		return embedding.Vector{}, ErrProofRuntime
+		return embedding.Vector{}, fmt.Errorf("%w: %w", ErrProofRuntime, err)
 	}
-	if serve.ValidateProofVector(v, s.recipe) != nil {
-		return embedding.Vector{}, ErrProofRuntime
+	if err := serve.ValidateProofVector(v, s.recipe); err != nil {
+		return embedding.Vector{}, fmt.Errorf("%w: %w", ErrProofRuntime, err)
 	}
 	return v, nil
 }
 
+type queryFlight struct {
+	cache *evaluate.QueryCache
+	done  chan struct{}
+}
+
 type PinnedQueryCache struct {
-	cache    *evaluate.QueryCache
-	mu       sync.Mutex
-	failures map[string]error
+	source  checkedQuerySource
+	mu      sync.Mutex
+	queries map[string]*queryFlight
 }
 
 func NewPinnedQueryCache(ctx context.Context, denseJSON []byte, source retrieval.Embedder) (*PinnedQueryCache, error) {
@@ -69,25 +78,67 @@ func NewPinnedQueryCache(ctx context.Context, denseJSON []byte, source retrieval
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	if err != nil || recipe != dense.Query {
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrProofRuntime, err)
+	}
+	if recipe != dense.Query {
 		return nil, ErrProofRuntime
 	}
-	return &PinnedQueryCache{cache: evaluate.NewQueryCache(checkedQuerySource{source: source, recipe: recipe}), failures: map[string]error{}}, nil
+	return &PinnedQueryCache{source: checkedQuerySource{source: source, recipe: recipe}, queries: map[string]*queryFlight{}}, nil
 }
+func (*PinnedQueryCache) ProofQueryCache() {}
+
 func (c *PinnedQueryCache) Recipe(ctx context.Context) (embedding.Recipe, error) {
-	return c.cache.Recipe(ctx)
+	if err := ctx.Err(); err != nil {
+		return embedding.Recipe{}, err
+	}
+	return c.source.recipe, nil
 }
 func (c *PinnedQueryCache) Embed(ctx context.Context, text string) (embedding.Vector, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if err := c.failures[text]; err != nil {
-		return embedding.Vector{}, err
+	for {
+		if err := ctx.Err(); err != nil {
+			return embedding.Vector{}, err
+		}
+		c.mu.Lock()
+		flight, ok := c.queries[text]
+		if !ok {
+			flight = &queryFlight{cache: evaluate.NewQueryCache(c.source), done: make(chan struct{})}
+			c.queries[text] = flight
+		}
+		c.mu.Unlock()
+		if !ok {
+			go func() {
+				_, _ = flight.cache.Embed(ctx, text)
+				c.mu.Lock()
+				if c.queries[text] == flight {
+					if ctx.Err() != nil {
+						delete(c.queries, text)
+					}
+					close(flight.done)
+				}
+				c.mu.Unlock()
+			}()
+		}
+		select {
+		case <-ctx.Done():
+			if !ok {
+				c.mu.Lock()
+				if c.queries[text] == flight {
+					delete(c.queries, text)
+					close(flight.done)
+				}
+				c.mu.Unlock()
+			}
+			return embedding.Vector{}, ctx.Err()
+		case <-flight.done:
+		}
+		c.mu.Lock()
+		current := c.queries[text] == flight
+		c.mu.Unlock()
+		if current {
+			return flight.cache.Embed(ctx, text)
+		}
 	}
-	v, err := c.cache.Embed(ctx, text)
-	if err != nil {
-		c.failures[text] = err
-	}
-	return v, err
 }
 func (c *PinnedQueryCache) PrepareRequired(ctx context.Context, cases []evaluate.GoldenCase) error {
 	if err := ctx.Err(); err != nil {
@@ -107,7 +158,7 @@ func (c *PinnedQueryCache) PrepareRequired(ctx context.Context, cases []evaluate
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			return ErrProofRuntime
+			return fmt.Errorf("%w: %w", ErrProofRuntime, err)
 		}
 	}
 	return nil

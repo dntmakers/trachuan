@@ -18,6 +18,7 @@ import (
 	"danny.vn/trachuan/internal/frameworks/evaluate"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/retrieval"
+	"danny.vn/trachuan/internal/testwait"
 )
 
 type vectorSource struct {
@@ -67,7 +68,7 @@ func TestPinnedQueryCache_ValidationAndStickyFailure(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err = cache.cache.Prepare(context.Background(), []evaluate.GoldenCase{{Question: "invented"}}); err != nil {
+			if err = evaluate.NewQueryCache(cache).Prepare(context.Background(), []evaluate.GoldenCase{{Question: "invented"}}); err != nil {
 				t.Fatalf("ordinary prepare: %v", err)
 			}
 			for range 2 {
@@ -98,7 +99,7 @@ func TestPinnedQueryCache_RuntimeDrift(t *testing.T) {
 		t.Fatalf("calls %d", src.calls)
 	}
 }
-func TestPinnedQueryCache_CancellationIsSticky(t *testing.T) {
+func TestPinnedQueryCache_CancellationIsNotSticky(t *testing.T) {
 	src := validVectorSource()
 	cache, err := NewPinnedQueryCache(context.Background(), denseBytes(t), src)
 	if err != nil {
@@ -112,10 +113,10 @@ func TestPinnedQueryCache_CancellationIsSticky(t *testing.T) {
 	if _, err = cache.Embed(cancelled, "cancelled"); err == nil {
 		t.Fatal("accepted cancelled request")
 	}
-	if _, err = cache.Embed(context.Background(), "cancelled"); err == nil {
-		t.Fatal("retried cancelled request")
+	if _, err = cache.Embed(context.Background(), "cancelled"); err != nil {
+		t.Fatalf("live retry: %v", err)
 	}
-	if src.calls != 0 {
+	if src.calls != 1 {
 		t.Fatalf("calls %d", src.calls)
 	}
 }
@@ -136,6 +137,140 @@ func TestPinnedQueryCache_Shared(t *testing.T) {
 		t.Fatalf("cache %v %d", err, src.calls)
 	}
 }
+
+func receiveVectorTest[T any](t *testing.T, ch <-chan T) T {
+	t.Helper()
+	select {
+	case value := <-ch:
+		return value
+	case <-testwait.Context(t, t.Context()).Done():
+		t.Fatal("timed out waiting for query operation")
+		var zero T
+		return zero
+	}
+}
+
+type blockingVectorSource struct {
+	started chan string
+	release chan struct{}
+}
+
+func (*blockingVectorSource) Recipe(context.Context) (embedding.Recipe, error) {
+	return embedding.QueryRecipe1(), nil
+}
+func (s *blockingVectorSource) Embed(ctx context.Context, text string) (embedding.Vector, error) {
+	s.started <- text
+	select {
+	case <-ctx.Done():
+		return embedding.Vector{}, ctx.Err()
+	case <-s.release:
+		return validVectorSource().vector, nil
+	}
+}
+
+func TestPinnedQueryCache_CancelInflightRetries(t *testing.T) {
+	src := &blockingVectorSource{started: make(chan string, 2), release: make(chan struct{})}
+	cache, err := NewPinnedQueryCache(t.Context(), denseBytes(t), src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { _, err := cache.Embed(ctx, "a"); done <- err }()
+	receiveVectorTest(t, src.started)
+	waiting := make(chan struct{})
+	live := make(chan error, 1)
+	go func() {
+		_, err := cache.Embed(waitingContext{Context: t.Context(), waiting: waiting, once: &sync.Once{}}, "a")
+		live <- err
+	}()
+	receiveVectorTest(t, waiting)
+	cancel()
+	if err := receiveVectorTest(t, done); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled call: %v", err)
+	}
+	receiveVectorTest(t, src.started)
+	close(src.release)
+	if err := receiveVectorTest(t, live); err != nil {
+		t.Fatalf("live retry: %v", err)
+	}
+}
+
+type uncooperativeVectorSource struct {
+	started chan struct{}
+	release chan struct{}
+}
+
+func (*uncooperativeVectorSource) Recipe(context.Context) (embedding.Recipe, error) {
+	return embedding.QueryRecipe1(), nil
+}
+func (s *uncooperativeVectorSource) Embed(context.Context, string) (embedding.Vector, error) {
+	close(s.started)
+	<-s.release
+	return validVectorSource().vector, nil
+}
+
+func TestPinnedQueryCache_CancelLeaderWithoutSourceCooperation(t *testing.T) {
+	src := &uncooperativeVectorSource{started: make(chan struct{}), release: make(chan struct{})}
+	defer close(src.release)
+	cache, err := NewPinnedQueryCache(t.Context(), denseBytes(t), src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { _, err := cache.Embed(ctx, "a"); done <- err }()
+	receiveVectorTest(t, src.started)
+	cancel()
+	if err := receiveVectorTest(t, done); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled leader: %v", err)
+	}
+}
+
+type waitingContext struct {
+	context.Context
+	waiting chan struct{}
+	once    *sync.Once
+}
+
+func (c waitingContext) Done() <-chan struct{} {
+	c.once.Do(func() { close(c.waiting) })
+	return c.Context.Done()
+}
+
+func TestPinnedQueryCache_IndependentWaiters(t *testing.T) {
+	src := &blockingVectorSource{started: make(chan string, 2), release: make(chan struct{})}
+	cache, err := NewPinnedQueryCache(t.Context(), denseBytes(t), src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 2)
+	go func() { _, err := cache.Embed(t.Context(), "a"); done <- err }()
+	receiveVectorTest(t, src.started)
+	go func() { _, err := cache.Embed(t.Context(), "b"); done <- err }()
+	ctx, cancel := context.WithCancel(t.Context())
+	waiter := make(chan error, 1)
+	waiting := make(chan struct{})
+	go func() {
+		_, err := cache.Embed(waitingContext{Context: ctx, waiting: waiting, once: &sync.Once{}}, "a")
+		waiter <- err
+	}()
+	receiveVectorTest(t, waiting)
+	cancel()
+	if err := receiveVectorTest(t, waiter); !errors.Is(err, context.Canceled) {
+		t.Fatalf("waiter: %v", err)
+	}
+	if got := receiveVectorTest(t, src.started); got != "b" {
+		t.Fatalf("started %q", got)
+	}
+	close(src.release)
+	for range 2 {
+		if err := receiveVectorTest(t, done); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestPinnedQueryCache_Concurrent(t *testing.T) {
 	src := validVectorSource()
 	cache, err := NewPinnedQueryCache(context.Background(), denseBytes(t), src)
@@ -176,6 +311,15 @@ func TestPinnedQueryCache_Runtime(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+func TestVectorRow_ConstructionLimits(t *testing.T) {
+	src := validVectorSource()
+	for _, id := range []string{strings.Repeat("a", 17000), string([]byte{0xff})} {
+		if _, err := NewVectorRow("20990101", id, src.vector, src.recipe); !errors.Is(err, ErrVectorEvidence) {
+			t.Fatalf("accepted invalid case ID: %v", err)
+		}
+	}
+}
+
 func TestVectorRow_LittleEndianHash(t *testing.T) {
 	src := validVectorSource()
 	invalidRecipe := src.recipe

@@ -12,6 +12,7 @@ import (
 	"io"
 	"math"
 	"strings"
+	"unicode/utf8"
 
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/exactjson"
@@ -41,7 +42,8 @@ func NewVectorRow(release, caseID string, v embedding.Vector, recipe embedding.R
 		_, _ = hash.Write(data[:])
 	}
 	row := VectorRow{Release: release, CaseID: caseID, RecipeHash: v.RecipeHash, TokenCount: v.TokenCount, VectorSHA256: hex.EncodeToString(hash.Sum(nil))}
-	if !validVectorRow(row) {
+	dataJSON, err := json.Marshal(row)
+	if err != nil || !utf8.ValidString(caseID) || !validVectorRowBytes(dataJSON) || !validVectorRow(row) {
 		return VectorRow{}, ErrVectorEvidence
 	}
 	return row, nil
@@ -52,7 +54,7 @@ func DecodeVectorRow(r io.Reader) (VectorRow, error) {
 	if err != nil {
 		return row, fmt.Errorf("read vector row: %w", err)
 	}
-	if len(data) > 16384 {
+	if !validVectorRowBytes(data) {
 		return row, ErrVectorEvidence
 	}
 	canonical, err := exactjson.CanonicalJSON(data)
@@ -74,6 +76,10 @@ func DecodeVectorRow(r io.Reader) (VectorRow, error) {
 	}
 	return row, nil
 }
+func validVectorRowBytes(data []byte) bool {
+	return len(data) <= 16384 && utf8.Valid(data)
+}
+
 func validVectorRow(row VectorRow) bool {
 	validHash := func(s string) bool {
 		b, err := hex.DecodeString(s)

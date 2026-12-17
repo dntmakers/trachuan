@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/frameworks/build"
 	"github.com/stretchr/testify/require"
 )
 
@@ -27,6 +29,30 @@ func TestFrameworkQueryEmbedder_RejectsNonLoopback(t *testing.T) {
 		require.Error(t, err)
 		require.NotContains(t, err.Error(), "private")
 	}
+}
+
+func TestFrameworkEvaluation_FreshCachePerCall(t *testing.T) {
+	r := embedding.QueryRecipe1()
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		if request.URL.Path == "/v1/recipe" {
+			_ = json.NewEncoder(w).Encode(embedding.Report{ProtocolVersion: 1, RecipeHash: r.Hash(), Recipe: r})
+			return
+		}
+		calls.Add(1)
+		values := make([]float32, r.Dimensions)
+		values[0] = 1
+		_ = json.NewEncoder(w).Encode(map[string]any{"recipe_hash": r.Hash(), "dimensions": r.Dimensions, "data": []any{map[string]any{"index": 0, "token_count": 1, "embedding": values}}})
+	}))
+	defer server.Close()
+	t.Setenv("CORPUS_QUERY_EMBEDDER_URL", server.URL)
+	db := &frameworkDatabase{}
+	req := build.EvaluationRequest{Cases: []build.GoldenCase{{Question: "invented"}, {Question: "invented"}}}
+	for range 2 {
+		_, err := db.Evaluate(t.Context(), req)
+		require.Error(t, err)
+	}
+	require.EqualValues(t, 2, calls.Load())
 }
 
 func TestFrameworkQueryEmbedder_UsesQueryRecipe(t *testing.T) {

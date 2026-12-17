@@ -10,6 +10,7 @@ import (
 
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/build"
+	"danny.vn/trachuan/internal/frameworks/evaluate"
 	"danny.vn/trachuan/internal/frameworks/serve"
 	"danny.vn/trachuan/internal/retrieval"
 	"github.com/jackc/pgx/v5"
@@ -57,6 +58,9 @@ func openFrameworkCalibrationWithQuery(ctx context.Context, conn *pgx.Conn, tabl
 	if err != nil {
 		pool.Close()
 		return nil, nil, fmt.Errorf("open calibration engine: %w", &frameworkEmbedError{cause: err})
+	}
+	if _, ok := query.(interface{ ProofQueryCache() }); ok {
+		return evaluate.WithFailureCauses(engine), pool.Close, nil
 	}
 	return engine, pool.Close, nil
 }
