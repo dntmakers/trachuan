@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -71,6 +72,8 @@ func (f databaseFixture) journalEntry(t *testing.T) journalEntry {
 	require.NoError(t, err)
 	entry, err := newEntry(f.work, f.proof, f.release, f.attempt, slot)
 	require.NoError(t, err)
+	entry.Cluster, err = stagebuild.DatabaseClusterID(t.Context(), f.cfg)
+	require.NoError(t, err)
 	require.NoError(t, j.record(entry))
 	require.NoError(t, j.close())
 	return entry
@@ -112,6 +115,58 @@ func (f databaseFixture) create(t *testing.T, entry journalEntry, marker *string
 		setMarker(entry.Marker)
 		testpg.DropCorpusDatabase(t, f.admin, entry.Name, f.runKey)
 	})
+}
+
+func TestBuilder_ReadsClusterIdentity(t *testing.T) {
+	f := newDatabaseFixture(t)
+	conn, err := pgx.Connect(t.Context(), f.cfg.BuilderURL)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, conn.Close(context.Background())) }()
+	var major int
+	require.NoError(t, conn.QueryRow(t.Context(), `SELECT current_setting('server_version_num')::int / 10000`).Scan(&major))
+	require.GreaterOrEqual(t, major, 18)
+	t.Logf("PostgreSQL major version %d", major)
+	var id string
+	require.NoError(t, conn.QueryRow(t.Context(), `SELECT system_identifier::text FROM pg_control_system()`).Scan(&id))
+	require.NotEmpty(t, id)
+}
+
+func TestDrain_RejectsWrongClusterForMissingDatabase(t *testing.T) {
+	f := newDatabaseFixture(t)
+	j, err := openJournal(f.work, f.proof)
+	require.NoError(t, err)
+	slot, err := j.nextSlot()
+	require.NoError(t, err)
+	entry, err := newEntry(f.work, f.proof, f.release, f.attempt, slot)
+	require.NoError(t, err)
+	entry.Cluster = "1"
+	require.NoError(t, j.record(entry))
+	require.NoError(t, j.close())
+	require.ErrorIs(t, Drain(t.Context(), f.work, f.proof, f.cfg), ErrCleanup)
+	j, err = openJournal(f.work, f.proof)
+	require.NoError(t, err)
+	entries, err := j.entries()
+	require.NoError(t, err)
+	require.Equal(t, []journalEntry{entry}, entries)
+	require.NoError(t, j.close())
+}
+
+func TestDrain_RejectsWrongClusterForOwnedDatabase(t *testing.T) {
+	f := newDatabaseFixture(t)
+	j, err := openJournal(f.work, f.proof)
+	require.NoError(t, err)
+	slot, err := j.nextSlot()
+	require.NoError(t, err)
+	entry, err := newEntry(f.work, f.proof, f.release, f.attempt, slot)
+	require.NoError(t, err)
+	entry.Cluster = "1"
+	require.NoError(t, j.record(entry))
+	require.NoError(t, j.close())
+	f.create(t, entry, &entry.Marker)
+	_, err = f.admin.Exec(t.Context(), `ALTER DATABASE `+pgx.Identifier{entry.Name}.Sanitize()+` OWNER TO `+pgx.Identifier{mustBuilderRole(t, f.cfg.BuilderURL)}.Sanitize())
+	require.NoError(t, err)
+	require.ErrorIs(t, Drain(t.Context(), f.work, f.proof, f.cfg), ErrCleanup)
+	require.True(t, f.exists(t, entry.Name))
 }
 
 func TestDrain_RecoversJournaledMissingAndOwnedDatabases(t *testing.T) {
@@ -193,6 +248,15 @@ func TestSession_LeavesOrdinaryDatabaseUntouched(t *testing.T) {
 		t.Fatal("rename invented ordinary database")
 	}
 	t.Cleanup(func() { testpg.DropCorpusDatabase(t, f.admin, ordinary, runKey) })
+	ordinaryCfg := f.admin.Config().Copy()
+	ordinaryCfg.Database = ordinary
+	ordinaryConn, err := pgx.ConnectConfig(t.Context(), ordinaryCfg)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, ordinaryConn.Close(context.Background())) }()
+	_, err = ordinaryConn.Exec(t.Context(), `CREATE SCHEMA proof_test; CREATE TABLE proof_test.rows (value text); INSERT INTO proof_test.rows VALUES ('survives')`)
+	require.NoError(t, err)
+	var oid uint32
+	require.NoError(t, f.admin.QueryRow(t.Context(), `SELECT oid FROM pg_database WHERE datname=$1`, ordinary).Scan(&oid))
 	session, err := Acquire(t.Context(), f.work, f.proof, f.cfg)
 	require.NoError(t, err)
 	err = session.WithDatabase(t.Context(), rel, f.attempt, func(context.Context, *pgx.Conn, *Resources) error {
@@ -202,6 +266,48 @@ func TestSession_LeavesOrdinaryDatabaseUntouched(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, session.Close())
 	require.True(t, f.exists(t, ordinary))
+	var after uint32
+	require.NoError(t, f.admin.QueryRow(t.Context(), `SELECT oid FROM pg_database WHERE datname=$1`, ordinary).Scan(&after))
+	require.Equal(t, oid, after)
+	var value string
+	require.NoError(t, ordinaryConn.QueryRow(t.Context(), `SELECT value FROM proof_test.rows`).Scan(&value))
+	require.Equal(t, "survives", value)
+}
+
+func TestSession_RefusesExistingDatabase(t *testing.T) {
+	f := newDatabaseFixture(t)
+	entry, err := newEntry(f.work, f.proof, f.release, f.attempt, 0)
+	require.NoError(t, err)
+	identity, err := json.Marshal(struct {
+		Work    string `json:"work"`
+		Proof   string `json:"proof"`
+		Release string `json:"release"`
+		Attempt string `json:"attempt"`
+		Slot    uint32 `json:"slot"`
+	}{f.work, f.proof, f.release, f.attempt, 0})
+	require.NoError(t, err)
+	marker, err := json.Marshal(struct {
+		RunKey   string `json:"run_key"`
+		Instance string `json:"instance"`
+	}{f.runKey, string(identity)})
+	require.NoError(t, err)
+	identityMarker := string(marker)
+	f.create(t, entry, &identityMarker)
+	_, err = f.admin.Exec(t.Context(), `ALTER DATABASE `+pgx.Identifier{entry.Name}.Sanitize()+` OWNER TO `+pgx.Identifier{mustBuilderRole(t, f.cfg.BuilderURL)}.Sanitize())
+	require.NoError(t, err)
+	var oid uint32
+	require.NoError(t, f.admin.QueryRow(t.Context(), `SELECT oid FROM pg_database WHERE datname=$1`, entry.Name).Scan(&oid))
+	session, err := Acquire(t.Context(), f.work, f.proof, f.cfg)
+	require.NoError(t, err)
+	err = session.WithDatabase(t.Context(), f.release, f.attempt, func(context.Context, *pgx.Conn, *Resources) error { return nil })
+	require.Error(t, err)
+	var after uint32
+	require.NoError(t, f.admin.QueryRow(t.Context(), `SELECT oid FROM pg_database WHERE datname=$1`, entry.Name).Scan(&after))
+	require.Equal(t, oid, after)
+	var afterMarker string
+	require.NoError(t, f.admin.QueryRow(t.Context(), `SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname=$1`, entry.Name).Scan(&afterMarker))
+	require.Equal(t, identityMarker, afterMarker)
+	require.ErrorIs(t, session.Close(), ErrCleanup)
 }
 
 func TestSession_UsesUniqueDatabaseSlots(t *testing.T) {
@@ -241,6 +347,21 @@ func TestSession_CallbackErrorDropsOwnedDatabase(t *testing.T) {
 	require.NotEmpty(t, name)
 	require.False(t, f.exists(t, name))
 	require.NoError(t, session.Close())
+}
+
+func TestSession_CloserFailureRetainsDatabase(t *testing.T) {
+	f := newDatabaseFixture(t)
+	session, err := Acquire(t.Context(), f.work, f.proof, f.cfg)
+	require.NoError(t, err)
+	var name string
+	err = session.WithDatabase(t.Context(), f.release, f.attempt, func(ctx context.Context, conn *pgx.Conn, resources *Resources) error {
+		require.NoError(t, conn.QueryRow(ctx, `SELECT current_database()`).Scan(&name))
+		return resources.Register(func() error { return errors.New("invented failure") })
+	})
+	require.ErrorIs(t, err, ErrCleanup)
+	require.True(t, f.exists(t, name))
+	require.ErrorIs(t, session.Close(), ErrCleanup)
+	require.NoError(t, Drain(t.Context(), f.work, f.proof, f.cfg))
 }
 
 func TestSession_CancellationDropsOwnedDatabase(t *testing.T) {

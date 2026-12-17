@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"testing"
 
+	"danny.vn/trachuan/internal/releaseverify"
 	"github.com/stretchr/testify/require"
 )
 
@@ -30,6 +31,42 @@ func TestJournal_RejectsSyncedWork(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestJournal_RejectsNestedSyncMarker(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("private filesystem ACL checks require Darwin")
+	}
+	work, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	require.NoError(t, os.Chmod(work, 0700))
+	id := "0123456789abcdef0123456789abcdef"
+	proofDir := filepath.Join(work, "proof", id)
+	require.NoError(t, os.MkdirAll(proofDir, 0700))
+	require.NoError(t, os.WriteFile(filepath.Join(proofDir, ".dropbox"), []byte("marker"), 0600))
+	j, err := openJournal(work, id)
+	if j != nil {
+		_ = j.close()
+	}
+	require.Error(t, err)
+}
+
+func TestJournal_RejectsSyncedCleanup(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("private filesystem ACL checks require Darwin")
+	}
+	work, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	require.NoError(t, os.Chmod(work, 0700))
+	id := "0123456789abcdef0123456789abcdef"
+	cleanup := filepath.Join(work, "proof", id, "cleanup")
+	require.NoError(t, os.MkdirAll(cleanup, 0700))
+	require.NoError(t, os.WriteFile(filepath.Join(cleanup, ".dropbox"), []byte("marker"), 0600))
+	j, err := openJournal(work, id)
+	if j != nil {
+		_ = j.close()
+	}
+	require.ErrorIs(t, err, releaseverify.ErrUnsafePath)
+}
+
 func TestJournal_RejectsChangedEntriesAndLinks(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("private filesystem ACL checks require Darwin")
@@ -46,6 +83,7 @@ func TestJournal_RejectsChangedEntriesAndLinks(t *testing.T) {
 	require.NoError(t, err)
 	entry, err := newEntry(work, id, "20990101", "fedcba9876543210fedcba9876543210", slot)
 	require.NoError(t, err)
+	entry.Cluster = "1"
 	require.NoError(t, j.record(entry))
 	path := filepath.Join(work, "proof", id, "cleanup", "0.json")
 	entry.Marker = "other"

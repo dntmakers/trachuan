@@ -12,6 +12,37 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestJournal_RecoversInterruptedInitialization(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("private filesystem ACL checks require Darwin")
+	}
+	for _, state := range []string{"empty", "temporary", "complete"} {
+		t.Run(state, func(t *testing.T) {
+			work, err := filepath.EvalSymlinks(t.TempDir())
+			require.NoError(t, err)
+			require.NoError(t, os.Chmod(work, 0700))
+			id := "0123456789abcdef0123456789abcdef"
+			proofDir := filepath.Join(work, "proof", id)
+			staged := filepath.Join(proofDir, ".cleanup-init")
+			require.NoError(t, os.MkdirAll(staged, 0700))
+			switch state {
+			case "temporary":
+				require.NoError(t, os.WriteFile(filepath.Join(staged, ".tmp-"+id), []byte("partial"), 0600))
+			case "complete":
+				require.NoError(t, os.WriteFile(filepath.Join(staged, "next"), []byte("0\n"), 0600))
+			}
+			j, err := openJournal(work, id)
+			require.NoError(t, err)
+			require.NoError(t, j.close())
+			_, err = os.Lstat(staged)
+			require.ErrorIs(t, err, os.ErrNotExist)
+			data, err := os.ReadFile(filepath.Join(proofDir, "cleanup", "next"))
+			require.NoError(t, err)
+			require.Equal(t, "0\n", string(data))
+		})
+	}
+}
+
 func TestJournal_PersistsUniqueSlotsAndEntries(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("private filesystem ACL checks require Darwin")
@@ -33,6 +64,7 @@ func TestJournal_PersistsUniqueSlotsAndEntries(t *testing.T) {
 	require.NoError(t, err)
 	entry, err := newEntry(work, id, "20990101", "fedcba9876543210fedcba9876543210", slot)
 	require.NoError(t, err)
+	entry.Cluster = "1"
 	require.NoError(t, j.record(entry))
 	records, err := j.entries()
 	require.NoError(t, err)

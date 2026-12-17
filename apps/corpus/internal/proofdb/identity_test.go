@@ -24,6 +24,16 @@ func TestIdentity_RejectsInvalidInputs(t *testing.T) {
 	}
 }
 
+func TestIdentity_UsesFreshNonce(t *testing.T) {
+	id := "0123456789abcdef0123456789abcdef"
+	first, err := newEntry("/invented/work", id, "20990101", id, 0)
+	require.NoError(t, err)
+	second, err := newEntry("/invented/work", id, "20990101", id, 0)
+	require.NoError(t, err)
+	require.Equal(t, first.Name, second.Name)
+	require.NotEqual(t, first.Marker, second.Marker)
+}
+
 func TestIdentity_BindsAllInputs(t *testing.T) {
 	id := "0123456789abcdef0123456789abcdef"
 	attempt := "fedcba9876543210fedcba9876543210"
@@ -40,7 +50,7 @@ func TestIdentity_BindsAllInputs(t *testing.T) {
 		{"/invented/work", id, "20990101", "aedcba9876543210fedcba9876543210", 7},
 		{"/invented/work", id, "20990101", attempt, 8},
 	} {
-		changed, changedErr := newEntry(other.work, other.proof, other.release, other.attempt, other.slot)
+		changed, changedErr := entryWithNonce(other.work, other.proof, other.release, other.attempt, other.slot, entry.Nonce)
 		require.NoError(t, changedErr)
 		if changed.Name == entry.Name {
 			require.NotEqual(t, entry.Marker, changed.Marker)

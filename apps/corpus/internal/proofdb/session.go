@@ -97,7 +97,7 @@ func (s *Session) drain(ctx context.Context) error {
 		return ErrCleanup
 	}
 	for _, entry := range entries {
-		if err = stagebuild.DropTemporaryDatabase(ctx, s.cfg, entry.Name, entry.Marker); err != nil {
+		if err = stagebuild.DropTemporaryDatabase(ctx, s.cfg, entry.Name, entry.Marker, entry.Cluster); err != nil {
 			return ErrCleanup
 		}
 		if err = s.journal.remove(entry); err != nil {
@@ -130,6 +130,11 @@ func (s *Session) WithDatabase(ctx context.Context, rel, attempt string, use fun
 		s.mu.Unlock()
 		return ErrBinding
 	}
+	entry.Cluster, err = stagebuild.DatabaseClusterID(ctx, s.cfg)
+	if err != nil || !validCluster(entry.Cluster) {
+		s.mu.Unlock()
+		return ErrCleanup
+	}
 	if err = s.journal.record(entry); err != nil {
 		s.mu.Unlock()
 		return ErrCleanup
@@ -137,10 +142,15 @@ func (s *Session) WithDatabase(ctx context.Context, rel, attempt string, use fun
 	s.active.Add(1)
 	s.mu.Unlock()
 	defer s.active.Done()
+	var created, closerFailed bool
 	defer func() {
+		if !created || closerFailed {
+			result = errors.Join(result, ErrCleanup)
+			return
+		}
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
-		if cleanupErr := stagebuild.DropTemporaryDatabase(cleanupCtx, s.cfg, entry.Name, entry.Marker); cleanupErr != nil {
+		if cleanupErr := stagebuild.DropTemporaryDatabase(cleanupCtx, s.cfg, entry.Name, entry.Marker, entry.Cluster); cleanupErr != nil {
 			result = errors.Join(result, ErrCleanup)
 			return
 		}
@@ -150,15 +160,17 @@ func (s *Session) WithDatabase(ctx context.Context, rel, attempt string, use fun
 			result = errors.Join(result, ErrCleanup)
 		}
 	}()
-	return stagebuild.WithTemporaryDatabase(ctx, s.cfg, entry.Name, entry.Marker, func(actual string) bool { return actual == entry.Marker }, func(ctx context.Context, conn *pgx.Conn) (result error) {
+	created, result = stagebuild.CreateTemporaryDatabase(ctx, s.cfg, entry.Name, entry.Marker, entry.Cluster, func(ctx context.Context, conn *pgx.Conn) (result error) {
 		var resources Resources
 		defer func() {
 			if err := resources.close(); err != nil {
+				closerFailed = true
 				result = errors.Join(result, ErrCleanup)
 			}
 		}()
 		return use(ctx, conn, &resources)
 	})
+	return result
 }
 
 func (s *Session) Close() error {

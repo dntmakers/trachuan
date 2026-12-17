@@ -100,8 +100,9 @@ func (j *journal) removeTemps() error {
 }
 
 func (j *journal) record(entry journalEntry) error {
-	expected, err := newEntry(j.work, j.proof, entry.Release, entry.Attempt, entry.Slot)
-	if err != nil || entry != expected {
+	expected, err := entryWithNonce(j.work, j.proof, entry.Release, entry.Attempt, entry.Slot, entry.Nonce)
+	expected.Cluster = entry.Cluster
+	if err != nil || !validCluster(entry.Cluster) || entry != expected {
 		return fmt.Errorf("invalid journal entry")
 	}
 	next, err := j.readNext()
@@ -152,9 +153,10 @@ func (j *journal) entries() ([]journalEntry, error) {
 		if parseErr = json.Unmarshal(canonical, &entry); parseErr != nil {
 			return nil, fmt.Errorf("invalid journal entry")
 		}
-		expected, identityErr := newEntry(j.work, j.proof, entry.Release, entry.Attempt, uint32(slot))
+		expected, identityErr := entryWithNonce(j.work, j.proof, entry.Release, entry.Attempt, uint32(slot), entry.Nonce)
+		expected.Cluster = entry.Cluster
 		encoded, marshalErr := json.Marshal(entry)
-		if identityErr != nil || marshalErr != nil || entry != expected || string(encoded)+"\n" != string(data) {
+		if identityErr != nil || marshalErr != nil || !validCluster(entry.Cluster) || entry != expected || string(encoded)+"\n" != string(data) {
 			return nil, fmt.Errorf("invalid journal binding")
 		}
 		entries = append(entries, entry)

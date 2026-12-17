@@ -28,9 +28,11 @@ func openJournal(work, proof string) (_ *journal, result error) {
 	if !filepath.IsAbs(work) || filepath.Clean(work) != work || !validID(proof) {
 		return nil, fmt.Errorf("invalid proof identity")
 	}
-	checked, err := frameworkbuild.CheckedDirectory(work)
-	if err != nil || checked != work {
-		return nil, releaseverify.ErrUnsafePath
+	for _, path := range []string{work, filepath.Join(work, "proof", proof), filepath.Join(work, "proof", proof, "cleanup")} {
+		checked, err := frameworkbuild.CheckedDirectory(path)
+		if err != nil || checked != path {
+			return nil, releaseverify.ErrUnsafePath
+		}
 	}
 	root, err := releaseverify.OpenPrivateDirectory(work)
 	if err != nil {
@@ -64,27 +66,37 @@ func openJournal(work, proof string) (_ *journal, result error) {
 	if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		return nil, fmt.Errorf("lock proof: %w", err)
 	}
-	created := false
-	if err = unix.Mkdirat(int(proofDir.Fd()), "cleanup", 0700); err == nil {
-		created = true
-	} else if !errors.Is(err, unix.EEXIST) {
-		return nil, fmt.Errorf("create cleanup directory: %w", err)
-	}
-	dirfd, err := unix.Openat(int(proofDir.Fd()), "cleanup", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-	if err != nil {
-		return nil, fmt.Errorf("open cleanup directory: %w", err)
-	}
-	j.dir = os.NewFile(uintptr(dirfd), "cleanup directory")
-	if err = releaseverify.ValidatePrivateDirectory(j.dir); err != nil {
+	if err = j.discardInitialization(); err != nil {
 		return nil, err
 	}
-	if created {
+	var cleanupStat unix.Stat_t
+	inspectErr := unix.Fstatat(int(proofDir.Fd()), "cleanup", &cleanupStat, unix.AT_SYMLINK_NOFOLLOW)
+	if errors.Is(inspectErr, unix.ENOENT) {
+		if err = unix.Mkdirat(int(proofDir.Fd()), ".cleanup-init", 0700); err != nil {
+			return nil, fmt.Errorf("create cleanup initialization: %w", err)
+		}
+		if err = j.openDirectory(".cleanup-init"); err != nil {
+			return nil, err
+		}
 		if err = j.writeAtomic("next", []byte("0\n"), false); err != nil {
 			return nil, err
+		}
+		if err = j.dir.Close(); err != nil {
+			j.dir = nil
+			return nil, fmt.Errorf("close initialization directory: %w", err)
+		}
+		j.dir = nil
+		if err = unix.Renameat(int(proofDir.Fd()), ".cleanup-init", int(proofDir.Fd()), "cleanup"); err != nil {
+			return nil, fmt.Errorf("publish cleanup directory: %w", err)
 		}
 		if err = proofDir.Sync(); err != nil {
 			return nil, fmt.Errorf("sync proof directory: %w", err)
 		}
+	} else if inspectErr != nil {
+		return nil, fmt.Errorf("inspect cleanup directory: %w", inspectErr)
+	}
+	if err = j.openDirectory("cleanup"); err != nil {
+		return nil, err
 	}
 	if err = j.removeTemps(); err != nil {
 		return nil, err
@@ -93,6 +105,61 @@ func openJournal(work, proof string) (_ *journal, result error) {
 		return nil, err
 	}
 	return j, nil
+}
+
+func (j *journal) openDirectory(name string) error {
+	path := filepath.Join(j.work, "proof", j.proof, name)
+	checked, err := frameworkbuild.CheckedDirectory(path)
+	if err != nil || checked != path {
+		return releaseverify.ErrUnsafePath
+	}
+	fd, err := unix.Openat(int(j.proofDir.Fd()), name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return fmt.Errorf("open journal directory: %w", err)
+	}
+	j.dir = os.NewFile(uintptr(fd), "journal directory")
+	return releaseverify.ValidatePrivateDirectory(j.dir)
+}
+
+func (j *journal) discardInitialization() error {
+	var st unix.Stat_t
+	err := unix.Fstatat(int(j.proofDir.Fd()), ".cleanup-init", &st, unix.AT_SYMLINK_NOFOLLOW)
+	if errors.Is(err, unix.ENOENT) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("inspect journal initialization: %w", err)
+	}
+	if err = j.openDirectory(".cleanup-init"); err != nil {
+		return err
+	}
+	if err = j.removeTemps(); err != nil {
+		return err
+	}
+	names, err := j.list()
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		if name != "next" {
+			return fmt.Errorf("invalid journal initialization")
+		}
+		if _, err = j.read(name); err != nil {
+			return err
+		}
+		if err = unix.Unlinkat(int(j.dir.Fd()), name, 0); err != nil {
+			return fmt.Errorf("remove initialization file: %w", err)
+		}
+	}
+	if err = j.dir.Close(); err != nil {
+		j.dir = nil
+		return fmt.Errorf("close initialization directory: %w", err)
+	}
+	j.dir = nil
+	if err = unix.Unlinkat(int(j.proofDir.Fd()), ".cleanup-init", unix.AT_REMOVEDIR); err != nil {
+		return fmt.Errorf("remove initialization directory: %w", err)
+	}
+	return j.proofDir.Sync()
 }
 
 func (j *journal) close() error {

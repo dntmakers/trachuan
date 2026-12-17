@@ -47,6 +47,10 @@ func TestSession_DrainsAfterProcessCrash(t *testing.T) {
 				t.Fatal("reserve child slot")
 			}
 			entry, err := newEntry(input.Work, input.Proof, input.Release, input.Attempt, slot)
+			if err != nil {
+				t.Fatal("create child identity")
+			}
+			entry.Cluster, err = stagebuild.DatabaseClusterID(t.Context(), cfg)
 			if err != nil || journal.record(entry) != nil {
 				t.Fatal("record child journal")
 			}
