@@ -15,36 +15,52 @@ const transactionSettingsSQL = `SELECT set_config('statement_timeout','2000',tru
  set_config('plan_cache_mode','force_custom_plan',true),set_config('enable_seqscan','off',true),
  set_config('enable_indexscan','on',true),set_config('enable_bitmapscan','on',true)`
 
-func (e *Engine) Search(ctx context.Context, request Request, caller Caller) (Response, error) {
-	return e.search(ctx, request, caller, nil)
+type searchRun struct {
+	response   Response
+	request    Request
+	projection projection
+	ids        []int64
+	pins       []ranked
+	vector     []float32
+	ranks      rankResult
+	position   int
+	lookup     bool
+	whole      bool
+	threshold  float64
 }
 
-func (e *Engine) search(ctx context.Context, request Request, caller Caller, observation *calibrationObservation) (Response, error) {
+func (e *Engine) Search(ctx context.Context, request Request, caller Caller) (Response, error) {
+	run, err := e.search(ctx, request, caller, nil)
+	return run.response, err
+}
+
+func (e *Engine) search(ctx context.Context, request Request, caller Caller, observation *calibrationObservation) (searchRun, error) {
 	p := e.project(caller)
 	if observation != nil && observation.entitled {
 		p.licensedPath = true
 	}
-	response := Response{Release: e.release, AccessSetVersion: p.version, AccessUnavailable: caller.AccessUnavailable}
+	run := searchRun{response: Response{Release: e.release, AccessSetVersion: p.version, AccessUnavailable: caller.AccessUnavailable}}
+	response := &run.response
 	r, err := e.validate(request)
 	if err != nil {
-		return response, err
+		return run, err
 	}
 	position, err := e.cursorPosition(r.Cursor, r, p)
 	if err != nil {
-		return response, err
+		return run, err
 	}
 	if e.db == nil || e.embedder == nil {
-		return response, ErrUnavailable
+		return run, ErrUnavailable
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	tx, err := e.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
-		return response, ErrUnavailable
+		return run, ErrUnavailable
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
 	if _, err = tx.Exec(ctx, transactionSettingsSQL); err != nil {
-		return response, ErrUnavailable
+		return run, ErrUnavailable
 	}
 	ids := e.selectVersions(r)
 	if p.licensedPath {
@@ -52,65 +68,72 @@ func (e *Engine) search(ctx context.Context, request Request, caller Caller, obs
 	}
 	controls := e.controlsFor(ids)
 	rankedHits := e.lookup(r.Query, controls)
-	lookup := len(rankedHits) > 0
-	if !lookup {
-		var pins []ranked
+	whole := len(rankedHits) > 0
+	lookup := whole
+	var pins []ranked
+	var vector []float32
+	var ranks rankResult
+	if whole {
+		ranks = rankResult{hits: rankedHits}
+	} else {
 		scanControls := controls
 		if p.licensedPath {
 			pins = e.terminalPins(r.Query, controls)
 		} else {
 			scanControls = e.controlsFor(e.selectVersions(Request{}))
 		}
-		vector, embedErr := e.embed(ctx, r.Query)
+		embedded, embedErr := e.embed(ctx, r.Query)
 		if embedErr != nil {
-			return response, embedErr
+			return run, embedErr
 		}
-		chunks, collectErr := e.collect(ctx, tx, p, vector.Values, r.Query, scanControls)
+		vector = embedded.Values
+		chunks, collectErr := e.collect(ctx, tx, p, vector, r.Query, scanControls)
 		if collectErr != nil {
-			return response, collectErr
+			return run, collectErr
 		}
 		if p.licensedPath {
-			rankedHits = prependPins(pins, e.rankLicensed(chunks, controls))
+			ranks = e.rankLicensed(chunks, controls)
+			ranks.hits = prependPins(pins, ranks.hits)
 			lookup = len(pins) > 0
 		} else {
-			rankedHits = e.rankFiltered(chunks, scanControls, controls)
+			ranks = e.rankFiltered(chunks, scanControls, controls)
 		}
 		if ctx.Err() != nil {
-			return response, ErrUnavailable
+			return run, ErrUnavailable
 		}
+		rankedHits = ranks.hits
 	}
+	var threshold float64
 	if observation != nil {
 		observation.lookup = lookup
 		if !lookup && len(rankedHits) > 0 {
 			observation.cosine = &rankedHits[0].cosine
 		}
 	} else if !lookup {
-		if p.licensedPath {
-			abstainBelow(&response, rankedHits, *e.recipe.Abstention.EntitledThreshold)
-		} else {
-			e.abstention(&response, rankedHits)
-		}
+		threshold = e.threshold(p.licensedPath)
+		abstainBelow(response, rankedHits, threshold)
 	}
 	if position > len(rankedHits) {
-		return response, ErrInvalidRequest
+		return run, ErrInvalidRequest
 	}
 	page := rankedHits[position:min(len(rankedHits), position+r.Limit)]
 	hits, frameworks, err := e.hydrate(ctx, tx, page, controls, p)
 	if err != nil {
-		return response, err
+		return run, err
 	}
 	gaps, err := e.searchGaps(ctx, tx, ids, p)
 	if err != nil {
-		return response, err
+		return run, err
 	}
 	if tx.Commit(ctx) != nil {
-		return response, ErrUnavailable
+		return run, ErrUnavailable
 	}
 	response.Hits, response.Frameworks, response.Gaps = hits, frameworks, gaps
 	if next := position + len(page); next < len(rankedHits) {
 		response.NextCursor = e.encodeCursor(r, p, next)
 	}
-	return response, nil
+	run.request, run.projection, run.ids, run.pins, run.vector, run.ranks, run.position, run.lookup, run.whole, run.threshold = r, p, ids, pins, vector, ranks, position, lookup, whole, threshold
+	return run, nil
 }
 
 func (e *Engine) lookup(query string, controls map[int64]*control) []ranked {

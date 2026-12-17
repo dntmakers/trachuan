@@ -247,6 +247,7 @@ func TestProof_StubSelectionRejectsInvalidGraph(t *testing.T) {
 	for _, tc := range []struct{ name, test, graph, want string }{
 		{"untagged missing", "TestCorpus_ExcludesFrameworksProof", `{"ImportPath":"example.invalid/other","Dir":"/invented","GoFiles":["other.go"]}`, "proof stub not selected"},
 		{"tagged present", "TestCorpus_IncludesFrameworksProof", `{"ImportPath":"danny.vn/trachuan/internal/frameworks/proof"}` + "\n" + `{"ImportPath":"danny.vn/trachuan/apps/corpus/internal/cli","GoFiles":["frameworks_proof_enabled.go","frameworks_proof_disabled.go"]}`, "proof stub selected"},
+		{"tagged adapter missing", "TestCorpus_IncludesFrameworksProof", `{"ImportPath":"danny.vn/trachuan/internal/frameworks/proof"}` + "\n" + `{"ImportPath":"danny.vn/trachuan/apps/corpus/internal/cli","GoFiles":["frameworks_proof_enabled.go"]}` + "\n" + `{"ImportPath":"danny.vn/trachuan/internal/frameworks/serve","Dir":"/invented","GoFiles":["search.go"]}`, "tagged proof adapter missing"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -293,10 +294,27 @@ func TestCorpus_ExcludesFrameworksProof(t *testing.T) {
 }
 
 func TestCorpus_IncludesFrameworksProof(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", "..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter := make(map[string]bool)
+	for _, name := range proof.ImplementationFiles() {
+		if strings.HasPrefix(name, "internal/frameworks/serve/") {
+			adapter[filepath.Join(root, filepath.FromSlash(name))] = false
+		}
+	}
 	foundPackage, foundHandler := false, false
 	for _, p := range proofPackages(t, "frameworksproof") {
 		if p.ImportPath == "danny.vn/trachuan/internal/frameworks/proof" {
 			foundPackage = true
+		}
+		if p.ImportPath == "danny.vn/trachuan/internal/frameworks/serve" {
+			for _, name := range append(p.GoFiles, p.CgoFiles...) {
+				if _, listed := adapter[filepath.Join(p.Dir, name)]; listed {
+					adapter[filepath.Join(p.Dir, name)] = true
+				}
+			}
 		}
 		if p.ImportPath == "danny.vn/trachuan/apps/corpus/internal/cli" {
 			for _, name := range append(p.GoFiles, p.CgoFiles...) {
@@ -311,5 +329,13 @@ func TestCorpus_IncludesFrameworksProof(t *testing.T) {
 	}
 	if !foundPackage || !foundHandler {
 		t.Fatal("tagged proof handler missing")
+	}
+	if len(adapter) == 0 {
+		t.Fatal("tagged proof adapter missing: none listed")
+	}
+	for name, selected := range adapter {
+		if !selected {
+			t.Fatalf("tagged proof adapter missing: %s", name)
+		}
 	}
 }
