@@ -51,7 +51,7 @@ func allowedRankControls(e *Engine, controls map[int64]*control, filters map[str
 
 func TestRanking_FilterKeepsEighthGlobalHit(t *testing.T) {
 	e, chunks, controls := filterRankFixture()
-	open := e.rank(chunks, controls)
+	open := e.rank(chunks, controls).hits
 	require.Equal(t, int64(9), open[7].controlID)
 	for _, filters := range []map[string][]string{
 		{"frameworks": {"fw-alpha"}},
@@ -61,7 +61,7 @@ func TestRanking_FilterKeepsEighthGlobalHit(t *testing.T) {
 		for _, hit := range open[:8] {
 			require.Contains(t, allowed, hit.controlID)
 		}
-		filtered := e.rankFiltered(chunks, controls, allowed)
+		filtered := e.rankFiltered(chunks, controls, allowed).hits
 		require.Equal(t, open[:8], filtered[:8])
 	}
 }
@@ -79,7 +79,7 @@ func TestRanking_FiltersNeverWorsenGlobalPositions(t *testing.T) {
 			}
 			for _, depth := range []int{1, 3, 9, 50} {
 				e.recipe.DenseDepth, e.recipe.LexicalDepth = depth, min(depth, 8)
-				open := e.rank(chunks, controls)
+				open := e.rank(chunks, controls).hits
 				for mask := 0; mask < 8; mask++ {
 					allowed := map[int64]*control{}
 					for id, c := range controls {
@@ -87,7 +87,7 @@ func TestRanking_FiltersNeverWorsenGlobalPositions(t *testing.T) {
 							allowed[id] = c
 						}
 					}
-					filtered := e.rankFiltered(chunks, controls, allowed)
+					filtered := e.rankFiltered(chunks, controls, allowed).hits
 					positions := map[int64]int{}
 					for i, hit := range filtered {
 						require.Contains(t, allowed, hit.controlID)
@@ -126,7 +126,7 @@ func TestRanking_FilterFillKeepsOrderScoresAndChunks(t *testing.T) {
 		{controlID: 6, chunkID: 61, cosine: .9, bm25: 9},
 	}
 	allowed := allowedRankControls(e, controls, map[string][]string{"frameworks": {"fw-alpha"}})
-	got := e.rankFiltered(chunks, controls, allowed)
+	got := e.rankFiltered(chunks, controls, allowed).hits
 	require.Equal(t, []ranked{
 		{controlID: 1, chunkID: 11, score: 1.0 / 63, cosine: .8},
 		{controlID: 2, chunkID: 22, score: .5 / 63, cosine: .7, ordinal: 1},
@@ -134,7 +134,7 @@ func TestRanking_FilterFillKeepsOrderScoresAndChunks(t *testing.T) {
 		{controlID: 4, chunkID: 41, score: .5 / 63, cosine: .5},
 	}, got)
 	require.Equal(t, []ranked{{controlID: 4, chunkID: 41, score: 1.5 / 61, cosine: .5}},
-		e.rankFiltered(chunks, controls, map[int64]*control{4: controls[4]}))
+		e.rankFiltered(chunks, controls, map[int64]*control{4: controls[4]}).hits)
 }
 
 func TestRanking_FilterAbstentionUsesFirstListedCosine(t *testing.T) {
@@ -146,12 +146,12 @@ func TestRanking_FilterAbstentionUsesFirstListedCosine(t *testing.T) {
 	for _, depth := range []int{1, 2} {
 		e.recipe.DenseDepth, e.recipe.LexicalDepth = depth, depth
 		response := Response{}
-		e.abstention(&response, e.rankFiltered(chunks, controls, allowed))
+		abstainBelow(&response, e.rankFiltered(chunks, controls, allowed).hits, e.threshold(false))
 		require.True(t, response.Abstain)
 		require.Equal(t, "low_confidence", response.Reason)
 	}
 	response := Response{}
-	e.abstention(&response, e.rankFiltered(chunks, controls, nil))
+	abstainBelow(&response, e.rankFiltered(chunks, controls, nil).hits, e.threshold(false))
 	require.True(t, response.Abstain)
 	require.Equal(t, "no_hits", response.Reason)
 }
@@ -169,12 +169,12 @@ func TestRanking_FilterAbstainsBeforeHigherCosineFill(t *testing.T) {
 		{controlID: 3, chunkID: 31, cosine: .99},
 	}
 	allowed := allowedRankControls(e, controls, map[string][]string{"frameworks": {"fw-alpha"}})
-	hits := e.rankFiltered(chunks, controls, allowed)
+	hits := e.rankFiltered(chunks, controls, allowed).hits
 	require.Len(t, hits, 2)
 	require.Equal(t, int64(1), hits[0].controlID)
 	require.Equal(t, int64(2), hits[1].controlID)
 	response := Response{}
-	e.abstention(&response, hits)
+	abstainBelow(&response, hits, e.threshold(false))
 	require.True(t, response.Abstain)
 	require.Equal(t, "low_confidence", response.Reason)
 }

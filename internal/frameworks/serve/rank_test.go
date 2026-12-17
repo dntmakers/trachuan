@@ -33,7 +33,7 @@ func TestRanking_OneGlobalFusionAndBestPermittedCosine(t *testing.T) {
 		{chunkID: 3, controlID: 20, cosine: .9, bm25: 2},
 		{chunkID: 4, controlID: 30, cosine: .9, bm25: 2},
 	}
-	ranked := e.rank(chunks, controls)
+	ranked := e.rank(chunks, controls).hits
 	require.Len(t, ranked, 3)
 	require.Equal(t, int64(10), ranked[0].controlID)
 	require.Equal(t, int64(20), ranked[1].controlID)
@@ -44,7 +44,7 @@ func TestRanking_OneGlobalFusionAndBestPermittedCosine(t *testing.T) {
 	require.Equal(t, int64(2), ranked[0].chunkID)
 	e.recipe.DenseDepth = 1
 	e.recipe.LexicalDepth = 1
-	require.Len(t, e.rank(chunks, controls), 1)
+	require.Len(t, e.rank(chunks, controls).hits, 1)
 }
 
 func TestRanking_AbstentionUsesFirstFusedHit(t *testing.T) {
@@ -52,16 +52,16 @@ func TestRanking_AbstentionUsesFirstFusedHit(t *testing.T) {
 	e.recipe = rankRecipe()
 	controls := map[int64]*control{10: {id: 10, versionID: 1}, 20: {id: 20, versionID: 2}}
 	chunks := []candidate{{chunkID: 1, controlID: 10, cosine: .3, bm25: 10}, {chunkID: 2, controlID: 20, cosine: .99, bm25: 0}}
-	r := e.rank(chunks, controls)
+	r := e.rank(chunks, controls).hits
 	require.Equal(t, int64(10), r[0].controlID)
 	response := Response{}
-	e.abstention(&response, r)
+	abstainBelow(&response, r, e.threshold(false))
 	require.True(t, response.Abstain)
 	require.Equal(t, "low_confidence", response.Reason)
 	r[0].cosine = *e.recipe.Abstention.Threshold
-	e.abstention(&response, r)
+	abstainBelow(&response, r, e.threshold(false))
 	require.False(t, response.Abstain)
-	e.abstention(&response, nil)
+	abstainBelow(&response, nil, e.threshold(false))
 	require.True(t, response.Abstain)
 	require.Equal(t, "no_hits", response.Reason)
 }
@@ -72,7 +72,7 @@ func TestRanking_TiesIgnoreDatabaseChunkIDs(t *testing.T) {
 	controls := map[int64]*control{10: {id: 10, versionID: 1, order: []int{1, 2}}, 20: {id: 20, versionID: 1, order: []int{1, 1}}}
 	for _, ids := range [][2]int64{{1, 999}, {1000, 1}} {
 		chunks := []candidate{{chunkID: ids[0], controlID: 10, cosine: .8, bm25: 3}, {chunkID: ids[1], controlID: 20, cosine: .8, bm25: 3}}
-		r := e.rank(chunks, controls)
+		r := e.rank(chunks, controls).hits
 		require.Equal(t, int64(20), r[0].controlID)
 		require.Equal(t, int64(10), r[1].controlID)
 	}
