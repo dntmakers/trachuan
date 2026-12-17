@@ -43,7 +43,11 @@ func buildBenchFixture(b *testing.B, recipeVersion int) *Engine {
 	if err = execFixture(ctx, admin, "COMMENT ON DATABASE "+pgx.Identifier{frameworkName}.Sanitize()+" IS '{\"run_key\":\""+runKey+"\"}'"); err != nil {
 		b.Fatal(err)
 	}
-	b.Cleanup(func() { _, _ = testpg.DropMarkedCorpus(ctx, admin, frameworkName, runKey) })
+	b.Cleanup(func() {
+		if dropped, dropErr := testpg.DropMarkedCorpus(ctx, admin, frameworkName, runKey); dropErr != nil || !dropped {
+			b.Errorf("drop benchmark database: dropped=%v err=%v", dropped, dropErr)
+		}
+	})
 	base.Path = "/" + frameworkName
 	conn, err := pgx.Connect(ctx, base.String())
 	if err != nil {
