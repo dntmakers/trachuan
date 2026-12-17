@@ -2,95 +2,44 @@ package chunk
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io"
-	"net"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
+	"danny.vn/trachuan/apps/corpus/internal/pgfake"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func chunkFixtureDB(t *testing.T, fetched, extracted artifact.Result, recipe string) *pgxpool.Pool {
-	t.Helper()
-	cfg, err := pgxpool.ParseConfig("host=127.0.0.1 user=fixture dbname=fixture sslmode=disable pool_max_conns=1")
-	if err != nil {
+func TestChunkFixturePing(t *testing.T) {
+	if err := chunkFixtureDB(t, artifact.Result{}, artifact.Result{}, "").Ping(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
-	var workers sync.WaitGroup
-	cfg.ConnConfig.DialFunc = func(context.Context, string, string) (net.Conn, error) {
-		client, server := net.Pipe()
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
-			defer func() { _ = server.Close() }()
-			if serveErr := serveChunkFixture(server, fetched, extracted, recipe); serveErr != nil && !errors.Is(serveErr, io.EOF) && !errors.Is(serveErr, net.ErrClosed) {
-				t.Errorf("fixture: %v", serveErr)
-			}
-		}()
-		return client, nil
-	}
-	db, err := pgxpool.NewWithConfig(context.Background(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close(); workers.Wait() })
-	return db
 }
 
-func serveChunkFixture(conn net.Conn, fetched, extracted artifact.Result, recipe string) error {
-	backend := pgproto3.NewBackend(conn, conn)
-	if _, err := backend.ReceiveStartupMessage(); err != nil {
-		return err
-	}
-	backend.Send(&pgproto3.AuthenticationOk{})
-	backend.Send(&pgproto3.ParameterStatus{Name: "server_version", Value: "18.0"})
-	backend.Send(&pgproto3.ParameterStatus{Name: "standard_conforming_strings", Value: "on"})
-	backend.Send(&pgproto3.ParameterStatus{Name: "client_encoding", Value: "UTF8"})
-	backend.Send(&pgproto3.ReadyForQuery{TxStatus: 'I'})
-	if err := backend.Flush(); err != nil {
-		return err
-	}
-	for {
-		message, err := backend.Receive()
-		if err != nil {
-			return err
+func chunkFixtureDB(t *testing.T, fetched, extracted artifact.Result, recipe string) *pgxpool.Pool {
+	t.Helper()
+	return pgfake.New(t, func(backend *pgproto3.Backend, query string) error {
+		if !strings.HasPrefix(query, "-- name: GetChunkInput :one") {
+			return fmt.Errorf("unexpected query")
 		}
-		switch query := message.(type) {
-		case *pgproto3.Terminate:
-			return nil
-		case *pgproto3.Query:
-			if !strings.HasPrefix(query.String, "-- name: GetChunkInput :one") {
-				return fmt.Errorf("unexpected query")
-			}
-			values := []string{fetched.Path, fetched.SHA256, extracted.Path, extracted.SHA256, extracted.InputHash, recipe, "vn:vbpl:1", "vn:vbpl:1"}
-			fields := make([]pgproto3.FieldDescription, len(values))
-			data := make([][]byte, len(values))
-			for i, value := range values {
-				fields[i] = pgproto3.FieldDescription{Name: []byte(fmt.Sprintf("col%d", i)), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1}
-				data[i] = []byte(value)
-			}
-			backend.Send(&pgproto3.RowDescription{Fields: fields})
-			backend.Send(&pgproto3.DataRow{Values: data})
-			backend.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")})
-			backend.Send(&pgproto3.ReadyForQuery{TxStatus: 'I'})
-			if err = backend.Flush(); err != nil {
-				return err
-			}
-		default:
-			return fmt.Errorf("unexpected protocol message %T", message)
+		values := []string{fetched.Path, fetched.SHA256, extracted.Path, extracted.SHA256, extracted.InputHash, recipe, "vn:vbpl:1", "vn:vbpl:1"}
+		fields := make([]pgproto3.FieldDescription, len(values))
+		data := make([][]byte, len(values))
+		for i, value := range values {
+			fields[i] = pgproto3.FieldDescription{Name: []byte(fmt.Sprintf("col%d", i)), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1}
+			data[i] = []byte(value)
 		}
-	}
+		backend.Send(&pgproto3.RowDescription{Fields: fields})
+		backend.Send(&pgproto3.DataRow{Values: data})
+		backend.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")})
+		return nil
+	})
 }
 
 func TestChunkProcessUsesVerifiedRecipeContract(t *testing.T) {

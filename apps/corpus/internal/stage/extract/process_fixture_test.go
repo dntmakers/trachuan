@@ -2,21 +2,23 @@ package extract
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io"
-	"net"
 	"strings"
-	"sync"
 	"testing"
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
+	"danny.vn/trachuan/apps/corpus/internal/pgfake"
 	"danny.vn/trachuan/apps/corpus/internal/store"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+func TestProcessFixturePing(t *testing.T) {
+	if err := processFixtureDB(t, artifact.Result{}).Ping(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func processFixtureDB(t *testing.T, fetch artifact.Result) *pgxpool.Pool {
 	return processFixtureDBWithRow(t, fetch, nil)
@@ -24,113 +26,59 @@ func processFixtureDB(t *testing.T, fetch artifact.Result) *pgxpool.Pool {
 
 func processFixtureDBWithRow(t *testing.T, fetch artifact.Result, row *store.GetRunOCRSelectionRow) *pgxpool.Pool {
 	t.Helper()
-	cfg, err := pgxpool.ParseConfig("host=127.0.0.1 user=fixture dbname=fixture sslmode=disable pool_max_conns=1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
-	var workers sync.WaitGroup
-	cfg.ConnConfig.DialFunc = func(context.Context, string, string) (net.Conn, error) {
-		client, server := net.Pipe()
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
-			defer func() { _ = server.Close() }()
-			if serveErr := serveProcessFixture(server, fetch, row); serveErr != nil && !errors.Is(serveErr, io.EOF) && !errors.Is(serveErr, net.ErrClosed) {
-				t.Errorf("process query fixture: %v", serveErr)
+	return pgfake.New(t, func(backend *pgproto3.Backend, query string) error {
+		switch {
+		case strings.HasPrefix(query, "-- name: GetExtractInput :one"):
+			backend.Send(&pgproto3.RowDescription{Fields: []pgproto3.FieldDescription{
+				{Name: []byte("path"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+				{Name: []byte("sha256"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+			}})
+			backend.Send(&pgproto3.DataRow{Values: [][]byte{[]byte(fetch.Path), []byte(fetch.SHA256)}})
+			backend.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")})
+		case strings.HasPrefix(query, "-- name: ListComponentFetchInventory :many"):
+			backend.Send(&pgproto3.RowDescription{Fields: []pgproto3.FieldDescription{
+				{Name: []byte("item_key"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+				{Name: []byte("state"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+				{Name: []byte("artifact_id"), DataTypeOID: pgtype.Int8OID, DataTypeSize: 8, TypeModifier: -1},
+				{Name: []byte("item_input_hash"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+				{Name: []byte("item_recipe_hash"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+				{Name: []byte("artifact_stage"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+				{Name: []byte("artifact_item_key"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+				{Name: []byte("artifact_input_hash"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+				{Name: []byte("artifact_recipe_hash"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+				{Name: []byte("path"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+				{Name: []byte("sha256"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+			}})
+			if fetch.SHA256 != "" {
+				inputHash := fetch.InputHash
+				if inputHash == "" {
+					inputHash = strings.Repeat("a", 64)
+				}
+				recipe := strings.Repeat("b", 64)
+				backend.Send(&pgproto3.DataRow{Values: [][]byte{[]byte("vn:vbpl:1"), []byte("done"), []byte("1"), []byte(inputHash), []byte(recipe), []byte("fetch"), []byte("vn:vbpl:1"), []byte(inputHash), []byte(recipe), []byte(fetch.Path), []byte(fetch.SHA256)}})
 			}
-		}()
-		return client, nil
-	}
-	db, err := pgxpool.NewWithConfig(context.Background(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close(); workers.Wait() })
-	return db
-}
-
-func serveProcessFixture(conn net.Conn, fetch artifact.Result, row *store.GetRunOCRSelectionRow) error {
-	backend := pgproto3.NewBackend(conn, conn)
-	if _, err := backend.ReceiveStartupMessage(); err != nil {
-		return err
-	}
-	backend.Send(&pgproto3.AuthenticationOk{})
-	for key, value := range map[string]string{"server_version": "18.0", "client_encoding": "UTF8", "standard_conforming_strings": "on"} {
-		backend.Send(&pgproto3.ParameterStatus{Name: key, Value: value})
-	}
-	backend.Send(&pgproto3.BackendKeyData{ProcessID: 1, SecretKey: []byte{0, 0, 0, 1}})
-	backend.Send(&pgproto3.ReadyForQuery{TxStatus: 'I'})
-	if err := backend.Flush(); err != nil {
-		return err
-	}
-	for {
-		message, err := backend.Receive()
-		if err != nil {
-			return err
-		}
-		switch message := message.(type) {
-		case *pgproto3.Terminate:
-			return nil
-		case *pgproto3.Query:
-			switch {
-			case strings.HasPrefix(message.String, "-- name: GetExtractInput :one"):
-				backend.Send(&pgproto3.RowDescription{Fields: []pgproto3.FieldDescription{
-					{Name: []byte("path"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
-					{Name: []byte("sha256"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
-				}})
-				backend.Send(&pgproto3.DataRow{Values: [][]byte{[]byte(fetch.Path), []byte(fetch.SHA256)}})
-				backend.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")})
-			case strings.HasPrefix(message.String, "-- name: ListComponentFetchInventory :many"):
-				backend.Send(&pgproto3.RowDescription{Fields: []pgproto3.FieldDescription{
-					{Name: []byte("item_key"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
-					{Name: []byte("state"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
-					{Name: []byte("artifact_id"), DataTypeOID: pgtype.Int8OID, DataTypeSize: 8, TypeModifier: -1},
-					{Name: []byte("item_input_hash"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
-					{Name: []byte("item_recipe_hash"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
-					{Name: []byte("artifact_stage"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
-					{Name: []byte("artifact_item_key"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
-					{Name: []byte("artifact_input_hash"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
-					{Name: []byte("artifact_recipe_hash"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
-					{Name: []byte("path"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
-					{Name: []byte("sha256"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
-				}})
-				if fetch.SHA256 != "" {
-					inputHash := fetch.InputHash
-					if inputHash == "" {
-						inputHash = strings.Repeat("a", 64)
-					}
-					recipe := strings.Repeat("b", 64)
-					backend.Send(&pgproto3.DataRow{Values: [][]byte{[]byte("vn:vbpl:1"), []byte("done"), []byte("1"), []byte(inputHash), []byte(recipe), []byte("fetch"), []byte("vn:vbpl:1"), []byte(inputHash), []byte(recipe), []byte(fetch.Path), []byte(fetch.SHA256)}})
-				}
-				backend.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")})
-			case strings.HasPrefix(message.String, "-- name: ListExtractInputs :many"):
-				backend.Send(&pgproto3.RowDescription{Fields: []pgproto3.FieldDescription{
-					{Name: []byte("item_key"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
-					{Name: []byte("sha256"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
-				}})
-				if fetch.SHA256 != "" {
-					backend.Send(&pgproto3.DataRow{Values: [][]byte{[]byte("vn:vbpl:1"), []byte(fetch.SHA256)}})
-				}
-				backend.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")})
-			case strings.HasPrefix(message.String, "-- name: GetRunOCRSelection :one"):
-				if row == nil {
-					backend.Send(&pgproto3.RowDescription{})
-					backend.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT 0")})
-				} else {
-					sendFixtureSelection(backend, *row)
-				}
-			default:
-				return fmt.Errorf("unexpected query")
+			backend.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")})
+		case strings.HasPrefix(query, "-- name: ListExtractInputs :many"):
+			backend.Send(&pgproto3.RowDescription{Fields: []pgproto3.FieldDescription{
+				{Name: []byte("item_key"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+				{Name: []byte("sha256"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+			}})
+			if fetch.SHA256 != "" {
+				backend.Send(&pgproto3.DataRow{Values: [][]byte{[]byte("vn:vbpl:1"), []byte(fetch.SHA256)}})
 			}
-			backend.Send(&pgproto3.ReadyForQuery{TxStatus: 'I'})
-			if err = backend.Flush(); err != nil {
-				return err
+			backend.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")})
+		case strings.HasPrefix(query, "-- name: GetRunOCRSelection :one"):
+			if row == nil {
+				backend.Send(&pgproto3.RowDescription{})
+				backend.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT 0")})
+			} else {
+				sendFixtureSelection(backend, *row)
 			}
 		default:
-			return fmt.Errorf("unexpected protocol message %T", message)
+			return fmt.Errorf("unexpected query")
 		}
-	}
+		return nil
+	})
 }
 
 func sendFixtureSelection(backend *pgproto3.Backend, row store.GetRunOCRSelectionRow) {
