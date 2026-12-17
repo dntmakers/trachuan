@@ -3971,6 +3971,14 @@
           "max_rank": 4
         },
         {
+          "handle": "fw:cisbenchrhel-c:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
+          "handle": "fw:cisbenchubuntu-a:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
           "handle": "fw:cisbenchubuntu-b:v1.0.0#1.1",
           "max_rank": 4
         },
@@ -3990,6 +3998,14 @@
       "targets": [
         {
           "handle": "fw:cisbenchrhel-b:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
+          "handle": "fw:cisbenchrhel-c:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
+          "handle": "fw:cisbenchubuntu-a:v1.0.0#1.1",
           "max_rank": 4
         },
         {
@@ -4015,6 +4031,14 @@
           "max_rank": 4
         },
         {
+          "handle": "fw:cisbenchrhel-c:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
+          "handle": "fw:cisbenchubuntu-a:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
           "handle": "fw:cisbenchubuntu-b:v1.0.0#1.1",
           "max_rank": 4
         },
@@ -4037,6 +4061,14 @@
           "max_rank": 4
         },
         {
+          "handle": "fw:cisbenchrhel-c:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
+          "handle": "fw:cisbenchubuntu-a:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
           "handle": "fw:cisbenchubuntu-b:v1.0.0#1.1",
           "max_rank": 4
         },
@@ -4056,6 +4088,14 @@
       "targets": [
         {
           "handle": "fw:cisbenchrhel-b:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
+          "handle": "fw:cisbenchrhel-c:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
+          "handle": "fw:cisbenchubuntu-a:v1.0.0#1.1",
           "max_rank": 4
         },
         {
@@ -4085,6 +4125,14 @@
           "max_rank": 8
         },
         {
+          "handle": "fw:cisbencheks-b:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
+          "handle": "fw:cisbenchaks-a:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
           "handle": "fw:cisbenchoke-a:v1.0.0#1.1",
           "max_rank": 8
         }
@@ -4104,6 +4152,14 @@
         },
         {
           "handle": "fw:cisbencheks-a:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
+          "handle": "fw:cisbencheks-b:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
+          "handle": "fw:cisbenchaks-a:v1.0.0#1.1",
           "max_rank": 8
         },
         {
@@ -4129,6 +4185,14 @@
           "max_rank": 8
         },
         {
+          "handle": "fw:cisbencheks-b:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
+          "handle": "fw:cisbenchaks-a:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
           "handle": "fw:cisbenchoke-a:v1.0.0#1.1",
           "max_rank": 8
         }
@@ -4151,6 +4215,14 @@
           "max_rank": 8
         },
         {
+          "handle": "fw:cisbencheks-b:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
+          "handle": "fw:cisbenchaks-a:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
           "handle": "fw:cisbenchoke-a:v1.0.0#1.1",
           "max_rank": 8
         }
@@ -4170,6 +4242,14 @@
         },
         {
           "handle": "fw:cisbencheks-a:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
+          "handle": "fw:cisbencheks-b:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
+          "handle": "fw:cisbenchaks-a:v1.0.0#1.1",
           "max_rank": 8
         },
         {

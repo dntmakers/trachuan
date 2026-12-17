@@ -25,7 +25,10 @@ var (
 	growthVersionPattern = regexp.MustCompile(`^[0-9a-z]+([.+-][0-9a-z]+)*$`)
 )
 
-func DecodeGrowthFixture(raw []byte) (GrowthFixture, error) {
+func DecodeGrowthFixture(raw []byte, expectedEmbedder string) (GrowthFixture, error) {
+	if expectedEmbedder != GrowthEmbedderSynthetic && expectedEmbedder != GrowthEmbedderService {
+		return GrowthFixture{}, fmt.Errorf("invalid expected embedder %q", expectedEmbedder)
+	}
 	if _, err := exactjson.Object(raw); err != nil {
 		return GrowthFixture{}, fmt.Errorf("decode growth fixture: %w", err)
 	}
@@ -43,6 +46,9 @@ func DecodeGrowthFixture(raw []byte) (GrowthFixture, error) {
 	}
 	if !exactjson.MatchesJSON(raw, f) {
 		return GrowthFixture{}, fmt.Errorf("decode growth fixture: key or type mismatch")
+	}
+	if f.Embedder != expectedEmbedder {
+		return GrowthFixture{}, fmt.Errorf("growth fixture embedder %q does not match expected %q", f.Embedder, expectedEmbedder)
 	}
 	if err := validateGrowthFixture(f); err != nil {
 		return GrowthFixture{}, err
@@ -120,7 +126,7 @@ func validateGrowthFixture(f GrowthFixture) error {
 	if err != nil {
 		return err
 	}
-	return validateGrowthExpectations(f.Expectations, probesByID, prefixInfo)
+	return validateGrowthExpectations(f.Expectations, probesByID, prefixInfo, editionsByID, controlsByEdition)
 }
 
 type validatedPrefix struct {

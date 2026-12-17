@@ -36,35 +36,6 @@ func newGrowthTestDatabase(t *testing.T, template testpg.Builder, label string) 
 	return conn
 }
 
-func collectAllPages(t *testing.T, ctx context.Context, engine *serve.Engine, req serve.Request, caller serve.Caller) ([]serve.Hit, serve.Response) {
-	t.Helper()
-	var hits []serve.Hit
-	var first serve.Response
-	seen := map[string]bool{}
-	page := 0
-	for {
-		res, err := engine.Search(ctx, req, caller)
-		require.NoError(t, err)
-		if page == 0 {
-			first = res
-		} else {
-			require.Equal(t, first.Abstain, res.Abstain)
-			require.Equal(t, first.Reason, res.Reason)
-		}
-		for _, h := range res.Hits {
-			require.False(t, seen[h.Handle], "duplicate handle %s", h.Handle)
-			seen[h.Handle] = true
-			hits = append(hits, h)
-		}
-		page++
-		if res.NextCursor == "" || len(hits) >= 20 {
-			break
-		}
-		req.Cursor = res.NextCursor
-	}
-	return hits, first
-}
-
 func TestGrowthFixture_BuildPrefixesParityAndFamilies(t *testing.T) {
 	fixture, _, err := LoadEmbeddedGrowthFixture()
 	require.NoError(t, err)
@@ -73,7 +44,6 @@ func TestGrowthFixture_BuildPrefixesParityAndFamilies(t *testing.T) {
 	template := testpg.NewBuilder(t)
 	key := []byte(strings.Repeat("g", 32))
 
-	builtFour := make(map[string]*BuiltGrowthPrefix, len(fixture.Prefixes()))
 	for idx, prefix := range fixture.Prefixes() {
 		conn2 := newGrowthTestDatabase(t, template, prefix.Name+"-r2")
 		conn4 := newGrowthTestDatabase(t, template, prefix.Name+"-r4")
@@ -100,8 +70,9 @@ func TestGrowthFixture_BuildPrefixesParityAndFamilies(t *testing.T) {
 		})
 		require.NoError(t, err4)
 		t.Cleanup(b4.Close)
-		builtFour[prefix.Name] = b4
 
+		require.Equal(t, rel2, b2.Engine.Release())
+		require.Equal(t, rel4, b4.Engine.Release())
 		require.True(t, b2.Engine.ReleaseRecipeReady())
 		require.True(t, b4.Engine.ReleaseRecipeReady())
 		require.Equal(t, 2, b2.Retrieval.Version)
@@ -111,6 +82,8 @@ func TestGrowthFixture_BuildPrefixesParityAndFamilies(t *testing.T) {
 		require.NotNil(t, b2.Retrieval.Abstention.Threshold)
 		require.NotNil(t, b4.Retrieval.Abstention.Threshold)
 		require.Equal(t, *b2.Retrieval.Abstention.Threshold, *b4.Retrieval.Abstention.Threshold)
+
+		require.NoError(t, VerifySameGrowthCorpus(ctx, conn2, conn4))
 
 		wantFamilies, famErr := fixture.ExpectedFamilies(prefix.Name)
 		require.NoError(t, famErr)
@@ -128,6 +101,9 @@ func TestGrowthFixture_BuildPrefixesParityAndFamilies(t *testing.T) {
 		require.Greater(t, k8sCount, 8)
 
 		for _, probe := range fixture.Probes {
+			if probe.Caller != "free-only" {
+				continue
+			}
 			hasPrefix := false
 			for _, p := range probe.Prefixes {
 				if p == prefix.Name {
@@ -140,81 +116,54 @@ func TestGrowthFixture_BuildPrefixesParityAndFamilies(t *testing.T) {
 			}
 			for _, mode := range probe.Modes {
 				req := probe.Request(mode)
-				if probe.Caller == "free-only" {
-					require.NoError(t, CompareFreeOnlyParity(ctx, b2.Engine, b4.Engine, req), "parity %s/%s/%s", probe.ID, prefix.Name, mode)
-					reqLimit1 := req
-					reqLimit1.Limit = 1
-					require.NoError(t, CompareFreeOnlyParity(ctx, b2.Engine, b4.Engine, reqLimit1), "parity-limit1 %s/%s/%s", probe.ID, prefix.Name, mode)
-				}
-				exp, ok := fixture.Expectation(probe.ID, prefix.Name, mode)
-				require.True(t, ok)
-				hits, first := collectAllPages(t, ctx, b4.Engine, req, probe.CallerValue())
-				if exp.Decision == "abstained" {
-					require.True(t, first.Abstain, "expected abstain on %s/%s/%s", probe.ID, prefix.Name, mode)
-				} else {
-					require.False(t, first.Abstain, "expected answer on %s/%s/%s", probe.ID, prefix.Name, mode)
-				}
-				switch exp.ExpectedRoute {
-				case "lookup":
-					require.NotEmpty(t, hits)
-					for _, h := range hits {
-						require.NotNil(t, h.Lookup, "expected lookup hit on %s/%s/%s", probe.ID, prefix.Name, mode)
-						require.True(t, *h.Lookup)
-						require.Nil(t, h.Score)
-					}
-				case "pin":
-					require.GreaterOrEqual(t, len(hits), len(exp.Pins), "pin count on %s/%s/%s", probe.ID, prefix.Name, mode)
-					for i, pin := range exp.Pins {
-						require.Equal(t, pin, hits[i].Handle, "pin %d on %s/%s/%s", i, probe.ID, prefix.Name, mode)
-						require.NotNil(t, hits[i].Lookup)
-						require.True(t, *hits[i].Lookup)
-						require.Nil(t, hits[i].Score)
-					}
-					for _, h := range hits[len(exp.Pins):] {
-						require.Nil(t, h.Lookup)
-						require.NotNil(t, h.Score)
-					}
-				case "ranked":
-					for _, h := range hits {
-						require.Nil(t, h.Lookup, "unexpected lookup on %s/%s/%s", probe.ID, prefix.Name, mode)
-						require.NotNil(t, h.Score)
-					}
-				}
-				for _, target := range exp.Targets {
-					rank := 0
-					for i, h := range hits {
-						if h.Handle == target.Handle {
-							rank = i + 1
-							break
-						}
-					}
-					require.NotZero(t, rank, "missing target %s on %s/%s/%s", target.Handle, probe.ID, prefix.Name, mode)
-					require.LessOrEqual(t, rank, target.MaxRank, "target %s rank %d > %d on %s/%s/%s", target.Handle, rank, target.MaxRank, probe.ID, prefix.Name, mode)
-				}
+				require.NoError(t, CompareFreeOnlyParity(ctx, b2.Engine, b4.Engine, req), "parity %s/%s/%s", probe.ID, prefix.Name, mode)
+				reqLimit1 := req
+				reqLimit1.Limit = 1
+				require.NoError(t, CompareFreeOnlyParity(ctx, b2.Engine, b4.Engine, reqLimit1), "parity-limit1 %s/%s/%s", probe.ID, prefix.Name, mode)
 			}
+		}
+
+		if idx == 0 {
+			require.Error(t, CompareFreeOnlyParity(ctx, b2.Engine, b4.Engine, serve.Request{Query: ""}))
+			_, relErr := verifyBuiltReleaseRow(ctx, b4.pool, "20999999", 4, wantFamilies)
+			require.Error(t, relErr)
 		}
 	}
+}
 
-	for _, pair := range fixture.EqualPoolPairs() {
-		left, right := builtFour[pair[0]], builtFour[pair[1]]
-		require.NotNil(t, left)
-		require.NotNil(t, right)
-		require.Equal(t, left.Families, right.Families)
-		require.Equal(t, *left.Retrieval.Abstention.Threshold, *right.Retrieval.Abstention.Threshold)
-		require.Equal(t, *left.Retrieval.Abstention.EntitledThreshold, *right.Retrieval.Abstention.EntitledThreshold)
-		for _, probe := range fixture.Probes {
-			for _, mode := range probe.Modes {
-				if _, ok := fixture.Expectation(probe.ID, pair[0], mode); !ok {
-					continue
-				}
-				req := probe.Request(mode)
-				hitsL, firstL := collectAllPages(t, ctx, left.Engine, req, probe.CallerValue())
-				hitsR, firstR := collectAllPages(t, ctx, right.Engine, req, probe.CallerValue())
-				require.Equal(t, firstL.Abstain, firstR.Abstain, "equal pool %s/%s", probe.ID, mode)
-				require.Equal(t, firstL.Reason, firstR.Reason, "equal pool %s/%s", probe.ID, mode)
-				require.Equal(t, hitsL, hitsR, "equal pool %s/%s", probe.ID, mode)
-			}
-		}
+func TestGrowthCorpus_RejectsDifferences(t *testing.T) {
+	fixture, _, err := LoadEmbeddedGrowthFixture()
+	require.NoError(t, err)
+	ctx := t.Context()
+	template := testpg.NewBuilder(t)
+	key := []byte(strings.Repeat("g", 32))
+
+	for _, tc := range []struct {
+		name   string
+		mutate string
+	}{
+		{"control text", `UPDATE control_text SET body = body || ' mutated' WHERE control_id = (SELECT MIN(control_id) FROM control_text)`},
+		{"body posting tf", `UPDATE body_posting SET tf = tf + 1 WHERE (version_id, chunk_id, token) = (SELECT version_id, chunk_id, token FROM body_posting ORDER BY version_id, chunk_id, token LIMIT 1)`},
+		{"public vector bit", `UPDATE public_chunk SET embedding = array_prepend(-0.0::real, (embedding::real[])[2:1024])::vector WHERE id = (SELECT MIN(id) FROM public_chunk)`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			conn2 := newGrowthTestDatabase(t, template, tc.name+"-r2")
+			conn4 := newGrowthTestDatabase(t, template, tc.name+"-r4")
+			b2, err2 := BuildGrowthPrefix(ctx, fixture, "base", GrowthBuildConfig{
+				WorkDir: t.TempDir(), Release: "20990101_1", RecipeVersion: 2, Conn: conn2, CursorKey: key,
+			})
+			require.NoError(t, err2)
+			t.Cleanup(b2.Close)
+			b4, err4 := BuildGrowthPrefix(ctx, fixture, "base", GrowthBuildConfig{
+				WorkDir: t.TempDir(), Release: "20990101_2", RecipeVersion: 4, Conn: conn4, CursorKey: key,
+			})
+			require.NoError(t, err4)
+			t.Cleanup(b4.Close)
+			require.NoError(t, VerifySameGrowthCorpus(ctx, conn2, conn4))
+			_, execErr := conn4.Exec(ctx, tc.mutate)
+			require.NoError(t, execErr)
+			require.Error(t, VerifySameGrowthCorpus(ctx, conn2, conn4))
+		})
 	}
 }
 

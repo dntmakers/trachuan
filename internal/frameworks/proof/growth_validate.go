@@ -5,6 +5,7 @@ package proof
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -245,7 +246,29 @@ func validateProbeFilters(p GrowthProbe, prefixes map[string]validatedPrefix, ha
 	return nil
 }
 
-func validateGrowthExpectations(expectations []GrowthProbeExpectation, probesByID map[string]GrowthProbe, prefixes map[string]validatedPrefix) error {
+func effectiveExpectationHandles(vp validatedPrefix, probe GrowthProbe, mode string, editionsByID map[string]GrowthEdition, controlsByEdition map[string]map[string]GrowthControl) map[string]bool {
+	if mode != "filtered" || len(probe.Filters) == 0 {
+		return vp.handles
+	}
+	fwFilter := probe.Filters["frameworks"]
+	verFilter := probe.Filters["versions"]
+	allowed := map[string]bool{}
+	for id := range vp.editions {
+		ed := editionsByID[id]
+		if len(fwFilter) > 0 && !slices.Contains(fwFilter, ed.Code) {
+			continue
+		}
+		if len(verFilter) > 0 && !slices.Contains(verFilter, "fw:"+ed.Code+":"+ed.Version) {
+			continue
+		}
+		for citation := range controlsByEdition[id] {
+			allowed["fw:"+ed.Code+":"+ed.Version+"#"+businesskey.EncodeCitation(citation)] = true
+		}
+	}
+	return allowed
+}
+
+func validateGrowthExpectations(expectations []GrowthProbeExpectation, probesByID map[string]GrowthProbe, prefixes map[string]validatedPrefix, editionsByID map[string]GrowthEdition, controlsByEdition map[string]map[string]GrowthControl) error {
 	type expKey struct{ probe, prefix, mode string }
 	expectedKeys := map[expKey]bool{}
 	for _, p := range probesByID {
@@ -265,7 +288,7 @@ func validateGrowthExpectations(expectations []GrowthProbeExpectation, probesByI
 			return fmt.Errorf("duplicate expectation %s/%s/%s", exp.ProbeID, exp.Prefix, exp.Mode)
 		}
 		seen[key] = true
-		vp := prefixes[exp.Prefix]
+		handles := effectiveExpectationHandles(prefixes[exp.Prefix], probesByID[exp.ProbeID], exp.Mode, editionsByID, controlsByEdition)
 		switch exp.ExpectedRoute {
 		case "lookup", "ranked":
 			if len(exp.Pins) != 0 {
@@ -280,7 +303,7 @@ func validateGrowthExpectations(expectations []GrowthProbeExpectation, probesByI
 		}
 		seenPins := map[string]bool{}
 		for _, pin := range exp.Pins {
-			if !serve.IsHandle(pin) || !vp.handles[pin] || seenPins[pin] {
+			if !serve.IsHandle(pin) || !handles[pin] || seenPins[pin] {
 				return fmt.Errorf("invalid pin %q on %s/%s/%s", pin, exp.ProbeID, exp.Prefix, exp.Mode)
 			}
 			seenPins[pin] = true
@@ -299,7 +322,7 @@ func validateGrowthExpectations(expectations []GrowthProbeExpectation, probesByI
 		}
 		seenTargets := map[string]bool{}
 		for _, t := range exp.Targets {
-			if !serve.IsHandle(t.Handle) || !vp.handles[t.Handle] || seenTargets[t.Handle] || t.MaxRank < 1 || t.MaxRank > 100 {
+			if !serve.IsHandle(t.Handle) || !handles[t.Handle] || seenTargets[t.Handle] || t.MaxRank < 1 || t.MaxRank > 100 {
 				return fmt.Errorf("invalid target %q on %s/%s/%s", t.Handle, exp.ProbeID, exp.Prefix, exp.Mode)
 			}
 			seenTargets[t.Handle] = true

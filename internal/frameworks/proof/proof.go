@@ -6,6 +6,7 @@ func ImplementationFiles() []string {
 		"internal/frameworks/build/proof_entry.go",
 		"internal/frameworks/proof/dispatch.go",
 		"internal/frameworks/proof/growth_builder.go",
+		"internal/frameworks/proof/growth_corpus.go",
 		"internal/frameworks/proof/growth_database.go",
 		"internal/frameworks/proof/growth_decode.go",
 		"internal/frameworks/proof/growth_embedder.go",

@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"danny.vn/trachuan/internal/embedding"
@@ -87,7 +89,7 @@ func TestGrowthEmbedders_DocumentAndQueryContract(t *testing.T) {
 func TestGrowthEmbedders_RejectsServiceFixture(t *testing.T) {
 	raw, err := json.Marshal(minimalServiceFixtureMap())
 	require.NoError(t, err)
-	fixture, err := DecodeGrowthFixture(raw)
+	fixture, err := DecodePrivateFreeFixture(raw)
 	require.NoError(t, err)
 	_, _, err = NewGrowthEmbedders(fixture)
 	require.Error(t, err)
@@ -146,4 +148,48 @@ func TestGrowthParserTable_CustomCISBindingsAndCloneIsolation(t *testing.T) {
 
 	_, _, err = stageGrowthWorkspace(t.TempDir(), "20990101", base.Editions, files, fixture.CalibrationCases, table)
 	require.NoError(t, err)
+}
+
+func TestGrowthStaging_RejectsPlantedSymlinks(t *testing.T) {
+	fixture, _, err := LoadEmbeddedGrowthFixture()
+	require.NoError(t, err)
+	base, ok := fixture.Prefix("base")
+	require.True(t, ok)
+	table, files, err := GrowthParserTable(base.Editions)
+	require.NoError(t, err)
+
+	t.Run("planted titles symlink", func(t *testing.T) {
+		root := t.TempDir()
+		victim := filepath.Join(t.TempDir(), "victim.csv")
+		require.NoError(t, os.WriteFile(victim, []byte("keep"), 0600))
+		require.NoError(t, os.MkdirAll(filepath.Join(root, "source", "trachuan"), 0700))
+		require.NoError(t, os.Symlink(victim, filepath.Join(root, "source", "trachuan", "titles.csv")))
+		_, _, stageErr := stageGrowthWorkspace(root, "20990101", base.Editions, files, fixture.CalibrationCases, table)
+		require.Error(t, stageErr)
+		got, readErr := os.ReadFile(victim)
+		require.NoError(t, readErr)
+		require.Equal(t, "keep", string(got))
+	})
+
+	t.Run("planted source directory symlink", func(t *testing.T) {
+		root := t.TempDir()
+		victimDir := t.TempDir()
+		require.NoError(t, os.Symlink(victimDir, filepath.Join(root, "source")))
+		_, _, stageErr := stageGrowthWorkspace(root, "20990101", base.Editions, files, fixture.CalibrationCases, table)
+		require.Error(t, stageErr)
+		entries, readErr := os.ReadDir(victimDir)
+		require.NoError(t, readErr)
+		require.Empty(t, entries)
+	})
+
+	t.Run("planted root symlink", func(t *testing.T) {
+		victimDir := t.TempDir()
+		link := filepath.Join(t.TempDir(), "link")
+		require.NoError(t, os.Symlink(victimDir, link))
+		_, _, stageErr := stageGrowthWorkspace(link, "20990101", base.Editions, files, fixture.CalibrationCases, table)
+		require.Error(t, stageErr)
+		entries, readErr := os.ReadDir(victimDir)
+		require.NoError(t, readErr)
+		require.Empty(t, entries)
+	})
 }

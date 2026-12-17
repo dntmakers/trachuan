@@ -15,7 +15,11 @@ import (
 //go:embed testdata/growth.json
 var embeddedGrowthFS embed.FS
 
-const embeddedGrowthFixtureName = "growth.json"
+const (
+	embeddedGrowthFixtureName = "growth.json"
+	GrowthEmbedderSynthetic   = "synthetic"
+	GrowthEmbedderService     = "service"
+)
 
 type GrowthFixture struct {
 	Version          int                      `json:"version"`
@@ -129,11 +133,15 @@ func EmbeddedGrowthFixtures() map[string][]byte {
 
 func LoadEmbeddedGrowthFixture() (GrowthFixture, []byte, error) {
 	raw := EmbeddedGrowthFixtures()[embeddedGrowthFixtureName]
-	fixture, err := DecodeGrowthFixture(raw)
+	fixture, err := DecodeGrowthFixture(raw, GrowthEmbedderSynthetic)
 	if err != nil {
 		return GrowthFixture{}, nil, err
 	}
 	return fixture, raw, nil
+}
+
+func DecodePrivateFreeFixture(raw []byte) (GrowthFixture, error) {
+	return DecodeGrowthFixture(raw, GrowthEmbedderService)
 }
 
 func (f GrowthFixture) Prefixes() []GrowthPrefix {

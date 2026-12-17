@@ -144,16 +144,70 @@ func TestGrowthFixture_EmbeddedValid(t *testing.T) {
 		}
 	}
 	require.Greater(t, freeProbes, 0)
+
+	wantLinuxReplacements := []string{
+		"fw:cisbenchrhel-b:v1.0.0#1.1",
+		"fw:cisbenchrhel-c:v1.0.0#1.1",
+		"fw:cisbenchubuntu-a:v1.0.0#1.1",
+		"fw:cisbenchubuntu-b:v1.0.0#1.1",
+	}
+	wantK8sReplacements := []string{
+		"fw:cisbencheks-a:v1.0.0#1.1",
+		"fw:cisbencheks-b:v1.0.0#1.1",
+		"fw:cisbenchaks-a:v1.0.0#1.1",
+		"fw:cisbenchoke-a:v1.0.0#1.1",
+	}
+	for _, prefix := range fixture.Prefixes() {
+		linuxExp, ok := fixture.Expectation("crowded-linux-replaced", prefix.Name, "filtered")
+		require.True(t, ok)
+		linuxHandles := map[string]int{}
+		for _, target := range linuxExp.Targets {
+			linuxHandles[target.Handle] = target.MaxRank
+		}
+		for _, handle := range wantLinuxReplacements {
+			rank, exists := linuxHandles[handle]
+			require.True(t, exists, "missing linux replacement %s on %s", handle, prefix.Name)
+			require.LessOrEqual(t, rank, 4)
+		}
+		k8sExp, ok := fixture.Expectation("crowded-k8s-replaced", prefix.Name, "filtered")
+		require.True(t, ok)
+		k8sHandles := map[string]int{}
+		for _, target := range k8sExp.Targets {
+			k8sHandles[target.Handle] = target.MaxRank
+		}
+		for _, handle := range wantK8sReplacements {
+			rank, exists := k8sHandles[handle]
+			require.True(t, exists, "missing k8s replacement %s on %s", handle, prefix.Name)
+			require.LessOrEqual(t, rank, 8)
+		}
+	}
 }
 
 func TestGrowthFixture_ServiceShapeValid(t *testing.T) {
 	raw, err := json.Marshal(minimalServiceFixtureMap())
 	require.NoError(t, err)
-	fixture, err := DecodeGrowthFixture(raw)
+	fixture, err := DecodePrivateFreeFixture(raw)
 	require.NoError(t, err)
 	require.Equal(t, "free", fixture.Name)
-	require.Equal(t, "service", fixture.Embedder)
+	require.Equal(t, GrowthEmbedderService, fixture.Embedder)
 	require.Len(t, fixture.Prefixes(), 2)
+}
+
+func TestGrowthFixture_RejectsEmbedderModeMismatch(t *testing.T) {
+	serviceRaw, err := json.Marshal(minimalServiceFixtureMap())
+	require.NoError(t, err)
+	_, err = DecodeGrowthFixture(serviceRaw, GrowthEmbedderSynthetic)
+	require.Error(t, err)
+	_, err = DecodeGrowthFixture(serviceRaw, "")
+	require.Error(t, err)
+	_, err = DecodeGrowthFixture(serviceRaw, "other")
+	require.Error(t, err)
+
+	syntheticRaw := EmbeddedGrowthFixtures()["growth.json"]
+	_, err = DecodePrivateFreeFixture(syntheticRaw)
+	require.Error(t, err)
+	_, err = DecodeGrowthFixture(syntheticRaw, GrowthEmbedderService)
+	require.Error(t, err)
 }
 
 func TestGrowthFixture_RejectsMalformedJSON(t *testing.T) {
@@ -239,7 +293,7 @@ func TestGrowthFixture_RejectsMalformedJSON(t *testing.T) {
 	require.NoError(t, err)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, decodeErr := DecodeGrowthFixture(tc.mutate(base))
+			_, decodeErr := DecodeGrowthFixture(tc.mutate(base), GrowthEmbedderService)
 			require.Error(t, decodeErr)
 		})
 	}
@@ -292,6 +346,18 @@ func TestGrowthFixture_RejectsSemanticViolations(t *testing.T) {
 		{"target absent from prefix", func(m map[string]any) {
 			m["expectations"].([]any)[0].(map[string]any)["targets"] = []any{map[string]any{"handle": "fw:fw-free-b:1#B-1", "max_rank": 1}}
 		}},
+		{"filtered target excluded by framework filter", func(m map[string]any) {
+			m["expectations"].([]any)[3].(map[string]any)["targets"] = []any{map[string]any{"handle": "fw:fw-free-b:1#B-1", "max_rank": 1}}
+		}},
+		{"filtered pin excluded by framework filter", func(m map[string]any) {
+			exp := m["expectations"].([]any)[3].(map[string]any)
+			exp["expected_route"] = "pin"
+			exp["pins"] = []any{"fw:fw-free-b:1#B-1"}
+		}},
+		{"filtered target excluded by version filter", func(m map[string]any) {
+			m["probes"].([]any)[0].(map[string]any)["filters"] = map[string]any{"versions": []any{"fw:fw-free-a:1"}}
+			m["expectations"].([]any)[3].(map[string]any)["targets"] = []any{map[string]any{"handle": "fw:fw-free-b:1#B-1", "max_rank": 1}}
+		}},
 		{"real parser override on cis", func(m map[string]any) {
 			ed := m["editions"].([]any)[1].(map[string]any)
 			ed["access"] = "licensed"
@@ -337,7 +403,7 @@ func TestGrowthFixture_RejectsSemanticViolations(t *testing.T) {
 			tc.mutate(m)
 			raw, err := json.Marshal(m)
 			require.NoError(t, err)
-			_, decodeErr := DecodeGrowthFixture(raw)
+			_, decodeErr := DecodeGrowthFixture(raw, GrowthEmbedderService)
 			require.Error(t, decodeErr)
 		})
 	}
