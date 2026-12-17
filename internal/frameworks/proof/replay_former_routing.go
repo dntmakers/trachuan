@@ -13,28 +13,20 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-func ReplayFormerRouting(in FormerRoutingInput) (FormerDiagnosticRow, error) {
-	if err := formerValidateBaseTrace(in.SourceRelease, in.RequestKey, in.SourceTraceKey, in.Trace); err != nil {
-		return FormerDiagnosticRow{}, err
-	}
-	if !utf8.ValidString(in.Query) || strings.TrimSpace(in.Query) == "" || strings.ContainsRune(in.Query, 0) {
-		return FormerDiagnosticRow{}, ErrFormerReplayTrace
-	}
-	if err := formerValidatePool(in.Pool, in.Trace.Request.ReleaseBodyVersions, in.Trace.Request.ReleaseReducedVersions); err != nil {
+func ReplayFormerRouting(in FormerReplayInput) (FormerDiagnosticRow, error) {
+	pool, err := formerVerifyInput(in)
+	if err != nil {
 		return FormerDiagnosticRow{}, err
 	}
 	if in.Trace.Request.WholeLookup {
 		return formerLookupRow(in.SourceRelease, in.RequestKey, FormerVariantRoutingOnly, in.SourceTraceKey, in.Trace)
 	}
-	pinHandle := formerPin(in.Query, in.Pool, in.Trace.Request.Filters)
+	pinHandle := formerPin(in.Request.Query, pool, in.Trace.Request.Filters)
 	order := make([]string, 0, len(in.Trace.Order)+1)
 	if pinHandle != "" {
 		order = append(order, pinHandle)
 	}
 	for _, entry := range in.Trace.Order {
-		if entry.Handle == "" {
-			return FormerDiagnosticRow{}, ErrFormerReplayTrace
-		}
 		if entry.Handle == pinHandle {
 			continue
 		}
@@ -53,7 +45,7 @@ func ReplayFormerRouting(in FormerRoutingInput) (FormerDiagnosticRow, error) {
 			Route:           &route,
 			Decision:        &decision,
 		}
-		if err := ValidateFormerDiagnosticRow(row); err != nil {
+		if err = ValidateFormerDiagnosticRow(row); err != nil {
 			return FormerDiagnosticRow{}, ErrFormerReplayTrace
 		}
 		return row, nil
@@ -82,39 +74,10 @@ func ReplayFormerRouting(in FormerRoutingInput) (FormerDiagnosticRow, error) {
 		Route:           &route,
 		Decision:        &decision,
 	}
-	if err := ValidateFormerDiagnosticRow(row); err != nil {
+	if err = ValidateFormerDiagnosticRow(row); err != nil {
 		return FormerDiagnosticRow{}, ErrFormerReplayTrace
 	}
 	return row, nil
-}
-
-func formerValidatePool(pool FormerPoolIdentity, releaseBody, releaseReduced []string) error {
-	if len(pool.Versions) == 0 {
-		return ErrFormerReplayTrace
-	}
-	versionSet := make(map[string]bool, len(pool.Versions))
-	for _, v := range pool.Versions {
-		if v.Code == "" || v.Version == "" || v.Handle != "fw:"+v.Code+":"+v.Version || versionSet[v.Handle] {
-			return ErrFormerReplayTrace
-		}
-		versionSet[v.Handle] = true
-		seenControl := make(map[string]bool, len(v.Controls))
-		for _, c := range v.Controls {
-			vh, ok := formerVersionHandle(c.Handle)
-			if !ok || vh != v.Handle || c.Norm == "" || seenControl[c.Handle] {
-				return ErrFormerReplayTrace
-			}
-			seenControl[c.Handle] = true
-		}
-	}
-	for _, list := range [][]string{releaseBody, releaseReduced} {
-		for _, vh := range list {
-			if !versionSet[vh] {
-				return ErrFormerReplayTrace
-			}
-		}
-	}
-	return nil
 }
 
 type formerNameSpan struct {

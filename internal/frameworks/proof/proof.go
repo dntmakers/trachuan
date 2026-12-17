@@ -8,6 +8,7 @@ func ImplementationFiles() []string {
 		"internal/frameworks/proof/replay_former_fusion.go",
 		"internal/frameworks/proof/replay_former_routing.go",
 		"internal/frameworks/proof/replay_former_types.go",
+		"internal/frameworks/proof/replay_former_validate.go",
 		"internal/frameworks/serve/trace.go",
 		"internal/frameworks/serve/trace_parity.go",
 		"internal/frameworks/serve/trace_rules.go",

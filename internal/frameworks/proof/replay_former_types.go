@@ -40,6 +40,8 @@ type FormerVersionIdentity struct {
 	Code         string
 	Version      string
 	Handle       string
+	Released     string
+	Ordinal      int
 	Aliases      []string
 	CISBenchmark bool
 	Controls     []FormerControlIdentity
@@ -49,20 +51,13 @@ type FormerPoolIdentity struct {
 	Versions []FormerVersionIdentity
 }
 
-type FormerRoutingInput struct {
+type FormerReplayInput struct {
 	SourceRelease  string
 	RequestKey     string
 	SourceTraceKey string
-	Query          string
+	Request        serve.Request
 	Trace          *serve.SearchTrace
 	Pool           FormerPoolIdentity
-}
-
-type FormerFusionInput struct {
-	SourceRelease  string
-	RequestKey     string
-	SourceTraceKey string
-	Trace          *serve.SearchTrace
 }
 
 type FormerDiagnosticLeader struct {
@@ -132,7 +127,7 @@ func ValidateFormerDiagnosticRow(row FormerDiagnosticRow) error {
 	if row.Reason != nil || row.Order == nil || row.Route == nil || row.Decision == nil {
 		return ErrFormerDiagnosticRow
 	}
-	if !formerUniqueNonEmpty(row.Order) {
+	if !formerUniqueControlHandles(row.Order) {
 		return ErrFormerDiagnosticRow
 	}
 	route, decision := *row.Route, *row.Decision
@@ -221,6 +216,33 @@ func DecodeFormerDiagnosticRow(raw []byte) (FormerDiagnosticRow, error) {
 	return row, nil
 }
 
+func formerValidControlHandle(raw string) bool {
+	return strings.Contains(raw, "#") && serve.IsHandle(raw)
+}
+
+func formerValidVersionHandle(raw string) bool {
+	return !strings.Contains(raw, "#") && serve.IsHandle(raw)
+}
+
+func formerControlVersion(raw string) (string, bool) {
+	if !formerValidControlHandle(raw) {
+		return "", false
+	}
+	vh, _, _ := strings.Cut(raw, "#")
+	return vh, true
+}
+
+func formerUniqueControlHandles(items []string) bool {
+	seen := make(map[string]bool, len(items))
+	for _, item := range items {
+		if !formerValidControlHandle(item) || seen[item] {
+			return false
+		}
+		seen[item] = true
+	}
+	return true
+}
+
 func formerValidVariant(v string) bool {
 	return v == FormerVariantRoutingOnly || v == FormerVariantFusionOnly
 }
@@ -257,71 +279,5 @@ func formerUniqueNonEmpty(items []string) bool {
 	return true
 }
 
-func formerFinite(v float64) bool {
-	return !math.IsNaN(v) && !math.IsInf(v, 0)
-}
-
-func formerFiniteCosine(v float64) bool {
-	return formerFinite(v) && v >= -1 && v <= 1
-}
-
-func formerVersionHandle(raw string) (string, bool) {
-	vh, citation, ok := strings.Cut(raw, "#")
-	if !ok || citation == "" {
-		return "", false
-	}
-	parts := strings.Split(vh, ":")
-	return vh, len(parts) == 3 && parts[0] == "fw" && parts[1] != "" && parts[2] != ""
-}
-
-func formerValidateBaseTrace(release, requestKey, traceKey string, trace *serve.SearchTrace) error {
-	if !releaseverify.ValidFrameworksRelease(release) || requestKey == "" || traceKey == "" || trace == nil || trace.Err != nil {
-		return ErrFormerReplayTrace
-	}
-	r := trace.Recipe
-	if r.Version != 2 || r.DenseDepth <= 0 || r.LexicalDepth <= 0 || r.K <= 0 ||
-		!formerFinite(r.DenseWeight) || r.DenseWeight <= 0 || !formerFinite(r.LexicalWeight) || r.LexicalWeight <= 0 {
-		return ErrFormerReplayTrace
-	}
-	if trace.Request.Path != "retrieval_2" || trace.Order == nil {
-		return ErrFormerReplayTrace
-	}
-	if trace.Request.WholeLookup {
-		if trace.Request.Route != "lookup" || len(trace.Order) == 0 {
-			return ErrFormerReplayTrace
-		}
-		for _, entry := range trace.Order {
-			if entry.Handle == "" || !entry.Lookup {
-				return ErrFormerReplayTrace
-			}
-		}
-		return nil
-	}
-	if trace.Request.Route != "ranked" || trace.Threshold == nil || !formerFinite(*trace.Threshold) {
-		return ErrFormerReplayTrace
-	}
-	return nil
-}
-
-func formerLookupRow(release, requestKey, variant, traceKey string, trace *serve.SearchTrace) (FormerDiagnosticRow, error) {
-	order := make([]string, 0, len(trace.Order))
-	for _, entry := range trace.Order {
-		order = append(order, entry.Handle)
-	}
-	route, decision := "lookup", "answer"
-	row := FormerDiagnosticRow{
-		SourceReleases:  []string{release},
-		Recipe:          2,
-		RequestKey:      requestKey,
-		Variant:         variant,
-		SourceTraceKeys: []string{traceKey},
-		Order:           order,
-		Leader:          &FormerDiagnosticLeader{Handle: order[0]},
-		Route:           &route,
-		Decision:        &decision,
-	}
-	if err := ValidateFormerDiagnosticRow(row); err != nil {
-		return FormerDiagnosticRow{}, ErrFormerReplayTrace
-	}
-	return row, nil
-}
+func formerFinite(v float64) bool       { return !math.IsNaN(v) && !math.IsInf(v, 0) }
+func formerFiniteCosine(v float64) bool { return formerFinite(v) && v >= -1 && v <= 1 }

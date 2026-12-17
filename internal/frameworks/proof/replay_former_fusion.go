@@ -11,17 +11,15 @@ import (
 	"danny.vn/trachuan/internal/retrieval"
 )
 
-func ReplayFormerFusion(in FormerFusionInput) (FormerDiagnosticRow, error) {
-	if err := formerValidateBaseTrace(in.SourceRelease, in.RequestKey, in.SourceTraceKey, in.Trace); err != nil {
+func ReplayFormerFusion(in FormerReplayInput) (FormerDiagnosticRow, error) {
+	pool, err := formerVerifyInput(in)
+	if err != nil {
 		return FormerDiagnosticRow{}, err
 	}
 	if in.Trace.Request.WholeLookup {
 		return formerLookupRow(in.SourceRelease, in.RequestKey, FormerVariantFusionOnly, in.SourceTraceKey, in.Trace)
 	}
-	if in.Trace.Global == nil {
-		return FormerDiagnosticRow{}, ErrFormerReplayTrace
-	}
-	ranked, err := formerRankEditions(in.Trace.Recipe, in.Trace.Global, in.Trace.Restricted)
+	ranked, err := formerRankEditions(in.Trace.Recipe, in.Trace.Request.Filters, pool, in.Trace.Global, in.Trace.Restricted)
 	if err != nil {
 		return FormerDiagnosticRow{}, err
 	}
@@ -85,19 +83,31 @@ type formerEditionScores struct {
 	open, restricted formerEditionScore
 }
 
-func formerRankEditions(r serve.TraceRecipe, global, restrictedPass []serve.TracedControl) ([]formerEditionScore, error) {
+func formerRankEditions(r serve.TraceRecipe, filters map[string][]string, pool FormerPoolIdentity, global, restrictedPass []serve.TracedControl) ([]formerEditionScore, error) {
+	poolVersions := make(map[string]bool, len(pool.Versions))
+	allowedVersions := make(map[string]bool, len(pool.Versions))
+	for _, v := range pool.Versions {
+		poolVersions[v.Handle] = true
+		if formerVersionAllowed(v, filters) {
+			allowedVersions[v.Handle] = true
+		}
+	}
 	seenGlobal := make(map[string]bool, len(global))
+	expectedRestricted := make(map[string]bool, len(global))
 	hasFree := false
 	dense := make([]formerArmItem, 0, len(global))
 	lexical := make([]formerArmItem, 0, len(global))
 	denseOrder := make([]int, 0, len(global))
 	lexOrder := make([]int, 0, len(global))
 	for _, c := range global {
-		vh, ok := formerVersionHandle(c.Handle)
-		if !ok || seenGlobal[c.Handle] || c.TieKey.Order == nil {
+		vh, ok := formerControlVersion(c.Handle)
+		if !ok || !poolVersions[vh] || seenGlobal[c.Handle] || c.TieKey.Order == nil {
 			return nil, ErrFormerReplayTrace
 		}
 		seenGlobal[c.Handle] = true
+		if allowedVersions[vh] {
+			expectedRestricted[c.Handle] = true
+		}
 		if c.Free {
 			hasFree = true
 		}
@@ -128,19 +138,21 @@ func formerRankEditions(r serve.TraceRecipe, global, restrictedPass []serve.Trac
 	if err != nil {
 		return nil, err
 	}
-	filtered := restrictedPass != nil
+	filtered := len(expectedRestricted) < len(global)
 	var allowed map[string]bool
 	if filtered {
+		if restrictedPass == nil || len(restrictedPass) != len(expectedRestricted) {
+			return nil, ErrFormerReplayTrace
+		}
 		allowed = make(map[string]bool, len(restrictedPass))
 		for _, c := range restrictedPass {
-			if !seenGlobal[c.Handle] || allowed[c.Handle] {
+			if !expectedRestricted[c.Handle] || allowed[c.Handle] {
 				return nil, ErrFormerReplayTrace
 			}
 			allowed[c.Handle] = true
 		}
-		if len(allowed) == len(seenGlobal) {
-			filtered = false
-		}
+	} else if restrictedPass != nil {
+		return nil, ErrFormerReplayTrace
 	}
 	byHandle := make(map[string]*formerEditionScores, len(orderedDense))
 	scan := func(arm []formerArmItem, depth int, weight float64, sparse bool) {
