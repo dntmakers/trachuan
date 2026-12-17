@@ -20,6 +20,33 @@ func WithTemporaryDatabase(ctx context.Context, cfg Config, name, marker string,
 	return withOfflineDatabase(ctx, cfg, name, marker, owns, true, use)
 }
 
+func DropTemporaryDatabase(ctx context.Context, cfg Config, name, marker string) error {
+	if !regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`).MatchString(name) || cfg.BuilderURL == "" || marker == "" {
+		return fmt.Errorf("invalid temporary database identity")
+	}
+	adminCfg, err := pgx.ParseConfig(cfg.BuilderURL)
+	if err != nil {
+		return fmt.Errorf("parse builder connection: %w", err)
+	}
+	adminCfg.Database = "postgres"
+	admin, err := pgx.ConnectConfig(ctx, adminCfg)
+	if err != nil {
+		return fmt.Errorf("connect builder administrator: %w", err)
+	}
+	defer func() { _ = admin.Close(context.Background()) }()
+	if _, err = admin.Exec(ctx, `SELECT pg_advisory_lock($1)`, advisoryKey(name)); err != nil {
+		return fmt.Errorf("lock offline database: %w", err)
+	}
+	var exists bool
+	if err = admin.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname=$1)`, name).Scan(&exists); err != nil {
+		return fmt.Errorf("inspect temporary database: %w", err)
+	}
+	if !exists {
+		return nil
+	}
+	return dropOfflineOwned(ctx, admin, name, marker, func(actual string) bool { return actual == marker })
+}
+
 func dropOfflineOwned(ctx context.Context, admin *pgx.Conn, name, marker string, owns func(string) bool) error {
 	actual, err := readMarker(ctx, admin, name)
 	if err != nil {

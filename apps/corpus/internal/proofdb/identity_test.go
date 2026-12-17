@@ -1,0 +1,49 @@
+//go:build frameworksproof
+
+package proofdb
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestIdentity_RejectsInvalidInputs(t *testing.T) {
+	id := "0123456789abcdef0123456789abcdef"
+	attempt := "fedcba9876543210fedcba9876543210"
+	for _, tc := range []struct{ work, proof, release, attempt string }{
+		{"relative", id, "20990101", attempt},
+		{"/invented/\xff", id, "20990101", attempt},
+		{"/invented/../work", id, "20990101", attempt},
+		{"/invented/work", "0123456789ABCDEF0123456789ABCDEF", "20990101", attempt},
+		{"/invented/work", id, "../20990101", attempt},
+		{"/invented/work", id, "20990101", "invalid"},
+	} {
+		_, err := newEntry(tc.work, tc.proof, tc.release, tc.attempt, 0)
+		require.Error(t, err)
+	}
+}
+
+func TestIdentity_BindsAllInputs(t *testing.T) {
+	id := "0123456789abcdef0123456789abcdef"
+	attempt := "fedcba9876543210fedcba9876543210"
+	entry, err := newEntry("/invented/work", id, "20990101", attempt, 7)
+	require.NoError(t, err)
+	require.Equal(t, "frameworks_proof_"+id+"_7", entry.Name)
+	for _, other := range []struct {
+		work, proof, release, attempt string
+		slot                          uint32
+	}{
+		{"/invented/other", id, "20990101", attempt, 7},
+		{"/invented/work", "1123456789abcdef0123456789abcdef", "20990101", attempt, 7},
+		{"/invented/work", id, "20990102", attempt, 7},
+		{"/invented/work", id, "20990101", "aedcba9876543210fedcba9876543210", 7},
+		{"/invented/work", id, "20990101", attempt, 8},
+	} {
+		changed, changedErr := newEntry(other.work, other.proof, other.release, other.attempt, other.slot)
+		require.NoError(t, changedErr)
+		if changed.Name == entry.Name {
+			require.NotEqual(t, entry.Marker, changed.Marker)
+		}
+	}
+}

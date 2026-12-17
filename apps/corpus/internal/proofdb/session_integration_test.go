@@ -1,0 +1,271 @@
+//go:build integration && frameworksproof
+
+package proofdb
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	stagebuild "danny.vn/trachuan/apps/corpus/internal/stage/build"
+	"danny.vn/trachuan/internal/testpg"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/require"
+)
+
+type databaseFixture struct {
+	work, proof, attempt, release, runKey string
+	cfg                                   stagebuild.Config
+	admin                                 *pgx.Conn
+}
+
+func newDatabaseFixture(t *testing.T) databaseFixture {
+	t.Helper()
+	if runtime.GOOS != "darwin" {
+		t.Skip("private filesystem ACL checks require Darwin")
+	}
+	work, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	require.NoError(t, os.Chmod(work, 0700))
+	data := make([]byte, 32)
+	_, err = rand.Read(data)
+	require.NoError(t, err)
+	id, attempt := hex.EncodeToString(data[:16]), hex.EncodeToString(data[16:])
+	require.NoError(t, os.MkdirAll(filepath.Join(work, "proof", id), 0700))
+	builder := testpg.NewBuilder(t)
+	admin, _, err := testpg.OpenAdministrator(t.Context())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = admin.Close(context.Background()) })
+	reserved, runKey, err := testpg.CreateCorpus(t.Context(), admin, t.Name())
+	require.NoError(t, err)
+	t.Cleanup(func() { testpg.DropCorpusDatabase(t, admin, reserved, runKey) })
+	t.Cleanup(func() {
+		for slot := 0; slot < 2; slot++ {
+			name := fmt.Sprintf("frameworks_proof_%s_%d", id, slot)
+			var exists bool
+			if err := admin.QueryRow(context.Background(), `SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname=$1)`, name).Scan(&exists); err != nil {
+				t.Error("inspect test cleanup database")
+				continue
+			}
+			if exists && !testpg.DropCorpusDatabase(t, admin, name, runKey) {
+				t.Error("proof test database remains")
+			}
+		}
+	})
+	return databaseFixture{work: work, proof: id, attempt: attempt, release: strings.TrimPrefix(runKey, "vn/"), runKey: runKey, cfg: stagebuild.Config{BuilderURL: builder.URL, Template: builder.Template}, admin: admin}
+}
+
+func (f databaseFixture) journalEntry(t *testing.T) journalEntry {
+	t.Helper()
+	j, err := openJournal(f.work, f.proof)
+	require.NoError(t, err)
+	slot, err := j.nextSlot()
+	require.NoError(t, err)
+	entry, err := newEntry(f.work, f.proof, f.release, f.attempt, slot)
+	require.NoError(t, err)
+	require.NoError(t, j.record(entry))
+	require.NoError(t, j.close())
+	return entry
+}
+
+func (f databaseFixture) exists(t *testing.T, name string) bool {
+	t.Helper()
+	var exists bool
+	require.NoError(t, f.admin.QueryRow(t.Context(), `SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname=$1)`, name).Scan(&exists))
+	return exists
+}
+
+func (f databaseFixture) create(t *testing.T, entry journalEntry, marker *string) {
+	t.Helper()
+	_, err := f.admin.Exec(t.Context(), `CREATE DATABASE `+pgx.Identifier{entry.Name}.Sanitize())
+	require.NoError(t, err)
+	var oid uint32
+	require.NoError(t, f.admin.QueryRow(t.Context(), `SELECT oid FROM pg_database WHERE datname=$1`, entry.Name).Scan(&oid))
+	setMarker := func(value string) {
+		t.Helper()
+		var quoted string
+		require.NoError(t, f.admin.QueryRow(context.Background(), `SELECT quote_literal($1::text)`, value).Scan(&quoted))
+		_, markErr := f.admin.Exec(context.Background(), `COMMENT ON DATABASE `+pgx.Identifier{entry.Name}.Sanitize()+` IS `+quoted)
+		require.NoError(t, markErr)
+	}
+	if marker != nil {
+		setMarker(*marker)
+	}
+	t.Cleanup(func() {
+		var found uint32
+		queryErr := f.admin.QueryRow(context.Background(), `SELECT oid FROM pg_database WHERE datname=$1`, entry.Name).Scan(&found)
+		if errors.Is(queryErr, pgx.ErrNoRows) {
+			return
+		}
+		if queryErr != nil || found != oid {
+			t.Error("test database identity changed")
+			return
+		}
+		setMarker(entry.Marker)
+		testpg.DropCorpusDatabase(t, f.admin, entry.Name, f.runKey)
+	})
+}
+
+func TestDrain_RecoversJournaledMissingAndOwnedDatabases(t *testing.T) {
+	for _, created := range []bool{false, true} {
+		t.Run(fmt.Sprint(created), func(t *testing.T) {
+			f := newDatabaseFixture(t)
+			entry := f.journalEntry(t)
+			if created {
+				f.create(t, entry, &entry.Marker)
+				_, err := f.admin.Exec(t.Context(), `ALTER DATABASE `+pgx.Identifier{entry.Name}.Sanitize()+` OWNER TO `+pgx.Identifier{mustBuilderRole(t, f.cfg.BuilderURL)}.Sanitize())
+				require.NoError(t, err)
+			}
+			if created {
+				s, err := Acquire(t.Context(), f.work, f.proof, f.cfg)
+				require.NoError(t, err)
+				require.NoError(t, s.Close())
+			} else {
+				require.NoError(t, Drain(t.Context(), f.work, f.proof, f.cfg))
+			}
+			require.False(t, f.exists(t, entry.Name))
+			j, err := openJournal(f.work, f.proof)
+			require.NoError(t, err)
+			records, err := j.entries()
+			require.NoError(t, err)
+			require.Empty(t, records)
+			require.NoError(t, j.close())
+		})
+	}
+}
+
+func mustBuilderRole(t *testing.T, raw string) string {
+	t.Helper()
+	cfg, err := pgx.ParseConfig(raw)
+	require.NoError(t, err)
+	return cfg.User
+}
+
+func TestDrain_RefusesForeignOrUnmarkedDatabases(t *testing.T) {
+	for _, scenario := range []string{"foreign", "unmarked", "different proof"} {
+		t.Run(scenario, func(t *testing.T) {
+			f := newDatabaseFixture(t)
+			entry := f.journalEntry(t)
+			marker := &entry.Marker
+			if scenario == "unmarked" {
+				marker = nil
+			}
+			if scenario == "different proof" {
+				other, err := newEntry(f.work, "ffffffffffffffffffffffffffffffff", entry.Release, f.attempt, entry.Slot)
+				require.NoError(t, err)
+				marker = &other.Marker
+			}
+			f.create(t, entry, marker)
+			if scenario != "foreign" {
+				_, err := f.admin.Exec(t.Context(), `ALTER DATABASE `+pgx.Identifier{entry.Name}.Sanitize()+` OWNER TO `+pgx.Identifier{mustBuilderRole(t, f.cfg.BuilderURL)}.Sanitize())
+				require.NoError(t, err)
+			}
+			_, err := Acquire(t.Context(), f.work, f.proof, f.cfg)
+			require.ErrorIs(t, err, ErrCleanup)
+			require.True(t, f.exists(t, entry.Name))
+			j, err := openJournal(f.work, f.proof)
+			require.NoError(t, err)
+			records, err := j.entries()
+			require.NoError(t, err)
+			require.Equal(t, []journalEntry{entry}, records)
+			require.NoError(t, j.close())
+		})
+	}
+}
+
+func TestSession_LeavesOrdinaryDatabaseUntouched(t *testing.T) {
+	f := newDatabaseFixture(t)
+	name, runKey, err := testpg.CreateCorpus(t.Context(), f.admin, t.Name())
+	require.NoError(t, err)
+	rel := strings.TrimPrefix(runKey, "vn/")
+	ordinary := "frameworks_" + rel
+	_, err = f.admin.Exec(t.Context(), `ALTER DATABASE `+pgx.Identifier{name}.Sanitize()+` RENAME TO `+pgx.Identifier{ordinary}.Sanitize())
+	if err != nil {
+		testpg.DropCorpusDatabase(t, f.admin, name, runKey)
+		t.Fatal("rename invented ordinary database")
+	}
+	t.Cleanup(func() { testpg.DropCorpusDatabase(t, f.admin, ordinary, runKey) })
+	session, err := Acquire(t.Context(), f.work, f.proof, f.cfg)
+	require.NoError(t, err)
+	err = session.WithDatabase(t.Context(), rel, f.attempt, func(context.Context, *pgx.Conn, *Resources) error {
+		require.True(t, f.exists(t, ordinary))
+		return nil
+	})
+	require.NoError(t, err)
+	require.NoError(t, session.Close())
+	require.True(t, f.exists(t, ordinary))
+}
+
+func TestSession_UsesUniqueDatabaseSlots(t *testing.T) {
+	f := newDatabaseFixture(t)
+	session, err := Acquire(t.Context(), f.work, f.proof, f.cfg)
+	require.NoError(t, err)
+	var names []string
+	for range 2 {
+		err = session.WithDatabase(t.Context(), f.release, f.attempt, func(ctx context.Context, conn *pgx.Conn, _ *Resources) error {
+			var name string
+			if queryErr := conn.QueryRow(ctx, `SELECT current_database()`).Scan(&name); queryErr != nil {
+				return queryErr
+			}
+			names = append(names, name)
+			return nil
+		})
+		require.NoError(t, err)
+	}
+	require.NotEqual(t, names[0], names[1])
+	require.NoError(t, session.Close())
+}
+
+func TestSession_CallbackErrorDropsOwnedDatabase(t *testing.T) {
+	f := newDatabaseFixture(t)
+	session, err := Acquire(t.Context(), f.work, f.proof, f.cfg)
+	require.NoError(t, err)
+	failure := errors.New("invented")
+	closed := false
+	var name string
+	err = session.WithDatabase(t.Context(), f.release, f.attempt, func(ctx context.Context, conn *pgx.Conn, resources *Resources) error {
+		require.NoError(t, resources.Register(func() error { closed = true; return nil }))
+		require.NoError(t, conn.QueryRow(ctx, `SELECT current_database()`).Scan(&name))
+		return failure
+	})
+	require.ErrorIs(t, err, failure)
+	require.True(t, closed)
+	require.NotEmpty(t, name)
+	require.False(t, f.exists(t, name))
+	require.NoError(t, session.Close())
+}
+
+func TestSession_CancellationDropsOwnedDatabase(t *testing.T) {
+	f := newDatabaseFixture(t)
+	session, err := Acquire(t.Context(), f.work, f.proof, f.cfg)
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(t.Context())
+	var name string
+	closed := false
+	err = session.WithDatabase(ctx, f.release, f.attempt, func(ctx context.Context, conn *pgx.Conn, resources *Resources) error {
+		require.NoError(t, resources.Register(func() error { closed = true; return nil }))
+		require.NoError(t, conn.QueryRow(ctx, `SELECT current_database()`).Scan(&name))
+		poolCfg, parseErr := pgxpool.ParseConfig(f.cfg.BuilderURL)
+		require.NoError(t, parseErr)
+		poolCfg.ConnConfig.Database = name
+		pool, poolErr := pgxpool.NewWithConfig(ctx, poolCfg)
+		require.NoError(t, poolErr)
+		require.NoError(t, resources.Register(func() error { pool.Close(); return nil }))
+		require.NoError(t, pool.Ping(ctx))
+		cancel()
+		return ctx.Err()
+	})
+	require.ErrorIs(t, err, context.Canceled)
+	require.True(t, closed)
+	require.NotEmpty(t, name)
+	require.False(t, f.exists(t, name))
+	require.NoError(t, session.Close())
+}
