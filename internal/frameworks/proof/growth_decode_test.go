@@ -1,0 +1,344 @@
+//go:build frameworksproof
+
+package proof
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func minimalServiceFixtureMap() map[string]any {
+	return map[string]any{
+		"version":  1,
+		"name":     "free",
+		"embedder": "service",
+		"editions": []any{
+			map[string]any{
+				"id":              "free-a-1",
+				"code":            "fw-free-a",
+				"version":         "1",
+				"amends":          "",
+				"name":            "Invented Free A",
+				"publisher":       "Invented",
+				"language":        "en",
+				"access":          "free",
+				"license_kind":    "public-domain",
+				"license_url":     "https://example.invalid/free-a",
+				"released":        "2099-01-01",
+				"ordinal":         1,
+				"aliases":         []any{"free a guide"},
+				"citation_scheme": "oscal-catalog",
+				"parser_id":       "nist-oscal-800-53",
+				"parser_revision": "1",
+				"first_edition":   false,
+				"controls": []any{
+					map[string]any{"citation": "A", "kind": "family", "parent": "", "title": "Family A", "publisher_title": "Family A", "body": "", "status": "active", "vector": []any{}},
+					map[string]any{"citation": "A-1", "kind": "control", "parent": "A", "title": "Quartz policy", "publisher_title": "Quartz policy", "body": "Invented quartz policy body.", "status": "active", "vector": []any{}},
+				},
+			},
+			map[string]any{
+				"id":              "free-b-1",
+				"code":            "fw-free-b",
+				"version":         "1",
+				"amends":          "",
+				"name":            "Invented Free B",
+				"publisher":       "Invented",
+				"language":        "en",
+				"access":          "free",
+				"license_kind":    "public-domain",
+				"license_url":     "https://example.invalid/free-b",
+				"released":        "2099-01-02",
+				"ordinal":         1,
+				"aliases":         []any{},
+				"citation_scheme": "oscal-catalog",
+				"parser_id":       "nist-oscal-800-53",
+				"parser_revision": "1",
+				"first_edition":   false,
+				"controls": []any{
+					map[string]any{"citation": "B", "kind": "family", "parent": "", "title": "Family B", "publisher_title": "Family B", "body": "", "status": "active", "vector": []any{}},
+					map[string]any{"citation": "B-1", "kind": "control", "parent": "B", "title": "Granite policy", "publisher_title": "Granite policy", "body": "Invented granite policy body.", "status": "active", "vector": []any{}},
+				},
+			},
+		},
+		"base": []any{"free-a-1"},
+		"orders": []any{
+			map[string]any{
+				"name": "single",
+				"steps": []any{
+					map[string]any{"prefix": "with_b", "add": []any{"free-b-1"}},
+				},
+			},
+		},
+		"calibration_cases": []any{
+			map[string]any{"id": "cal-pos", "question": "quartz policy calibration", "negative": false, "code": "fw-free-a", "version": "1", "citation": "A-1", "vector": []any{}},
+			map[string]any{"id": "cal-neg", "question": "nebula calibration absent", "negative": true, "code": "", "version": "", "citation": "", "vector": []any{}},
+		},
+		"probes": []any{
+			map[string]any{
+				"id":       "probe-free",
+				"caller":   "free-only",
+				"grants":   []any{},
+				"question": "quartz policy check",
+				"limit":    8,
+				"filters":  map[string]any{"frameworks": []any{"fw-free-a"}},
+				"prefixes": []any{"base", "with_b"},
+				"modes":    []any{"open", "filtered"},
+				"vector":   []any{},
+			},
+		},
+		"expectations": []any{
+			map[string]any{"probe_id": "probe-free", "prefix": "base", "mode": "open", "expected_route": "ranked", "pins": []any{}, "targets": []any{map[string]any{"handle": "fw:fw-free-a:1#A-1", "max_rank": 1}}, "decision": "answered"},
+			map[string]any{"probe_id": "probe-free", "prefix": "base", "mode": "filtered", "expected_route": "ranked", "pins": []any{}, "targets": []any{map[string]any{"handle": "fw:fw-free-a:1#A-1", "max_rank": 1}}, "decision": "answered"},
+			map[string]any{"probe_id": "probe-free", "prefix": "with_b", "mode": "open", "expected_route": "ranked", "pins": []any{}, "targets": []any{map[string]any{"handle": "fw:fw-free-a:1#A-1", "max_rank": 1}}, "decision": "answered"},
+			map[string]any{"probe_id": "probe-free", "prefix": "with_b", "mode": "filtered", "expected_route": "ranked", "pins": []any{}, "targets": []any{map[string]any{"handle": "fw:fw-free-a:1#A-1", "max_rank": 1}}, "decision": "answered"},
+		},
+	}
+}
+
+func TestGrowthFixture_EmbeddedValid(t *testing.T) {
+	embedded := EmbeddedGrowthFixtures()
+	raw, ok := embedded["growth.json"]
+	require.True(t, ok)
+	require.NotEmpty(t, raw)
+	raw[0] = 'X'
+	again := EmbeddedGrowthFixtures()
+	require.NotEqual(t, byte('X'), again["growth.json"][0])
+
+	fixture, loadedRaw, err := LoadEmbeddedGrowthFixture()
+	require.NoError(t, err)
+	require.Equal(t, again["growth.json"], loadedRaw)
+	require.Equal(t, 1, fixture.Version)
+	require.Equal(t, "growth", fixture.Name)
+	require.Equal(t, "synthetic", fixture.Embedder)
+	require.Len(t, fixture.Orders, 2)
+	require.Len(t, fixture.Prefixes(), 5)
+	require.NotEmpty(t, fixture.EqualPoolPairs())
+
+	families, err := fixture.ExpectedFamilies("base")
+	require.NoError(t, err)
+	linuxCount, k8sCount := 0, 0
+	for _, pair := range families {
+		switch pair[1] {
+		case "cis:linux":
+			linuxCount++
+		case "cis:kubernetes":
+			k8sCount++
+		}
+	}
+	require.Greater(t, linuxCount, 8)
+	require.Greater(t, k8sCount, 8)
+
+	freeProbes := 0
+	for _, probe := range fixture.Probes {
+		if probe.Caller == "free-only" {
+			freeProbes++
+		}
+		for _, prefix := range probe.Prefixes {
+			for _, mode := range probe.Modes {
+				_, found := fixture.Expectation(probe.ID, prefix, mode)
+				require.True(t, found, "missing expectation %s/%s/%s", probe.ID, prefix, mode)
+			}
+		}
+	}
+	require.Greater(t, freeProbes, 0)
+}
+
+func TestGrowthFixture_ServiceShapeValid(t *testing.T) {
+	raw, err := json.Marshal(minimalServiceFixtureMap())
+	require.NoError(t, err)
+	fixture, err := DecodeGrowthFixture(raw)
+	require.NoError(t, err)
+	require.Equal(t, "free", fixture.Name)
+	require.Equal(t, "service", fixture.Embedder)
+	require.Len(t, fixture.Prefixes(), 2)
+}
+
+func TestGrowthFixture_RejectsMalformedJSON(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func([]byte) []byte
+	}{
+		{"unknown top key", func(b []byte) []byte {
+			var m map[string]any
+			require.NoError(t, json.Unmarshal(b, &m))
+			m["extra"] = true
+			out, err := json.Marshal(m)
+			require.NoError(t, err)
+			return out
+		}},
+		{"missing top key", func(b []byte) []byte {
+			var m map[string]any
+			require.NoError(t, json.Unmarshal(b, &m))
+			delete(m, "embedder")
+			out, err := json.Marshal(m)
+			require.NoError(t, err)
+			return out
+		}},
+		{"unknown nested key", func(b []byte) []byte {
+			var m map[string]any
+			require.NoError(t, json.Unmarshal(b, &m))
+			m["probes"].([]any)[0].(map[string]any)["extra"] = 1
+			out, err := json.Marshal(m)
+			require.NoError(t, err)
+			return out
+		}},
+		{"case-folded key", func(b []byte) []byte {
+			return []byte(strings.Replace(string(b), `"version":1`, `"Version":1`, 1))
+		}},
+		{"duplicate key", func(b []byte) []byte {
+			return []byte(strings.Replace(string(b), `"version":1`, `"version":1,"version":1`, 1))
+		}},
+		{"trailing data", func(b []byte) []byte {
+			return append(append([]byte{}, b...), []byte(" {}")...)
+		}},
+		{"wrong version", func(b []byte) []byte {
+			var m map[string]any
+			require.NoError(t, json.Unmarshal(b, &m))
+			m["version"] = 2
+			out, err := json.Marshal(m)
+			require.NoError(t, err)
+			return out
+		}},
+		{"wrong version type", func(b []byte) []byte {
+			var m map[string]any
+			require.NoError(t, json.Unmarshal(b, &m))
+			m["version"] = "1"
+			out, err := json.Marshal(m)
+			require.NoError(t, err)
+			return out
+		}},
+		{"invalid embedder", func(b []byte) []byte {
+			var m map[string]any
+			require.NoError(t, json.Unmarshal(b, &m))
+			m["embedder"] = "other"
+			out, err := json.Marshal(m)
+			require.NoError(t, err)
+			return out
+		}},
+		{"service with synthetic vector", func(b []byte) []byte {
+			var m map[string]any
+			require.NoError(t, json.Unmarshal(b, &m))
+			m["probes"].([]any)[0].(map[string]any)["vector"] = []any{map[string]any{"dim": 0, "weight": 1.0}}
+			out, err := json.Marshal(m)
+			require.NoError(t, err)
+			return out
+		}},
+		{"synthetic missing vector", func(b []byte) []byte {
+			var m map[string]any
+			require.NoError(t, json.Unmarshal(b, &m))
+			m["embedder"] = "synthetic"
+			out, err := json.Marshal(m)
+			require.NoError(t, err)
+			return out
+		}},
+	}
+	base, err := json.Marshal(minimalServiceFixtureMap())
+	require.NoError(t, err)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, decodeErr := DecodeGrowthFixture(tc.mutate(base))
+			require.Error(t, decodeErr)
+		})
+	}
+}
+
+func TestGrowthFixture_RejectsSemanticViolations(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(map[string]any)
+	}{
+		{"missing expectation", func(m map[string]any) {
+			exps := m["expectations"].([]any)
+			m["expectations"] = exps[:len(exps)-1]
+		}},
+		{"duplicate expectation", func(m map[string]any) {
+			exps := m["expectations"].([]any)
+			m["expectations"] = append(exps, exps[0])
+		}},
+		{"extra expectation", func(m map[string]any) {
+			exps := m["expectations"].([]any)
+			m["expectations"] = append(exps, map[string]any{"probe_id": "probe-free", "prefix": "unknown", "mode": "open", "expected_route": "ranked", "pins": []any{}, "targets": []any{map[string]any{"handle": "fw:fw-free-a:1#A-1", "max_rank": 1}}, "decision": "answered"})
+		}},
+		{"calibration probe id collision", func(m map[string]any) {
+			m["probes"].([]any)[0].(map[string]any)["id"] = "cal-pos"
+			for _, raw := range m["expectations"].([]any) {
+				raw.(map[string]any)["probe_id"] = "cal-pos"
+			}
+		}},
+		{"calibration probe question collision", func(m map[string]any) {
+			m["probes"].([]any)[0].(map[string]any)["question"] = "  quartz policy calibration "
+		}},
+		{"filtered without filters", func(m map[string]any) {
+			m["probes"].([]any)[0].(map[string]any)["filters"] = map[string]any{}
+		}},
+		{"filter absent from prefix", func(m map[string]any) {
+			m["probes"].([]any)[0].(map[string]any)["filters"] = map[string]any{"frameworks": []any{"fw-free-b"}}
+		}},
+		{"pin route empty pins", func(m map[string]any) {
+			m["expectations"].([]any)[0].(map[string]any)["expected_route"] = "pin"
+		}},
+		{"ranked route with pins", func(m map[string]any) {
+			m["expectations"].([]any)[0].(map[string]any)["pins"] = []any{"fw:fw-free-a:1#A-1"}
+		}},
+		{"abstained with targets", func(m map[string]any) {
+			m["expectations"].([]any)[0].(map[string]any)["decision"] = "abstained"
+		}},
+		{"answered without targets", func(m map[string]any) {
+			m["expectations"].([]any)[0].(map[string]any)["targets"] = []any{}
+		}},
+		{"target absent from prefix", func(m map[string]any) {
+			m["expectations"].([]any)[0].(map[string]any)["targets"] = []any{map[string]any{"handle": "fw:fw-free-b:1#B-1", "max_rank": 1}}
+		}},
+		{"real parser override on cis", func(m map[string]any) {
+			ed := m["editions"].([]any)[1].(map[string]any)
+			ed["access"] = "licensed"
+			ed["code"] = "cisbenchubuntu-synth"
+			ed["citation_scheme"] = "cis-benchmark"
+			ed["parser_id"] = "cisbenchgcpfoundation-v5-0-1-pdf"
+			ed["first_edition"] = true
+			ed["controls"].([]any)[0].(map[string]any)["citation"] = "1"
+			ed["controls"].([]any)[0].(map[string]any)["kind"] = "section"
+			ed["controls"].([]any)[1].(map[string]any)["citation"] = "1.1"
+			ed["controls"].([]any)[1].(map[string]any)["kind"] = "recommendation"
+			ed["controls"].([]any)[1].(map[string]any)["parent"] = "1"
+		}},
+		{"free cis benchmark", func(m map[string]any) {
+			ed := m["editions"].([]any)[1].(map[string]any)
+			ed["code"] = "cisbenchubuntu-synth"
+			ed["citation_scheme"] = "cis-benchmark"
+			ed["parser_id"] = "cisbenchubuntu-synth-1-fixture-pdf"
+			ed["first_edition"] = true
+			ed["controls"].([]any)[0].(map[string]any)["citation"] = "1"
+			ed["controls"].([]any)[0].(map[string]any)["kind"] = "section"
+			ed["controls"].([]any)[1].(map[string]any)["citation"] = "1.1"
+			ed["controls"].([]any)[1].(map[string]any)["kind"] = "recommendation"
+			ed["controls"].([]any)[1].(map[string]any)["parent"] = "1"
+		}},
+		{"invalid cis citation", func(m map[string]any) {
+			ed := m["editions"].([]any)[1].(map[string]any)
+			ed["access"] = "licensed"
+			ed["code"] = "cisbenchubuntu-synth"
+			ed["citation_scheme"] = "cis-benchmark"
+			ed["parser_id"] = "cisbenchubuntu-synth-1-fixture-pdf"
+			ed["first_edition"] = true
+			ed["controls"].([]any)[0].(map[string]any)["citation"] = "1"
+			ed["controls"].([]any)[0].(map[string]any)["kind"] = "section"
+			ed["controls"].([]any)[1].(map[string]any)["citation"] = "01.1"
+			ed["controls"].([]any)[1].(map[string]any)["kind"] = "recommendation"
+			ed["controls"].([]any)[1].(map[string]any)["parent"] = "1"
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := minimalServiceFixtureMap()
+			tc.mutate(m)
+			raw, err := json.Marshal(m)
+			require.NoError(t, err)
+			_, decodeErr := DecodeGrowthFixture(raw)
+			require.Error(t, decodeErr)
+		})
+	}
+}

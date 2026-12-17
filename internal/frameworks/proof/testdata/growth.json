@@ -1,0 +1,4363 @@
+{
+  "version": 1,
+  "name": "growth",
+  "embedder": "synthetic",
+  "editions": [
+    {
+      "id": "fw-free-alpha-1",
+      "code": "fw-free-alpha",
+      "version": "1",
+      "amends": "",
+      "name": "Invented fw-free-alpha",
+      "publisher": "Invented",
+      "language": "en",
+      "access": "free",
+      "license_kind": "public-domain",
+      "license_url": "https://example.invalid/fw-free-alpha",
+      "released": "2099-01-01",
+      "ordinal": 1,
+      "aliases": [
+        "free alpha standard"
+      ],
+      "citation_scheme": "oscal-catalog",
+      "parser_id": "nist-oscal-800-53",
+      "parser_revision": "1",
+      "first_edition": false,
+      "controls": [
+        {
+          "citation": "F",
+          "kind": "family",
+          "parent": "",
+          "title": "Invented Free Alpha Family",
+          "publisher_title": "Invented Free Alpha Family",
+          "body": "",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 12,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "F-1",
+          "kind": "control",
+          "parent": "F",
+          "title": "Invented quartz assurance",
+          "publisher_title": "Invented quartz assurance",
+          "body": "Invented quartz assurance safeguard for free alpha.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 0,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "F-2",
+          "kind": "control",
+          "parent": "F",
+          "title": "Invented granite retention",
+          "publisher_title": "Invented granite retention",
+          "body": "Invented granite retention safeguard for free alpha.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 1,
+              "weight": 1.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fw-free-beta-1",
+      "code": "fw-free-beta",
+      "version": "1",
+      "amends": "",
+      "name": "Invented fw-free-beta",
+      "publisher": "Invented",
+      "language": "en",
+      "access": "free",
+      "license_kind": "public-domain",
+      "license_url": "https://example.invalid/fw-free-beta",
+      "released": "2099-01-02",
+      "ordinal": 1,
+      "aliases": [
+        "free beta standard"
+      ],
+      "citation_scheme": "oscal-catalog",
+      "parser_id": "nist-oscal-800-53",
+      "parser_revision": "1",
+      "first_edition": false,
+      "controls": [
+        {
+          "citation": "B",
+          "kind": "family",
+          "parent": "",
+          "title": "Invented Free Beta Family",
+          "publisher_title": "Invented Free Beta Family",
+          "body": "",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 12,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "B-1",
+          "kind": "control",
+          "parent": "B",
+          "title": "Invented basalt boundary",
+          "publisher_title": "Invented basalt boundary",
+          "body": "Invented basalt boundary safeguard for free beta.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 11,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "B-2",
+          "kind": "control",
+          "parent": "B",
+          "title": "Invented quartz secondary",
+          "publisher_title": "Invented quartz secondary",
+          "body": "Invented quartz secondary safeguard for free beta.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 0,
+              "weight": 0.85
+            },
+            {
+              "dim": 11,
+              "weight": 0.5268
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fw-lic-alpha-1",
+      "code": "fw-lic-alpha",
+      "version": "1",
+      "amends": "",
+      "name": "Invented fw-lic-alpha",
+      "publisher": "Invented",
+      "language": "en",
+      "access": "licensed",
+      "license_kind": "",
+      "license_url": "",
+      "released": "2099-01-03",
+      "ordinal": 1,
+      "aliases": [
+        "alpha standard"
+      ],
+      "citation_scheme": "oscal-catalog",
+      "parser_id": "nist-oscal-800-53",
+      "parser_revision": "1",
+      "first_edition": false,
+      "controls": [
+        {
+          "citation": "A",
+          "kind": "family",
+          "parent": "",
+          "title": "Invented Alpha Family",
+          "publisher_title": "Invented Alpha Family",
+          "body": "",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 12,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "A-1",
+          "kind": "control",
+          "parent": "A",
+          "title": "Invented cobalt verification",
+          "publisher_title": "Invented cobalt verification",
+          "body": "Invented cobalt safeguard verification primary control.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 3,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "A-1(1)",
+          "kind": "enhancement",
+          "parent": "A-1",
+          "title": "Invented cobalt child enhancement",
+          "publisher_title": "Invented cobalt child enhancement",
+          "body": "Invented cobalt child enhancement detail control.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 3,
+              "weight": 0.6
+            },
+            {
+              "dim": 4,
+              "weight": 0.8
+            }
+          ]
+        },
+        {
+          "citation": "A-2",
+          "kind": "control",
+          "parent": "A",
+          "title": "Invented cobalt logging",
+          "publisher_title": "Invented cobalt logging",
+          "body": "Invented cobalt logging audit control.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 3,
+              "weight": 0.75
+            },
+            {
+              "dim": 12,
+              "weight": 0.6614
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cisbenchdebian-a-v1",
+      "code": "cisbenchdebian-a",
+      "version": "v1.0.0",
+      "amends": "",
+      "name": "Invented cisbenchdebian-a",
+      "publisher": "Invented",
+      "language": "en",
+      "access": "licensed",
+      "license_kind": "",
+      "license_url": "",
+      "released": "2099-01-10",
+      "ordinal": 1,
+      "aliases": [],
+      "citation_scheme": "cis-benchmark",
+      "parser_id": "cisbenchdebian-a-v1-0-0-fixture-pdf",
+      "parser_revision": "1",
+      "first_edition": true,
+      "controls": [
+        {
+          "citation": "1",
+          "kind": "section",
+          "parent": "",
+          "title": "Invented linux section",
+          "publisher_title": "Invented linux section",
+          "body": "",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 12,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "1.1",
+          "kind": "recommendation",
+          "parent": "1",
+          "title": "Invented bastion linux hardening",
+          "publisher_title": "Invented bastion linux hardening",
+          "body": "Invented bastion linux hardening safeguard for cisbenchdebian-a.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 7,
+              "weight": 0.95
+            },
+            {
+              "dim": 8,
+              "weight": 0.31225
+            },
+            {
+              "dim": 10,
+              "weight": 0.001
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cisbenchdebian-b-v1",
+      "code": "cisbenchdebian-b",
+      "version": "v1.0.0",
+      "amends": "",
+      "name": "Invented cisbenchdebian-b",
+      "publisher": "Invented",
+      "language": "en",
+      "access": "licensed",
+      "license_kind": "",
+      "license_url": "",
+      "released": "2099-01-11",
+      "ordinal": 1,
+      "aliases": [],
+      "citation_scheme": "cis-benchmark",
+      "parser_id": "cisbenchdebian-b-v1-0-0-fixture-pdf",
+      "parser_revision": "1",
+      "first_edition": true,
+      "controls": [
+        {
+          "citation": "1",
+          "kind": "section",
+          "parent": "",
+          "title": "Invented linux section",
+          "publisher_title": "Invented linux section",
+          "body": "",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 12,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "1.1",
+          "kind": "recommendation",
+          "parent": "1",
+          "title": "Invented bastion linux hardening",
+          "publisher_title": "Invented bastion linux hardening",
+          "body": "Invented bastion linux hardening safeguard for cisbenchdebian-b.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 7,
+              "weight": 0.9405
+            },
+            {
+              "dim": 8,
+              "weight": 0.309127
+            },
+            {
+              "dim": 10,
+              "weight": 0.141067
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cisbenchdebian-c-v1",
+      "code": "cisbenchdebian-c",
+      "version": "v1.0.0",
+      "amends": "",
+      "name": "Invented cisbenchdebian-c",
+      "publisher": "Invented",
+      "language": "en",
+      "access": "licensed",
+      "license_kind": "",
+      "license_url": "",
+      "released": "2099-01-12",
+      "ordinal": 1,
+      "aliases": [],
+      "citation_scheme": "cis-benchmark",
+      "parser_id": "cisbenchdebian-c-v1-0-0-fixture-pdf",
+      "parser_revision": "1",
+      "first_edition": true,
+      "controls": [
+        {
+          "citation": "1",
+          "kind": "section",
+          "parent": "",
+          "title": "Invented linux section",
+          "publisher_title": "Invented linux section",
+          "body": "",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 12,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "1.1",
+          "kind": "recommendation",
+          "parent": "1",
+          "title": "Invented bastion linux hardening",
+          "publisher_title": "Invented bastion linux hardening",
+          "body": "Invented bastion linux hardening safeguard for cisbenchdebian-c.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 7,
+              "weight": 0.931
+            },
+            {
+              "dim": 8,
+              "weight": 0.306005
+            },
+            {
+              "dim": 10,
+              "weight": 0.198997
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cisbenchrhel-a-v1",
+      "code": "cisbenchrhel-a",
+      "version": "v1.0.0",
+      "amends": "",
+      "name": "Invented cisbenchrhel-a",
+      "publisher": "Invented",
+      "language": "en",
+      "access": "licensed",
+      "license_kind": "",
+      "license_url": "",
+      "released": "2099-01-13",
+      "ordinal": 1,
+      "aliases": [],
+      "citation_scheme": "cis-benchmark",
+      "parser_id": "cisbenchrhel-a-v1-0-0-fixture-pdf",
+      "parser_revision": "1",
+      "first_edition": true,
+      "controls": [
+        {
+          "citation": "1",
+          "kind": "section",
+          "parent": "",
+          "title": "Invented linux section",
+          "publisher_title": "Invented linux section",
+          "body": "",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 12,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "1.1",
+          "kind": "recommendation",
+          "parent": "1",
+          "title": "Invented bastion linux hardening",
+          "publisher_title": "Invented bastion linux hardening",
+          "body": "Invented bastion linux hardening safeguard for cisbenchrhel-a.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 7,
+              "weight": 0.9215
+            },
+            {
+              "dim": 8,
+              "weight": 0.302882
+            },
+            {
+              "dim": 10,
+              "weight": 0.243105
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cisbenchrhel-b-v1",
+      "code": "cisbenchrhel-b",
+      "version": "v1.0.0",
+      "amends": "",
+      "name": "Invented cisbenchrhel-b",
+      "publisher": "Invented",
+      "language": "en",
+      "access": "licensed",
+      "license_kind": "",
+      "license_url": "",
+      "released": "2099-01-14",
+      "ordinal": 1,
+      "aliases": [],
+      "citation_scheme": "cis-benchmark",
+      "parser_id": "cisbenchrhel-b-v1-0-0-fixture-pdf",
+      "parser_revision": "1",
+      "first_edition": true,
+      "controls": [
+        {
+          "citation": "1",
+          "kind": "section",
+          "parent": "",
+          "title": "Invented linux section",
+          "publisher_title": "Invented linux section",
+          "body": "",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 12,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "1.1",
+          "kind": "recommendation",
+          "parent": "1",
+          "title": "Invented bastion linux hardening",
+          "publisher_title": "Invented bastion linux hardening",
+          "body": "Invented bastion linux hardening safeguard for cisbenchrhel-b.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 7,
+              "weight": 0.912
+            },
+            {
+              "dim": 8,
+              "weight": 0.29976
+            },
+            {
+              "dim": 10,
+              "weight": 0.28
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cisbenchrhel-c-v1",
+      "code": "cisbenchrhel-c",
+      "version": "v1.0.0",
+      "amends": "",
+      "name": "Invented cisbenchrhel-c",
+      "publisher": "Invented",
+      "language": "en",
+      "access": "licensed",
+      "license_kind": "",
+      "license_url": "",
+      "released": "2099-01-15",
+      "ordinal": 1,
+      "aliases": [],
+      "citation_scheme": "cis-benchmark",
+      "parser_id": "cisbenchrhel-c-v1-0-0-fixture-pdf",
+      "parser_revision": "1",
+      "first_edition": true,
+      "controls": [
+        {
+          "citation": "1",
+          "kind": "section",
+          "parent": "",
+          "title": "Invented linux section",
+          "publisher_title": "Invented linux section",
+          "body": "",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 12,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "1.1",
+          "kind": "recommendation",
+          "parent": "1",
+          "title": "Invented bastion linux hardening",
+          "publisher_title": "Invented bastion linux hardening",
+          "body": "Invented bastion linux hardening safeguard for cisbenchrhel-c.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 7,
+              "weight": 0.9025
+            },
+            {
+              "dim": 8,
+              "weight": 0.296637
+            },
+            {
+              "dim": 10,
+              "weight": 0.31225
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cisbenchubuntu-a-v1",
+      "code": "cisbenchubuntu-a",
+      "version": "v1.0.0",
+      "amends": "",
+      "name": "Invented cisbenchubuntu-a",
+      "publisher": "Invented",
+      "language": "en",
+      "access": "licensed",
+      "license_kind": "",
+      "license_url": "",
+      "released": "2099-01-16",
+      "ordinal": 1,
+      "aliases": [],
+      "citation_scheme": "cis-benchmark",
+      "parser_id": "cisbenchubuntu-a-v1-0-0-fixture-pdf",
+      "parser_revision": "1",
+      "first_edition": true,
+      "controls": [
+        {
+          "citation": "1",
+          "kind": "section",
+          "parent": "",
+          "title": "Invented linux section",
+          "publisher_title": "Invented linux section",
+          "body": "",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 12,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "1.1",
+          "kind": "recommendation",
+          "parent": "1",
+          "title": "Invented bastion linux hardening",
+          "publisher_title": "Invented bastion linux hardening",
+          "body": "Invented bastion linux hardening safeguard for cisbenchubuntu-a.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 7,
+              "weight": 0.893
+            },
+            {
+              "dim": 8,
+              "weight": 0.293515
+            },
+            {
+              "dim": 10,
+              "weight": 0.341174
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cisbenchubuntu-b-v1",
+      "code": "cisbenchubuntu-b",
+      "version": "v1.0.0",
+      "amends": "",
+      "name": "Invented cisbenchubuntu-b",
+      "publisher": "Invented",
+      "language": "en",
+      "access": "licensed",
+      "license_kind": "",
+      "license_url": "",
+      "released": "2099-01-17",
+      "ordinal": 1,
+      "aliases": [],
+      "citation_scheme": "cis-benchmark",
+      "parser_id": "cisbenchubuntu-b-v1-0-0-fixture-pdf",
+      "parser_revision": "1",
+      "first_edition": true,
+      "controls": [
+        {
+          "citation": "1",
+          "kind": "section",
+          "parent": "",
+          "title": "Invented linux section",
+          "publisher_title": "Invented linux section",
+          "body": "",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 12,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "1.1",
+          "kind": "recommendation",
+          "parent": "1",
+          "title": "Invented bastion linux hardening",
+          "publisher_title": "Invented bastion linux hardening",
+          "body": "Invented bastion linux hardening safeguard for cisbenchubuntu-b.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 7,
+              "weight": 0.8835
+            },
+            {
+              "dim": 8,
+              "weight": 0.290392
+            },
+            {
+              "dim": 10,
+              "weight": 0.36756
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cisbenchubuntu-c-v1",
+      "code": "cisbenchubuntu-c",
+      "version": "v1.0.0",
+      "amends": "",
+      "name": "Invented cisbenchubuntu-c",
+      "publisher": "Invented",
+      "language": "en",
+      "access": "licensed",
+      "license_kind": "",
+      "license_url": "",
+      "released": "2099-01-18",
+      "ordinal": 1,
+      "aliases": [],
+      "citation_scheme": "cis-benchmark",
+      "parser_id": "cisbenchubuntu-c-v1-0-0-fixture-pdf",
+      "parser_revision": "1",
+      "first_edition": true,
+      "controls": [
+        {
+          "citation": "1",
+          "kind": "section",
+          "parent": "",
+          "title": "Invented linux section",
+          "publisher_title": "Invented linux section",
+          "body": "",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 12,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "1.1",
+          "kind": "recommendation",
+          "parent": "1",
+          "title": "Invented bastion linux hardening",
+          "publisher_title": "Invented bastion linux hardening",
+          "body": "Invented bastion linux hardening safeguard for cisbenchubuntu-c.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 7,
+              "weight": 0.874
+            },
+            {
+              "dim": 8,
+              "weight": 0.28727
+            },
+            {
+              "dim": 10,
+              "weight": 0.391918
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cisbenchkubernetes-a-v1",
+      "code": "cisbenchkubernetes-a",
+      "version": "v1.0.0",
+      "amends": "",
+      "name": "Invented cisbenchkubernetes-a",
+      "publisher": "Invented",
+      "language": "en",
+      "access": "licensed",
+      "license_kind": "",
+      "license_url": "",
+      "released": "2099-01-19",
+      "ordinal": 1,
+      "aliases": [],
+      "citation_scheme": "cis-benchmark",
+      "parser_id": "cisbenchkubernetes-a-v1-0-0-fixture-pdf",
+      "parser_revision": "1",
+      "first_edition": true,
+      "controls": [
+        {
+          "citation": "1",
+          "kind": "section",
+          "parent": "",
+          "title": "Invented kubernetes section",
+          "publisher_title": "Invented kubernetes section",
+          "body": "",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 12,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "1.1",
+          "kind": "recommendation",
+          "parent": "1",
+          "title": "Invented bastion kubernetes hardening",
+          "publisher_title": "Invented bastion kubernetes hardening",
+          "body": "Invented bastion kubernetes hardening safeguard for cisbenchkubernetes-a.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 7,
+              "weight": 0.88
+            },
+            {
+              "dim": 9,
+              "weight": 0.47497
+            },
+            {
+              "dim": 10,
+              "weight": 0.001
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cisbenchkubernetes-b-v1",
+      "code": "cisbenchkubernetes-b",
+      "version": "v1.0.0",
+      "amends": "",
+      "name": "Invented cisbenchkubernetes-b",
+      "publisher": "Invented",
+      "language": "en",
+      "access": "licensed",
+      "license_kind": "",
+      "license_url": "",
+      "released": "2099-01-20",
+      "ordinal": 1,
+      "aliases": [],
+      "citation_scheme": "cis-benchmark",
+      "parser_id": "cisbenchkubernetes-b-v1-0-0-fixture-pdf",
+      "parser_revision": "1",
+      "first_edition": true,
+      "controls": [
+        {
+          "citation": "1",
+          "kind": "section",
+          "parent": "",
+          "title": "Invented kubernetes section",
+          "publisher_title": "Invented kubernetes section",
+          "body": "",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 12,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "1.1",
+          "kind": "recommendation",
+          "parent": "1",
+          "title": "Invented bastion kubernetes hardening",
+          "publisher_title": "Invented bastion kubernetes hardening",
+          "body": "Invented bastion kubernetes hardening safeguard for cisbenchkubernetes-b.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 7,
+              "weight": 0.8712
+            },
+            {
+              "dim": 9,
+              "weight": 0.47022
+            },
+            {
+              "dim": 10,
+              "weight": 0.141067
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cisbenchgke-a-v1",
+      "code": "cisbenchgke-a",
+      "version": "v1.0.0",
+      "amends": "",
+      "name": "Invented cisbenchgke-a",
+      "publisher": "Invented",
+      "language": "en",
+      "access": "licensed",
+      "license_kind": "",
+      "license_url": "",
+      "released": "2099-01-21",
+      "ordinal": 1,
+      "aliases": [],
+      "citation_scheme": "cis-benchmark",
+      "parser_id": "cisbenchgke-a-v1-0-0-fixture-pdf",
+      "parser_revision": "1",
+      "first_edition": true,
+      "controls": [
+        {
+          "citation": "1",
+          "kind": "section",
+          "parent": "",
+          "title": "Invented kubernetes section",
+          "publisher_title": "Invented kubernetes section",
+          "body": "",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 12,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "1.1",
+          "kind": "recommendation",
+          "parent": "1",
+          "title": "Invented bastion kubernetes hardening",
+          "publisher_title": "Invented bastion kubernetes hardening",
+          "body": "Invented bastion kubernetes hardening safeguard for cisbenchgke-a.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 7,
+              "weight": 0.8624
+            },
+            {
+              "dim": 9,
+              "weight": 0.465471
+            },
+            {
+              "dim": 10,
+              "weight": 0.198997
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cisbenchgke-b-v1",
+      "code": "cisbenchgke-b",
+      "version": "v1.0.0",
+      "amends": "",
+      "name": "Invented cisbenchgke-b",
+      "publisher": "Invented",
+      "language": "en",
+      "access": "licensed",
+      "license_kind": "",
+      "license_url": "",
+      "released": "2099-01-22",
+      "ordinal": 1,
+      "aliases": [],
+      "citation_scheme": "cis-benchmark",
+      "parser_id": "cisbenchgke-b-v1-0-0-fixture-pdf",
+      "parser_revision": "1",
+      "first_edition": true,
+      "controls": [
+        {
+          "citation": "1",
+          "kind": "section",
+          "parent": "",
+          "title": "Invented kubernetes section",
+          "publisher_title": "Invented kubernetes section",
+          "body": "",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 12,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "1.1",
+          "kind": "recommendation",
+          "parent": "1",
+          "title": "Invented bastion kubernetes hardening",
+          "publisher_title": "Invented bastion kubernetes hardening",
+          "body": "Invented bastion kubernetes hardening safeguard for cisbenchgke-b.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 7,
+              "weight": 0.8536
+            },
+            {
+              "dim": 9,
+              "weight": 0.460721
+            },
+            {
+              "dim": 10,
+              "weight": 0.243105
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cisbencheks-a-v1",
+      "code": "cisbencheks-a",
+      "version": "v1.0.0",
+      "amends": "",
+      "name": "Invented cisbencheks-a",
+      "publisher": "Invented",
+      "language": "en",
+      "access": "licensed",
+      "license_kind": "",
+      "license_url": "",
+      "released": "2099-01-23",
+      "ordinal": 1,
+      "aliases": [],
+      "citation_scheme": "cis-benchmark",
+      "parser_id": "cisbencheks-a-v1-0-0-fixture-pdf",
+      "parser_revision": "1",
+      "first_edition": true,
+      "controls": [
+        {
+          "citation": "1",
+          "kind": "section",
+          "parent": "",
+          "title": "Invented kubernetes section",
+          "publisher_title": "Invented kubernetes section",
+          "body": "",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 12,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "1.1",
+          "kind": "recommendation",
+          "parent": "1",
+          "title": "Invented bastion kubernetes hardening",
+          "publisher_title": "Invented bastion kubernetes hardening",
+          "body": "Invented bastion kubernetes hardening safeguard for cisbencheks-a.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 7,
+              "weight": 0.8448
+            },
+            {
+              "dim": 9,
+              "weight": 0.455971
+            },
+            {
+              "dim": 10,
+              "weight": 0.28
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cisbencheks-b-v1",
+      "code": "cisbencheks-b",
+      "version": "v1.0.0",
+      "amends": "",
+      "name": "Invented cisbencheks-b",
+      "publisher": "Invented",
+      "language": "en",
+      "access": "licensed",
+      "license_kind": "",
+      "license_url": "",
+      "released": "2099-01-24",
+      "ordinal": 1,
+      "aliases": [],
+      "citation_scheme": "cis-benchmark",
+      "parser_id": "cisbencheks-b-v1-0-0-fixture-pdf",
+      "parser_revision": "1",
+      "first_edition": true,
+      "controls": [
+        {
+          "citation": "1",
+          "kind": "section",
+          "parent": "",
+          "title": "Invented kubernetes section",
+          "publisher_title": "Invented kubernetes section",
+          "body": "",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 12,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "1.1",
+          "kind": "recommendation",
+          "parent": "1",
+          "title": "Invented bastion kubernetes hardening",
+          "publisher_title": "Invented bastion kubernetes hardening",
+          "body": "Invented bastion kubernetes hardening safeguard for cisbencheks-b.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 7,
+              "weight": 0.836
+            },
+            {
+              "dim": 9,
+              "weight": 0.451221
+            },
+            {
+              "dim": 10,
+              "weight": 0.31225
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cisbenchaks-a-v1",
+      "code": "cisbenchaks-a",
+      "version": "v1.0.0",
+      "amends": "",
+      "name": "Invented cisbenchaks-a",
+      "publisher": "Invented",
+      "language": "en",
+      "access": "licensed",
+      "license_kind": "",
+      "license_url": "",
+      "released": "2099-01-25",
+      "ordinal": 1,
+      "aliases": [],
+      "citation_scheme": "cis-benchmark",
+      "parser_id": "cisbenchaks-a-v1-0-0-fixture-pdf",
+      "parser_revision": "1",
+      "first_edition": true,
+      "controls": [
+        {
+          "citation": "1",
+          "kind": "section",
+          "parent": "",
+          "title": "Invented kubernetes section",
+          "publisher_title": "Invented kubernetes section",
+          "body": "",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 12,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "1.1",
+          "kind": "recommendation",
+          "parent": "1",
+          "title": "Invented bastion kubernetes hardening",
+          "publisher_title": "Invented bastion kubernetes hardening",
+          "body": "Invented bastion kubernetes hardening safeguard for cisbenchaks-a.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 7,
+              "weight": 0.8272
+            },
+            {
+              "dim": 9,
+              "weight": 0.446472
+            },
+            {
+              "dim": 10,
+              "weight": 0.341174
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cisbenchoke-a-v1",
+      "code": "cisbenchoke-a",
+      "version": "v1.0.0",
+      "amends": "",
+      "name": "Invented cisbenchoke-a",
+      "publisher": "Invented",
+      "language": "en",
+      "access": "licensed",
+      "license_kind": "",
+      "license_url": "",
+      "released": "2099-01-26",
+      "ordinal": 1,
+      "aliases": [],
+      "citation_scheme": "cis-benchmark",
+      "parser_id": "cisbenchoke-a-v1-0-0-fixture-pdf",
+      "parser_revision": "1",
+      "first_edition": true,
+      "controls": [
+        {
+          "citation": "1",
+          "kind": "section",
+          "parent": "",
+          "title": "Invented kubernetes section",
+          "publisher_title": "Invented kubernetes section",
+          "body": "",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 12,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "1.1",
+          "kind": "recommendation",
+          "parent": "1",
+          "title": "Invented bastion kubernetes hardening",
+          "publisher_title": "Invented bastion kubernetes hardening",
+          "body": "Invented bastion kubernetes hardening safeguard for cisbenchoke-a.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 7,
+              "weight": 0.8184
+            },
+            {
+              "dim": 9,
+              "weight": 0.441722
+            },
+            {
+              "dim": 10,
+              "weight": 0.36756
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cisbenchopenshift-a-v1",
+      "code": "cisbenchopenshift-a",
+      "version": "v1.0.0",
+      "amends": "",
+      "name": "Invented cisbenchopenshift-a",
+      "publisher": "Invented",
+      "language": "en",
+      "access": "licensed",
+      "license_kind": "",
+      "license_url": "",
+      "released": "2099-01-27",
+      "ordinal": 1,
+      "aliases": [],
+      "citation_scheme": "cis-benchmark",
+      "parser_id": "cisbenchopenshift-a-v1-0-0-fixture-pdf",
+      "parser_revision": "1",
+      "first_edition": true,
+      "controls": [
+        {
+          "citation": "1",
+          "kind": "section",
+          "parent": "",
+          "title": "Invented kubernetes section",
+          "publisher_title": "Invented kubernetes section",
+          "body": "",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 12,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "1.1",
+          "kind": "recommendation",
+          "parent": "1",
+          "title": "Invented bastion kubernetes hardening",
+          "publisher_title": "Invented bastion kubernetes hardening",
+          "body": "Invented bastion kubernetes hardening safeguard for cisbenchopenshift-a.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 7,
+              "weight": 0.8096
+            },
+            {
+              "dim": 9,
+              "weight": 0.436972
+            },
+            {
+              "dim": 10,
+              "weight": 0.391918
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fw-lic-delta-1",
+      "code": "fw-lic-delta",
+      "version": "1",
+      "amends": "",
+      "name": "Invented fw-lic-delta",
+      "publisher": "Invented",
+      "language": "en",
+      "access": "licensed",
+      "license_kind": "",
+      "license_url": "",
+      "released": "2099-02-01",
+      "ordinal": 1,
+      "aliases": [
+        "delta guide"
+      ],
+      "citation_scheme": "oscal-catalog",
+      "parser_id": "nist-oscal-800-53",
+      "parser_revision": "1",
+      "first_edition": false,
+      "controls": [
+        {
+          "citation": "D",
+          "kind": "family",
+          "parent": "",
+          "title": "Invented Delta Family",
+          "publisher_title": "Invented Delta Family",
+          "body": "",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 12,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "D-1",
+          "kind": "control",
+          "parent": "D",
+          "title": "Invented topaz isolation",
+          "publisher_title": "Invented topaz isolation",
+          "body": "Invented topaz isolation safeguard for delta.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 6,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "D-2",
+          "kind": "control",
+          "parent": "D",
+          "title": "Invented topaz backup",
+          "publisher_title": "Invented topaz backup",
+          "body": "Invented topaz backup safeguard for delta.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 6,
+              "weight": 0.7
+            },
+            {
+              "dim": 12,
+              "weight": 0.7141
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fw-lic-alpha-2",
+      "code": "fw-lic-alpha",
+      "version": "2",
+      "amends": "",
+      "name": "Invented fw-lic-alpha",
+      "publisher": "Invented",
+      "language": "en",
+      "access": "licensed",
+      "license_kind": "",
+      "license_url": "",
+      "released": "2099-02-02",
+      "ordinal": 2,
+      "aliases": [
+        "alpha standard"
+      ],
+      "citation_scheme": "oscal-catalog",
+      "parser_id": "nist-oscal-800-53",
+      "parser_revision": "1",
+      "first_edition": false,
+      "controls": [
+        {
+          "citation": "A",
+          "kind": "family",
+          "parent": "",
+          "title": "Invented Alpha Family",
+          "publisher_title": "Invented Alpha Family",
+          "body": "",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 12,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "A-1",
+          "kind": "control",
+          "parent": "A",
+          "title": "Invented cobalt verification",
+          "publisher_title": "Invented cobalt verification",
+          "body": "Invented cobalt safeguard verification updated control.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 3,
+              "weight": 1.0
+            }
+          ]
+        },
+        {
+          "citation": "A-1(1)",
+          "kind": "enhancement",
+          "parent": "A-1",
+          "title": "Invented cobalt child enhancement",
+          "publisher_title": "Invented cobalt child enhancement",
+          "body": "Invented cobalt child enhancement detail control.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 3,
+              "weight": 0.6
+            },
+            {
+              "dim": 4,
+              "weight": 0.8
+            }
+          ]
+        },
+        {
+          "citation": "A-4",
+          "kind": "control",
+          "parent": "A",
+          "title": "Invented zircon rotation",
+          "publisher_title": "Invented zircon rotation",
+          "body": "Invented zircon rotation safeguard in alpha edition two.",
+          "status": "active",
+          "vector": [
+            {
+              "dim": 5,
+              "weight": 1.0
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "base": [
+    "fw-free-alpha-1",
+    "fw-free-beta-1",
+    "fw-lic-alpha-1",
+    "cisbenchdebian-a-v1",
+    "cisbenchdebian-b-v1",
+    "cisbenchdebian-c-v1",
+    "cisbenchrhel-a-v1",
+    "cisbenchrhel-b-v1",
+    "cisbenchrhel-c-v1",
+    "cisbenchubuntu-a-v1",
+    "cisbenchubuntu-b-v1",
+    "cisbenchubuntu-c-v1",
+    "cisbenchkubernetes-a-v1",
+    "cisbenchkubernetes-b-v1",
+    "cisbenchgke-a-v1",
+    "cisbenchgke-b-v1",
+    "cisbencheks-a-v1",
+    "cisbencheks-b-v1",
+    "cisbenchaks-a-v1",
+    "cisbenchoke-a-v1",
+    "cisbenchopenshift-a-v1"
+  ],
+  "orders": [
+    {
+      "name": "family_first",
+      "steps": [
+        {
+          "prefix": "with_family",
+          "add": [
+            "fw-lic-delta-1"
+          ]
+        },
+        {
+          "prefix": "family_then_edition",
+          "add": [
+            "fw-lic-alpha-2"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "edition_first",
+      "steps": [
+        {
+          "prefix": "with_edition",
+          "add": [
+            "fw-lic-alpha-2"
+          ]
+        },
+        {
+          "prefix": "edition_then_family",
+          "add": [
+            "fw-lic-delta-1"
+          ]
+        }
+      ]
+    }
+  ],
+  "calibration_cases": [
+    {
+      "id": "cal-free-quartz",
+      "question": "quartz assurance calibration query",
+      "negative": false,
+      "code": "fw-free-alpha",
+      "version": "1",
+      "citation": "F-1",
+      "vector": [
+        {
+          "dim": 0,
+          "weight": 1.0
+        }
+      ]
+    },
+    {
+      "id": "cal-free-basalt",
+      "question": "basalt boundary calibration query",
+      "negative": false,
+      "code": "fw-free-beta",
+      "version": "1",
+      "citation": "B-1",
+      "vector": [
+        {
+          "dim": 11,
+          "weight": 1.0
+        }
+      ]
+    },
+    {
+      "id": "cal-neg-void",
+      "question": "nebula calibration void query",
+      "negative": true,
+      "code": "",
+      "version": "",
+      "citation": "",
+      "vector": [
+        {
+          "dim": 2,
+          "weight": 1.0
+        }
+      ]
+    },
+    {
+      "id": "cal-neg-drift",
+      "question": "nebula calibration drift query",
+      "negative": true,
+      "code": "",
+      "version": "",
+      "citation": "",
+      "vector": [
+        {
+          "dim": 2,
+          "weight": 1.0
+        }
+      ]
+    }
+  ],
+  "probes": [
+    {
+      "id": "free-semantic",
+      "caller": "free-only",
+      "grants": [],
+      "question": "quartz assurance policy",
+      "limit": 8,
+      "filters": {
+        "frameworks": [
+          "fw-free-alpha"
+        ]
+      },
+      "prefixes": [
+        "base",
+        "with_family",
+        "family_then_edition",
+        "with_edition",
+        "edition_then_family"
+      ],
+      "modes": [
+        "open",
+        "filtered"
+      ],
+      "vector": [
+        {
+          "dim": 0,
+          "weight": 1.0
+        }
+      ]
+    },
+    {
+      "id": "free-lookup",
+      "caller": "free-only",
+      "grants": [],
+      "question": "fw-free-alpha F-1",
+      "limit": 8,
+      "filters": {
+        "frameworks": [
+          "fw-free-alpha"
+        ]
+      },
+      "prefixes": [
+        "base",
+        "with_family",
+        "family_then_edition",
+        "with_edition",
+        "edition_then_family"
+      ],
+      "modes": [
+        "open",
+        "filtered"
+      ],
+      "vector": [
+        {
+          "dim": 0,
+          "weight": 1.0
+        }
+      ]
+    },
+    {
+      "id": "free-negative",
+      "caller": "free-only",
+      "grants": [],
+      "question": "nebula unrelated cosmic drift",
+      "limit": 8,
+      "filters": {},
+      "prefixes": [
+        "base",
+        "with_family",
+        "family_then_edition",
+        "with_edition",
+        "edition_then_family"
+      ],
+      "modes": [
+        "open"
+      ],
+      "vector": [
+        {
+          "dim": 2,
+          "weight": 1.0
+        }
+      ]
+    },
+    {
+      "id": "free-terminal-parity",
+      "caller": "free-only",
+      "grants": [],
+      "question": "Explain fw-lic-alpha A-1?",
+      "limit": 1,
+      "filters": {},
+      "prefixes": [
+        "base",
+        "with_family",
+        "family_then_edition",
+        "with_edition",
+        "edition_then_family"
+      ],
+      "modes": [
+        "open"
+      ],
+      "vector": [
+        {
+          "dim": 3,
+          "weight": 1.0
+        }
+      ]
+    },
+    {
+      "id": "free-multi-page",
+      "caller": "free-only",
+      "grants": [],
+      "question": "quartz granite basalt controls",
+      "limit": 1,
+      "filters": {},
+      "prefixes": [
+        "base",
+        "with_family",
+        "family_then_edition",
+        "with_edition",
+        "edition_then_family"
+      ],
+      "modes": [
+        "open"
+      ],
+      "vector": [
+        {
+          "dim": 0,
+          "weight": 0.7
+        },
+        {
+          "dim": 1,
+          "weight": 0.5
+        },
+        {
+          "dim": 11,
+          "weight": 0.5099
+        }
+      ]
+    },
+    {
+      "id": "exact-lookup-alpha",
+      "caller": "full",
+      "grants": [],
+      "question": "fw-lic-alpha A-1",
+      "limit": 8,
+      "filters": {
+        "frameworks": [
+          "fw-lic-alpha"
+        ]
+      },
+      "prefixes": [
+        "base",
+        "with_family",
+        "family_then_edition",
+        "with_edition",
+        "edition_then_family"
+      ],
+      "modes": [
+        "open",
+        "filtered"
+      ],
+      "vector": [
+        {
+          "dim": 3,
+          "weight": 1.0
+        }
+      ]
+    },
+    {
+      "id": "terminal-pin-alpha",
+      "caller": "full",
+      "grants": [],
+      "question": "Explain fw-lic-alpha A-1?",
+      "limit": 8,
+      "filters": {
+        "frameworks": [
+          "fw-lic-alpha"
+        ]
+      },
+      "prefixes": [
+        "base",
+        "with_family",
+        "family_then_edition",
+        "with_edition",
+        "edition_then_family"
+      ],
+      "modes": [
+        "open",
+        "filtered"
+      ],
+      "vector": [
+        {
+          "dim": 3,
+          "weight": 1.0
+        }
+      ]
+    },
+    {
+      "id": "terminal-pin-limit-one",
+      "caller": "mixed",
+      "grants": [
+        "fw-lic-alpha"
+      ],
+      "question": "Explain alpha standard A-1?",
+      "limit": 1,
+      "filters": {},
+      "prefixes": [
+        "base",
+        "with_family",
+        "family_then_edition",
+        "with_edition",
+        "edition_then_family"
+      ],
+      "modes": [
+        "open"
+      ],
+      "vector": [
+        {
+          "dim": 3,
+          "weight": 1.0
+        }
+      ]
+    },
+    {
+      "id": "ambiguous-names",
+      "caller": "full",
+      "grants": [],
+      "question": "Compare fw-lic-alpha and fw-free-alpha A-1",
+      "limit": 8,
+      "filters": {},
+      "prefixes": [
+        "base",
+        "with_family",
+        "family_then_edition",
+        "with_edition",
+        "edition_then_family"
+      ],
+      "modes": [
+        "open"
+      ],
+      "vector": [
+        {
+          "dim": 3,
+          "weight": 1.0
+        }
+      ]
+    },
+    {
+      "id": "wrong-child",
+      "caller": "full",
+      "grants": [],
+      "question": "Explain fw-lic-alpha A-1(99)?",
+      "limit": 8,
+      "filters": {},
+      "prefixes": [
+        "base",
+        "with_family",
+        "family_then_edition",
+        "with_edition",
+        "edition_then_family"
+      ],
+      "modes": [
+        "open"
+      ],
+      "vector": [
+        {
+          "dim": 3,
+          "weight": 0.6
+        },
+        {
+          "dim": 4,
+          "weight": 0.8
+        }
+      ]
+    },
+    {
+      "id": "excluded-addition-filter",
+      "caller": "full",
+      "grants": [],
+      "question": "cobalt safeguard verification",
+      "limit": 1,
+      "filters": {
+        "versions": [
+          "fw:fw-lic-alpha:1"
+        ]
+      },
+      "prefixes": [
+        "base",
+        "with_family",
+        "family_then_edition",
+        "with_edition",
+        "edition_then_family"
+      ],
+      "modes": [
+        "filtered"
+      ],
+      "vector": [
+        {
+          "dim": 3,
+          "weight": 1.0
+        }
+      ]
+    },
+    {
+      "id": "base-licensed-semantic",
+      "caller": "full",
+      "grants": [],
+      "question": "cobalt safeguard verification",
+      "limit": 8,
+      "filters": {
+        "frameworks": [
+          "fw-lic-alpha"
+        ]
+      },
+      "prefixes": [
+        "base",
+        "with_family",
+        "family_then_edition",
+        "with_edition",
+        "edition_then_family"
+      ],
+      "modes": [
+        "open",
+        "filtered"
+      ],
+      "vector": [
+        {
+          "dim": 3,
+          "weight": 1.0
+        }
+      ]
+    },
+    {
+      "id": "full-negative",
+      "caller": "full",
+      "grants": [],
+      "question": "nebula cosmic void absent",
+      "limit": 8,
+      "filters": {},
+      "prefixes": [
+        "base",
+        "with_family",
+        "family_then_edition",
+        "with_edition",
+        "edition_then_family"
+      ],
+      "modes": [
+        "open"
+      ],
+      "vector": [
+        {
+          "dim": 2,
+          "weight": 1.0
+        }
+      ]
+    },
+    {
+      "id": "new-family-target",
+      "caller": "full",
+      "grants": [],
+      "question": "topaz isolation safeguard",
+      "limit": 8,
+      "filters": {
+        "frameworks": [
+          "fw-lic-delta"
+        ]
+      },
+      "prefixes": [
+        "with_family",
+        "family_then_edition",
+        "edition_then_family"
+      ],
+      "modes": [
+        "open",
+        "filtered"
+      ],
+      "vector": [
+        {
+          "dim": 6,
+          "weight": 1.0
+        }
+      ]
+    },
+    {
+      "id": "new-family-absent",
+      "caller": "full",
+      "grants": [],
+      "question": "topaz isolation safeguard",
+      "limit": 8,
+      "filters": {},
+      "prefixes": [
+        "base",
+        "with_edition"
+      ],
+      "modes": [
+        "open"
+      ],
+      "vector": [
+        {
+          "dim": 6,
+          "weight": 1.0
+        }
+      ]
+    },
+    {
+      "id": "later-edition-target",
+      "caller": "full",
+      "grants": [],
+      "question": "zircon rotation safeguard",
+      "limit": 8,
+      "filters": {
+        "frameworks": [
+          "fw-lic-alpha"
+        ]
+      },
+      "prefixes": [
+        "base",
+        "with_family",
+        "family_then_edition",
+        "with_edition",
+        "edition_then_family"
+      ],
+      "modes": [
+        "open",
+        "filtered"
+      ],
+      "vector": [
+        {
+          "dim": 5,
+          "weight": 1.0
+        }
+      ]
+    },
+    {
+      "id": "crowded-both-families",
+      "caller": "full",
+      "grants": [],
+      "question": "bastion cluster host hardening",
+      "limit": 8,
+      "filters": {
+        "frameworks": [
+          "cisbenchdebian-a",
+          "cisbenchdebian-b",
+          "cisbenchdebian-c",
+          "cisbenchrhel-a",
+          "cisbenchrhel-b",
+          "cisbenchrhel-c",
+          "cisbenchubuntu-a",
+          "cisbenchubuntu-b",
+          "cisbenchubuntu-c",
+          "cisbenchkubernetes-a",
+          "cisbenchkubernetes-b",
+          "cisbenchgke-a",
+          "cisbenchgke-b",
+          "cisbencheks-a",
+          "cisbencheks-b",
+          "cisbenchaks-a",
+          "cisbenchoke-a",
+          "cisbenchopenshift-a"
+        ]
+      },
+      "prefixes": [
+        "base",
+        "with_family",
+        "family_then_edition",
+        "with_edition",
+        "edition_then_family"
+      ],
+      "modes": [
+        "open",
+        "filtered"
+      ],
+      "vector": [
+        {
+          "dim": 7,
+          "weight": 0.95
+        },
+        {
+          "dim": 8,
+          "weight": 0.31225
+        }
+      ]
+    },
+    {
+      "id": "crowded-linux-replaced",
+      "caller": "full",
+      "grants": [],
+      "question": "bastion cluster host hardening",
+      "limit": 8,
+      "filters": {
+        "versions": [
+          "fw:cisbenchrhel-b:v1.0.0",
+          "fw:cisbenchrhel-c:v1.0.0",
+          "fw:cisbenchubuntu-a:v1.0.0",
+          "fw:cisbenchubuntu-b:v1.0.0",
+          "fw:cisbenchubuntu-c:v1.0.0",
+          "fw:cisbenchkubernetes-a:v1.0.0",
+          "fw:cisbenchkubernetes-b:v1.0.0",
+          "fw:cisbenchgke-a:v1.0.0",
+          "fw:cisbenchgke-b:v1.0.0",
+          "fw:cisbencheks-a:v1.0.0",
+          "fw:cisbencheks-b:v1.0.0",
+          "fw:cisbenchaks-a:v1.0.0",
+          "fw:cisbenchoke-a:v1.0.0",
+          "fw:cisbenchopenshift-a:v1.0.0"
+        ]
+      },
+      "prefixes": [
+        "base",
+        "with_family",
+        "family_then_edition",
+        "with_edition",
+        "edition_then_family"
+      ],
+      "modes": [
+        "filtered"
+      ],
+      "vector": [
+        {
+          "dim": 7,
+          "weight": 0.95
+        },
+        {
+          "dim": 8,
+          "weight": 0.31225
+        }
+      ]
+    },
+    {
+      "id": "crowded-k8s-replaced",
+      "caller": "full",
+      "grants": [],
+      "question": "bastion cluster host hardening",
+      "limit": 8,
+      "filters": {
+        "versions": [
+          "fw:cisbenchdebian-a:v1.0.0",
+          "fw:cisbenchdebian-b:v1.0.0",
+          "fw:cisbenchdebian-c:v1.0.0",
+          "fw:cisbenchrhel-a:v1.0.0",
+          "fw:cisbenchrhel-b:v1.0.0",
+          "fw:cisbenchrhel-c:v1.0.0",
+          "fw:cisbenchubuntu-a:v1.0.0",
+          "fw:cisbenchubuntu-b:v1.0.0",
+          "fw:cisbenchubuntu-c:v1.0.0",
+          "fw:cisbencheks-a:v1.0.0",
+          "fw:cisbencheks-b:v1.0.0",
+          "fw:cisbenchaks-a:v1.0.0",
+          "fw:cisbenchoke-a:v1.0.0",
+          "fw:cisbenchopenshift-a:v1.0.0"
+        ]
+      },
+      "prefixes": [
+        "base",
+        "with_family",
+        "family_then_edition",
+        "with_edition",
+        "edition_then_family"
+      ],
+      "modes": [
+        "filtered"
+      ],
+      "vector": [
+        {
+          "dim": 7,
+          "weight": 0.95
+        },
+        {
+          "dim": 8,
+          "weight": 0.31225
+        }
+      ]
+    },
+    {
+      "id": "crowded-linux-single",
+      "caller": "full",
+      "grants": [],
+      "question": "bastion linux kernel audit",
+      "limit": 8,
+      "filters": {
+        "frameworks": [
+          "cisbenchdebian-a",
+          "cisbenchdebian-b",
+          "cisbenchdebian-c",
+          "cisbenchrhel-a",
+          "cisbenchrhel-b",
+          "cisbenchrhel-c",
+          "cisbenchubuntu-a",
+          "cisbenchubuntu-b",
+          "cisbenchubuntu-c"
+        ]
+      },
+      "prefixes": [
+        "base",
+        "with_family",
+        "family_then_edition",
+        "with_edition",
+        "edition_then_family"
+      ],
+      "modes": [
+        "filtered"
+      ],
+      "vector": [
+        {
+          "dim": 7,
+          "weight": 0.7
+        },
+        {
+          "dim": 8,
+          "weight": 0.7141
+        }
+      ]
+    },
+    {
+      "id": "crowded-k8s-single",
+      "caller": "full",
+      "grants": [],
+      "question": "bastion kubernetes pod security",
+      "limit": 8,
+      "filters": {
+        "frameworks": [
+          "cisbenchkubernetes-a",
+          "cisbenchkubernetes-b",
+          "cisbenchgke-a",
+          "cisbenchgke-b",
+          "cisbencheks-a",
+          "cisbencheks-b",
+          "cisbenchaks-a",
+          "cisbenchoke-a",
+          "cisbenchopenshift-a"
+        ]
+      },
+      "prefixes": [
+        "base",
+        "with_family",
+        "family_then_edition",
+        "with_edition",
+        "edition_then_family"
+      ],
+      "modes": [
+        "filtered"
+      ],
+      "vector": [
+        {
+          "dim": 7,
+          "weight": 0.7
+        },
+        {
+          "dim": 9,
+          "weight": 0.7141
+        }
+      ]
+    }
+  ],
+  "expectations": [
+    {
+      "probe_id": "free-semantic",
+      "prefix": "base",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-semantic",
+      "prefix": "base",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-semantic",
+      "prefix": "with_family",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-semantic",
+      "prefix": "with_family",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-semantic",
+      "prefix": "family_then_edition",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-semantic",
+      "prefix": "family_then_edition",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-semantic",
+      "prefix": "with_edition",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-semantic",
+      "prefix": "with_edition",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-semantic",
+      "prefix": "edition_then_family",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-semantic",
+      "prefix": "edition_then_family",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-lookup",
+      "prefix": "base",
+      "mode": "open",
+      "expected_route": "lookup",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-lookup",
+      "prefix": "base",
+      "mode": "filtered",
+      "expected_route": "lookup",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-lookup",
+      "prefix": "with_family",
+      "mode": "open",
+      "expected_route": "lookup",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-lookup",
+      "prefix": "with_family",
+      "mode": "filtered",
+      "expected_route": "lookup",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-lookup",
+      "prefix": "family_then_edition",
+      "mode": "open",
+      "expected_route": "lookup",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-lookup",
+      "prefix": "family_then_edition",
+      "mode": "filtered",
+      "expected_route": "lookup",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-lookup",
+      "prefix": "with_edition",
+      "mode": "open",
+      "expected_route": "lookup",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-lookup",
+      "prefix": "with_edition",
+      "mode": "filtered",
+      "expected_route": "lookup",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-lookup",
+      "prefix": "edition_then_family",
+      "mode": "open",
+      "expected_route": "lookup",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-lookup",
+      "prefix": "edition_then_family",
+      "mode": "filtered",
+      "expected_route": "lookup",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-negative",
+      "prefix": "base",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [],
+      "decision": "abstained"
+    },
+    {
+      "probe_id": "free-negative",
+      "prefix": "with_family",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [],
+      "decision": "abstained"
+    },
+    {
+      "probe_id": "free-negative",
+      "prefix": "family_then_edition",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [],
+      "decision": "abstained"
+    },
+    {
+      "probe_id": "free-negative",
+      "prefix": "with_edition",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [],
+      "decision": "abstained"
+    },
+    {
+      "probe_id": "free-negative",
+      "prefix": "edition_then_family",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [],
+      "decision": "abstained"
+    },
+    {
+      "probe_id": "free-terminal-parity",
+      "prefix": "base",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-terminal-parity",
+      "prefix": "with_family",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-terminal-parity",
+      "prefix": "family_then_edition",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-terminal-parity",
+      "prefix": "with_edition",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-terminal-parity",
+      "prefix": "edition_then_family",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-multi-page",
+      "prefix": "base",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 2
+        },
+        {
+          "handle": "fw:fw-free-beta:1#B-1",
+          "max_rank": 4
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-multi-page",
+      "prefix": "with_family",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 2
+        },
+        {
+          "handle": "fw:fw-free-beta:1#B-1",
+          "max_rank": 4
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-multi-page",
+      "prefix": "family_then_edition",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 2
+        },
+        {
+          "handle": "fw:fw-free-beta:1#B-1",
+          "max_rank": 4
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-multi-page",
+      "prefix": "with_edition",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 2
+        },
+        {
+          "handle": "fw:fw-free-beta:1#B-1",
+          "max_rank": 4
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "free-multi-page",
+      "prefix": "edition_then_family",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-free-alpha:1#F-1",
+          "max_rank": 2
+        },
+        {
+          "handle": "fw:fw-free-beta:1#B-1",
+          "max_rank": 4
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "exact-lookup-alpha",
+      "prefix": "base",
+      "mode": "open",
+      "expected_route": "lookup",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "exact-lookup-alpha",
+      "prefix": "base",
+      "mode": "filtered",
+      "expected_route": "lookup",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "exact-lookup-alpha",
+      "prefix": "with_family",
+      "mode": "open",
+      "expected_route": "lookup",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "exact-lookup-alpha",
+      "prefix": "with_family",
+      "mode": "filtered",
+      "expected_route": "lookup",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "exact-lookup-alpha",
+      "prefix": "family_then_edition",
+      "mode": "open",
+      "expected_route": "lookup",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "exact-lookup-alpha",
+      "prefix": "family_then_edition",
+      "mode": "filtered",
+      "expected_route": "lookup",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "exact-lookup-alpha",
+      "prefix": "with_edition",
+      "mode": "open",
+      "expected_route": "lookup",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "exact-lookup-alpha",
+      "prefix": "with_edition",
+      "mode": "filtered",
+      "expected_route": "lookup",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "exact-lookup-alpha",
+      "prefix": "edition_then_family",
+      "mode": "open",
+      "expected_route": "lookup",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "exact-lookup-alpha",
+      "prefix": "edition_then_family",
+      "mode": "filtered",
+      "expected_route": "lookup",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "terminal-pin-alpha",
+      "prefix": "base",
+      "mode": "open",
+      "expected_route": "pin",
+      "pins": [
+        "fw:fw-lic-alpha:1#A-1"
+      ],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "terminal-pin-alpha",
+      "prefix": "base",
+      "mode": "filtered",
+      "expected_route": "pin",
+      "pins": [
+        "fw:fw-lic-alpha:1#A-1"
+      ],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "terminal-pin-alpha",
+      "prefix": "with_family",
+      "mode": "open",
+      "expected_route": "pin",
+      "pins": [
+        "fw:fw-lic-alpha:1#A-1"
+      ],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "terminal-pin-alpha",
+      "prefix": "with_family",
+      "mode": "filtered",
+      "expected_route": "pin",
+      "pins": [
+        "fw:fw-lic-alpha:1#A-1"
+      ],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "terminal-pin-alpha",
+      "prefix": "family_then_edition",
+      "mode": "open",
+      "expected_route": "pin",
+      "pins": [
+        "fw:fw-lic-alpha:2#A-1",
+        "fw:fw-lic-alpha:1#A-1"
+      ],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "terminal-pin-alpha",
+      "prefix": "family_then_edition",
+      "mode": "filtered",
+      "expected_route": "pin",
+      "pins": [
+        "fw:fw-lic-alpha:2#A-1",
+        "fw:fw-lic-alpha:1#A-1"
+      ],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "terminal-pin-alpha",
+      "prefix": "with_edition",
+      "mode": "open",
+      "expected_route": "pin",
+      "pins": [
+        "fw:fw-lic-alpha:2#A-1",
+        "fw:fw-lic-alpha:1#A-1"
+      ],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "terminal-pin-alpha",
+      "prefix": "with_edition",
+      "mode": "filtered",
+      "expected_route": "pin",
+      "pins": [
+        "fw:fw-lic-alpha:2#A-1",
+        "fw:fw-lic-alpha:1#A-1"
+      ],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "terminal-pin-alpha",
+      "prefix": "edition_then_family",
+      "mode": "open",
+      "expected_route": "pin",
+      "pins": [
+        "fw:fw-lic-alpha:2#A-1",
+        "fw:fw-lic-alpha:1#A-1"
+      ],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "terminal-pin-alpha",
+      "prefix": "edition_then_family",
+      "mode": "filtered",
+      "expected_route": "pin",
+      "pins": [
+        "fw:fw-lic-alpha:2#A-1",
+        "fw:fw-lic-alpha:1#A-1"
+      ],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "terminal-pin-limit-one",
+      "prefix": "base",
+      "mode": "open",
+      "expected_route": "pin",
+      "pins": [
+        "fw:fw-lic-alpha:1#A-1"
+      ],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "terminal-pin-limit-one",
+      "prefix": "with_family",
+      "mode": "open",
+      "expected_route": "pin",
+      "pins": [
+        "fw:fw-lic-alpha:1#A-1"
+      ],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "terminal-pin-limit-one",
+      "prefix": "family_then_edition",
+      "mode": "open",
+      "expected_route": "pin",
+      "pins": [
+        "fw:fw-lic-alpha:2#A-1",
+        "fw:fw-lic-alpha:1#A-1"
+      ],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "terminal-pin-limit-one",
+      "prefix": "with_edition",
+      "mode": "open",
+      "expected_route": "pin",
+      "pins": [
+        "fw:fw-lic-alpha:2#A-1",
+        "fw:fw-lic-alpha:1#A-1"
+      ],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "terminal-pin-limit-one",
+      "prefix": "edition_then_family",
+      "mode": "open",
+      "expected_route": "pin",
+      "pins": [
+        "fw:fw-lic-alpha:2#A-1",
+        "fw:fw-lic-alpha:1#A-1"
+      ],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "ambiguous-names",
+      "prefix": "base",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "ambiguous-names",
+      "prefix": "with_family",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "ambiguous-names",
+      "prefix": "family_then_edition",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "ambiguous-names",
+      "prefix": "with_edition",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "ambiguous-names",
+      "prefix": "edition_then_family",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "wrong-child",
+      "prefix": "base",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1(1)",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "wrong-child",
+      "prefix": "with_family",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1(1)",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "wrong-child",
+      "prefix": "family_then_edition",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1(1)",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "wrong-child",
+      "prefix": "with_edition",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1(1)",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "wrong-child",
+      "prefix": "edition_then_family",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1(1)",
+          "max_rank": 2
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "excluded-addition-filter",
+      "prefix": "base",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "excluded-addition-filter",
+      "prefix": "with_family",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "excluded-addition-filter",
+      "prefix": "family_then_edition",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "excluded-addition-filter",
+      "prefix": "with_edition",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "excluded-addition-filter",
+      "prefix": "edition_then_family",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "base-licensed-semantic",
+      "prefix": "base",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "base-licensed-semantic",
+      "prefix": "base",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "base-licensed-semantic",
+      "prefix": "with_family",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "base-licensed-semantic",
+      "prefix": "with_family",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:1#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "base-licensed-semantic",
+      "prefix": "family_then_edition",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "base-licensed-semantic",
+      "prefix": "family_then_edition",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "base-licensed-semantic",
+      "prefix": "with_edition",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "base-licensed-semantic",
+      "prefix": "with_edition",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "base-licensed-semantic",
+      "prefix": "edition_then_family",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "base-licensed-semantic",
+      "prefix": "edition_then_family",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "full-negative",
+      "prefix": "base",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [],
+      "decision": "abstained"
+    },
+    {
+      "probe_id": "full-negative",
+      "prefix": "with_family",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [],
+      "decision": "abstained"
+    },
+    {
+      "probe_id": "full-negative",
+      "prefix": "family_then_edition",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [],
+      "decision": "abstained"
+    },
+    {
+      "probe_id": "full-negative",
+      "prefix": "with_edition",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [],
+      "decision": "abstained"
+    },
+    {
+      "probe_id": "full-negative",
+      "prefix": "edition_then_family",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [],
+      "decision": "abstained"
+    },
+    {
+      "probe_id": "new-family-target",
+      "prefix": "with_family",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-delta:1#D-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "new-family-target",
+      "prefix": "with_family",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-delta:1#D-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "new-family-target",
+      "prefix": "family_then_edition",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-delta:1#D-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "new-family-target",
+      "prefix": "family_then_edition",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-delta:1#D-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "new-family-target",
+      "prefix": "edition_then_family",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-delta:1#D-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "new-family-target",
+      "prefix": "edition_then_family",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-delta:1#D-1",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "new-family-absent",
+      "prefix": "base",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [],
+      "decision": "abstained"
+    },
+    {
+      "probe_id": "new-family-absent",
+      "prefix": "with_edition",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [],
+      "decision": "abstained"
+    },
+    {
+      "probe_id": "later-edition-target",
+      "prefix": "base",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [],
+      "decision": "abstained"
+    },
+    {
+      "probe_id": "later-edition-target",
+      "prefix": "base",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [],
+      "decision": "abstained"
+    },
+    {
+      "probe_id": "later-edition-target",
+      "prefix": "with_family",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [],
+      "decision": "abstained"
+    },
+    {
+      "probe_id": "later-edition-target",
+      "prefix": "with_family",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [],
+      "decision": "abstained"
+    },
+    {
+      "probe_id": "later-edition-target",
+      "prefix": "family_then_edition",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-4",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "later-edition-target",
+      "prefix": "family_then_edition",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-4",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "later-edition-target",
+      "prefix": "with_edition",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-4",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "later-edition-target",
+      "prefix": "with_edition",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-4",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "later-edition-target",
+      "prefix": "edition_then_family",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-4",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "later-edition-target",
+      "prefix": "edition_then_family",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:fw-lic-alpha:2#A-4",
+          "max_rank": 1
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-both-families",
+      "prefix": "base",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchdebian-a:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
+          "handle": "fw:cisbenchkubernetes-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-both-families",
+      "prefix": "base",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchdebian-a:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
+          "handle": "fw:cisbenchkubernetes-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-both-families",
+      "prefix": "with_family",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchdebian-a:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
+          "handle": "fw:cisbenchkubernetes-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-both-families",
+      "prefix": "with_family",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchdebian-a:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
+          "handle": "fw:cisbenchkubernetes-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-both-families",
+      "prefix": "family_then_edition",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchdebian-a:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
+          "handle": "fw:cisbenchkubernetes-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-both-families",
+      "prefix": "family_then_edition",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchdebian-a:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
+          "handle": "fw:cisbenchkubernetes-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-both-families",
+      "prefix": "with_edition",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchdebian-a:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
+          "handle": "fw:cisbenchkubernetes-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-both-families",
+      "prefix": "with_edition",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchdebian-a:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
+          "handle": "fw:cisbenchkubernetes-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-both-families",
+      "prefix": "edition_then_family",
+      "mode": "open",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchdebian-a:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
+          "handle": "fw:cisbenchkubernetes-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-both-families",
+      "prefix": "edition_then_family",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchdebian-a:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
+          "handle": "fw:cisbenchkubernetes-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-linux-replaced",
+      "prefix": "base",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchrhel-b:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
+          "handle": "fw:cisbenchubuntu-b:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
+          "handle": "fw:cisbenchkubernetes-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-linux-replaced",
+      "prefix": "with_family",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchrhel-b:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
+          "handle": "fw:cisbenchubuntu-b:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
+          "handle": "fw:cisbenchkubernetes-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-linux-replaced",
+      "prefix": "family_then_edition",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchrhel-b:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
+          "handle": "fw:cisbenchubuntu-b:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
+          "handle": "fw:cisbenchkubernetes-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-linux-replaced",
+      "prefix": "with_edition",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchrhel-b:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
+          "handle": "fw:cisbenchubuntu-b:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
+          "handle": "fw:cisbenchkubernetes-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-linux-replaced",
+      "prefix": "edition_then_family",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchrhel-b:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
+          "handle": "fw:cisbenchubuntu-b:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
+          "handle": "fw:cisbenchkubernetes-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-k8s-replaced",
+      "prefix": "base",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchdebian-a:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
+          "handle": "fw:cisbencheks-a:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
+          "handle": "fw:cisbenchoke-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-k8s-replaced",
+      "prefix": "with_family",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchdebian-a:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
+          "handle": "fw:cisbencheks-a:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
+          "handle": "fw:cisbenchoke-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-k8s-replaced",
+      "prefix": "family_then_edition",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchdebian-a:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
+          "handle": "fw:cisbencheks-a:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
+          "handle": "fw:cisbenchoke-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-k8s-replaced",
+      "prefix": "with_edition",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchdebian-a:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
+          "handle": "fw:cisbencheks-a:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
+          "handle": "fw:cisbenchoke-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-k8s-replaced",
+      "prefix": "edition_then_family",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchdebian-a:v1.0.0#1.1",
+          "max_rank": 4
+        },
+        {
+          "handle": "fw:cisbencheks-a:v1.0.0#1.1",
+          "max_rank": 8
+        },
+        {
+          "handle": "fw:cisbenchoke-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-linux-single",
+      "prefix": "base",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchdebian-a:v1.0.0#1.1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:cisbenchubuntu-b:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-linux-single",
+      "prefix": "with_family",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchdebian-a:v1.0.0#1.1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:cisbenchubuntu-b:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-linux-single",
+      "prefix": "family_then_edition",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchdebian-a:v1.0.0#1.1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:cisbenchubuntu-b:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-linux-single",
+      "prefix": "with_edition",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchdebian-a:v1.0.0#1.1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:cisbenchubuntu-b:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-linux-single",
+      "prefix": "edition_then_family",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchdebian-a:v1.0.0#1.1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:cisbenchubuntu-b:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-k8s-single",
+      "prefix": "base",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchkubernetes-a:v1.0.0#1.1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:cisbenchoke-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-k8s-single",
+      "prefix": "with_family",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchkubernetes-a:v1.0.0#1.1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:cisbenchoke-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-k8s-single",
+      "prefix": "family_then_edition",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchkubernetes-a:v1.0.0#1.1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:cisbenchoke-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-k8s-single",
+      "prefix": "with_edition",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchkubernetes-a:v1.0.0#1.1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:cisbenchoke-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    },
+    {
+      "probe_id": "crowded-k8s-single",
+      "prefix": "edition_then_family",
+      "mode": "filtered",
+      "expected_route": "ranked",
+      "pins": [],
+      "targets": [
+        {
+          "handle": "fw:cisbenchkubernetes-a:v1.0.0#1.1",
+          "max_rank": 1
+        },
+        {
+          "handle": "fw:cisbenchoke-a:v1.0.0#1.1",
+          "max_rank": 8
+        }
+      ],
+      "decision": "answered"
+    }
+  ]
+}
