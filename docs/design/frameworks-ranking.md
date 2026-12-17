@@ -1,8 +1,8 @@
 # Framework ranking as licensed editions grow
 
-Keep [retrieval 2](frameworks-results.md#search) in service. Test retrieval 4
-with unchanged free-only results. Licensed access uses dense rank, bounded
-lexical credit, family grouping and priority for exact terminal references.
+Keep [retrieval 2](frameworks-results.md#search) in service.
+[Test retrieval 4](frameworks-ranking-proof.md) for free-only parity and
+licensed dense rank, bounded lexical credit, family grouping and terminal pins.
 
 ## Why retrieval 3 failed
 

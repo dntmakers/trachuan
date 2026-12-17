@@ -157,24 +157,24 @@ ASCII `public` or `entitled` respectively, one byte `0x00`, then 32 raw bytes of
 
 ### Proposed paired abstention check
 
-For each [growth comparison](frameworks-ranking.md#proof-before-adoption),
-compare `cases[].case_sets` separately for `public` and `licensed` using
-[membership](../../internal/frameworks/build/evaluate_metrics.go) in both
-reports. Require accepted status, equal ID, target and label, and identical
-frozen questions: equal case-file hashes, or equal bytes in the predecessor's
-[`previous/golden.csv`](frameworks-snapshot.md), else fail. Exclude licensed
-positives from public even when free-only outcomes exist. Report changes apart.
-Newly accepted cases enter current gates only. Never pair rejected,
-out-of-release or unverified rows. Fail missing or errored outcomes on eligible
-pairs. Require open balanced accuracy on paired positives and negatives to hold
-or improve in each set. The result feeds `previous_diff.pass` and
-`quality_pass`; `report.json` keeps its shape. Write component rates and flips
-by ID, class, mode and direction (negatives open only, no text) to
-`evaluate/paired-abstention.json`, mode 0600, never uploaded or signed. Diagnose
-route, leader and threshold changes by replaying the old threshold. A single
-flip has no separate veto. This frameworks gate uses the metric in
-[ADR 0010](../adr/0010-retrieval-evaluation-for-agents.md#decision) and keeps
-the current floors.
+Check every shared ID before exclusions. Equal verified CSV hashes prove
+question equality. Otherwise compare decoded question bytes in both frozen CSVs
+by ID (use [`previous/golden.csv`](frameworks-snapshot.md) for the signed side).
+A changed or unprovable question fails the comparison even if its target or
+label changed.
+
+Pair [accepted members](../../internal/frameworks/build/evaluate_metrics.go) by
+ID per `cases[].case_sets` entry. Membership, label or target changes only
+exclude that pair. Current gates stand.
+[List changes privately](frameworks-ranking-proof.md#comparison-matrix). Fail
+missing classes or missing, invalid or errored paired outcomes. Open
+[balanced accuracy](../adr/0010-retrieval-evaluation-for-agents.md#decision)
+must hold or improve per set. No flip alone vetoes.
+
+Keep reasons, rates and flips by ID, class, mode and direction in
+`evaluate/paired-abstention.json` (0600, negatives open only, no text, never
+uploaded or signed). Gate `previous_diff.pass` and `quality_pass` against the
+signed predecessor. Keep `report.json` and floors unchanged.
 
 ## Release invariant check
 
