@@ -91,7 +91,7 @@ func (e *Engine) observe(run searchRun, err error) SearchTrace {
 	traced.Request.ScanBodyVersions = versionHandles(run.projection.readable, versions)
 	traced.Request.ScanReducedVersions = versionHandles(run.projection.reduced, versions)
 	traced.Request.QueryVectorRef = queryVectorRef(run.vector)
-	stats, scan := "shared", "release"
+	stats, scan := "shared", traceScanReleaseWide
 	if licensed {
 		stats = "local"
 		if len(run.request.Filters) > 0 {

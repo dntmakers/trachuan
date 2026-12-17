@@ -340,7 +340,7 @@ func TestTraceRules_RecordsCutsAtBothDepths(t *testing.T) {
 	require.True(t, seenLex51)
 	require.True(t, seenLookupOnly)
 	require.Equal(t, "shared", *traced.Request.Statistics)
-	require.Equal(t, "release", *traced.Request.Scan)
+	require.Equal(t, traceScanReleaseWide, *traced.Request.Scan)
 	require.Nil(t, traced.Request.Pins)
 	require.Nil(t, traced.Families)
 	require.Nil(t, traced.Cap)
@@ -355,7 +355,7 @@ func TestTraceRules_RecordsCutsAtBothDepths(t *testing.T) {
 	require.NotNil(t, licensed.Request.QueryVectorRef)
 	require.Equal(t, wantRef, *licensed.Request.QueryVectorRef)
 	require.Equal(t, "local", *licensed.Request.Statistics)
-	require.Equal(t, "release", *licensed.Request.Scan)
+	require.Equal(t, traceScanReleaseWide, *licensed.Request.Scan)
 	require.Equal(t, 100, *licensed.Cap)
 	require.NotNil(t, licensed.Removed)
 	require.Empty(t, licensed.Removed)
@@ -498,7 +498,7 @@ func TestTraceRules_RejectsRosterDropAndLexicalWithoutDense(t *testing.T) {
 		Request: TraceRequest{
 			Filters: map[string][]string{}, ReleaseBodyVersions: []string{"fw:fw-beta:1"}, ReleaseReducedVersions: []string{},
 			ScanBodyVersions: []string{"fw:fw-beta:1"}, ScanReducedVersions: []string{},
-			Path: "retrieval_2", Route: "ranked", QueryVectorRef: &vecRef, Statistics: strPtr("shared"), Scan: strPtr("release"),
+			Path: "retrieval_2", Route: "ranked", QueryVectorRef: &vecRef, Statistics: strPtr("shared"), Scan: strPtr(traceScanReleaseWide),
 		},
 		Decision:    "answer",
 		Threshold:   floatPtr(.5),
@@ -865,11 +865,11 @@ func TestTraceRules_RejectsObservationViolations(t *testing.T) {
 		{"r4 licensed wrong cap", "four entitled open", func(s *SearchTrace) { s.Cap = intPtr(99) }},
 		{"r4 licensed wrong family deferral", "four entitled open", func(s *SearchTrace) { s.Families[0].Deferred = boolPtr(true) }},
 		{"r4 licensed nil removed", "four entitled open", func(s *SearchTrace) { s.Removed = nil }},
-		{"r4 filtered wrong scan scope", "four entitled filtered", func(s *SearchTrace) { s.Request.Scan = strPtr("release") }},
+		{"r4 filtered wrong scan scope", "four entitled filtered", func(s *SearchTrace) { s.Request.Scan = strPtr(traceScanReleaseWide) }},
 		{"r4 pins wrong removed", "four pins", func(s *SearchTrace) { s.Removed = []string{} }},
 		{"r4 pins non-nil threshold", "four pins", func(s *SearchTrace) { s.Threshold = floatPtr(0.5) }},
 		{"lookup non-nil global", "four lookup", func(s *SearchTrace) { s.Global = []TracedControl{} }},
-		{"lookup non-nil scan", "four lookup", func(s *SearchTrace) { s.Request.Scan = strPtr("release") }},
+		{"lookup non-nil scan", "four lookup", func(s *SearchTrace) { s.Request.Scan = strPtr(traceScanReleaseWide) }},
 		{"lookup non-nil scan body versions", "four lookup", func(s *SearchTrace) { s.Request.ScanBodyVersions = []string{} }},
 		{"lookup non-nil query vector ref", "four lookup", func(s *SearchTrace) { s.Request.QueryVectorRef = strPtr(expectedVectorRef(fixtureQueryVector)) }},
 		{"lookup wrong decision", "four lookup", func(s *SearchTrace) { s.Decision = "abstain" }},

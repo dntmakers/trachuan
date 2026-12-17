@@ -2,6 +2,8 @@
 
 package serve
 
+const traceScanReleaseWide = "release_wide"
+
 type TraceRecipe struct {
 	Version       int
 	DenseDepth    int

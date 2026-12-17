@@ -73,7 +73,7 @@ func consistentTrace() (SearchTrace, Response) {
 		Request: TraceRequest{
 			Filters: map[string][]string{}, ReleaseBodyVersions: []string{"fw:fw-beta:1"}, ReleaseReducedVersions: []string{},
 			ScanBodyVersions: []string{"fw:fw-beta:1"}, ScanReducedVersions: []string{},
-			Path: "retrieval_2", Route: "ranked", QueryVectorRef: &vecRef, Statistics: str("shared"), Scan: str("release"),
+			Path: "retrieval_2", Route: "ranked", QueryVectorRef: &vecRef, Statistics: str("shared"), Scan: str(traceScanReleaseWide),
 		},
 		Decision:    "answer",
 		Threshold:   value(.5),
@@ -116,7 +116,7 @@ func TestTraceSearch_AcceptsAgreement(t *testing.T) {
 	traced, response = lookupTrace()
 	require.NoError(t, agree(traced, response, nil))
 	empty := Response{Release: "20990101", Abstain: true, Reason: "no_hits"}
-	threshold, stats, scan := .5, "shared", "release"
+	threshold, stats, scan := .5, "shared", traceScanReleaseWide
 	vecRef := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	require.NoError(t, agree(SearchTrace{
 		Response: empty,

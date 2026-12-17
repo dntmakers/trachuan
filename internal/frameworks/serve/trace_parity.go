@@ -155,7 +155,7 @@ func validScopes(req TraceRequest) bool {
 		!disjointUniqueVersions(req.ScanBodyVersions, req.ScanReducedVersions) {
 		return false
 	}
-	wantStats, wantScan := "shared", "release"
+	wantStats, wantScan := "shared", traceScanReleaseWide
 	if req.Path == "licensed" {
 		wantStats = "local"
 		if len(req.Filters) > 0 {
