@@ -15,6 +15,7 @@ func TestFrameworksReleaseRow_WritesPrivateMetadataWithoutWorkshop(t *testing.T)
 	work := t.TempDir()
 	t.Setenv("FRAMEWORKS_WORK_DIR", work)
 	t.Setenv("CORPUS_DATABASE_URL", "invalid workshop must stay unread")
+	writeFrameworkSnapshotFixture(t, work, "20990101_1", "ordinary")
 	var stderr bytes.Buffer
 	load := func(_ context.Context, rel string) ([]byte, error) {
 		if rel != "20990101_1" {

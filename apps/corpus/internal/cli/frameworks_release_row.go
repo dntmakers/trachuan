@@ -14,6 +14,7 @@ import (
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/releaserow"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/sys/unix"
 )
 
 func validFrameworksRelease(rel string) bool {
@@ -50,18 +51,33 @@ func runFrameworksReleaseRowWith(ctx context.Context, rel string, stderr io.Writ
 		return fail(1, errors.New("open frameworks work directory failed"))
 	}
 	defer func() { _ = root.Close() }()
-	for _, dir := range directories {
-		if err = root.Mkdir(dir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
-			return fail(1, errors.New("create frameworks release directory failed"))
-		}
-		info, statErr := root.Lstat(dir)
-		if statErr != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
-			return fail(1, errors.New("frameworks release directory must be private"))
-		}
+	info, statErr := root.Lstat(rel)
+	if statErr != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
+		return fail(1, errors.New("frameworks release directory must be private"))
+	}
+	fd, err := unix.Open(filepath.Join(work, rel, ".lock"), unix.O_CREAT|unix.O_RDWR|unix.O_NOFOLLOW, 0600)
+	if err != nil {
+		return fail(1, errors.New("open frameworks release lock failed"))
+	}
+	defer func() { _ = unix.Close(fd) }()
+	if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		return fail(1, errors.New("frameworks release locked"))
+	}
+	options := newFrameworkBuildOptions(build.NewLazyPDFRuntime(ctx), parse.Default())
+	if err = build.CheckSignableMode(ctx, filepath.Join(work, rel), options, newFrameworkEmbedder()); err != nil {
+		return fail(1, errors.New("frameworks release mode is not signable"))
 	}
 	data, err := load(ctx, rel)
 	if err != nil {
 		return fail(1, err)
+	}
+	outputDir := filepath.Join(rel, "release")
+	if err = root.Mkdir(outputDir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+		return fail(1, errors.New("create frameworks release directory failed"))
+	}
+	info, statErr = root.Lstat(outputDir)
+	if statErr != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
+		return fail(1, errors.New("frameworks release directory must be private"))
 	}
 	path := filepath.Join(rel, "release", "release.json")
 	file, err := root.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)

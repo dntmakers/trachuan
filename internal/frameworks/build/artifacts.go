@@ -44,7 +44,7 @@ func readFileBounded(path string, limit int64) ([]byte, error) {
 		return nil, hide("inspect artifact", err)
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("artifact is not a regular file")
+		return nil, unsafePathError{fmt.Errorf("artifact is not a regular file")}
 	}
 	file, err := os.Open(path)
 	if err != nil {
@@ -145,7 +145,7 @@ func writeFile(dir, name string, data []byte, stages ...*stagedOutputs) error {
 		return err
 	}
 	if !contained(parent, dir) {
-		return fmt.Errorf("output directory outside step directory")
+		return unsafePathError{fmt.Errorf("output directory outside step directory")}
 	}
 	if err = os.MkdirAll(parent, 0700); err != nil {
 		return hide("create output directory", err)
@@ -238,7 +238,7 @@ func outputHashes(dir string) (map[string]string, error) {
 func validate(dir string, expected recipe, inputs map[string]*string) error {
 	info, err := os.Lstat(dir)
 	if err != nil || !info.IsDir() {
-		return fmt.Errorf("invalid step directory")
+		return unsafePathError{fmt.Errorf("invalid step directory")}
 	}
 	data, err := readFile(filepath.Join(dir, "manifest.json"))
 	if err != nil {

@@ -24,6 +24,7 @@ func TestFrameworksReleaseRow_InventedReleaseIgnoresWorkshop(t *testing.T) {
 	t.Setenv("FRAMEWORKS_WORK_DIR", work)
 	t.Setenv("CORPUS_BUILDER_DATABASE_URL", builder)
 	t.Setenv("CORPUS_DATABASE_URL", "postgres://invalid.invalid/workshop")
+	writeFrameworkSnapshotFixture(t, work, rel, "ordinary")
 	var out, stderr bytes.Buffer
 	if code := Run(ctx, []string{"frameworks", "release-row", rel}, &out, &stderr); code != 0 {
 		t.Fatalf("release-row failed: %s", stderr.String())

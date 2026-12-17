@@ -37,7 +37,7 @@ func titleSources(ctx context.Context, extractor PDFExtractor, table parse.Table
 	}
 	dir, err := checkedDir(filepath.Join(source, "trachuan"))
 	if err != nil || !contained(dir, source) {
-		return nil, "", fmt.Errorf("invalid title directory")
+		return nil, "", unsafePathError{fmt.Errorf("invalid title directory")}
 	}
 	registryData, err := readFile("sources/frameworks.yaml")
 	if err != nil {
@@ -143,7 +143,7 @@ func ImportTitlesWithLocalGate(ctx context.Context, input string, extractor PDFE
 		return hide("stat title input", err)
 	}
 	if !info.Mode().IsRegular() {
-		return fmt.Errorf("title input is not a regular file")
+		return unsafePathError{fmt.Errorf("title input is not a regular file")}
 	}
 	r := csv.NewReader(f)
 	header, err := r.Read()
@@ -245,7 +245,7 @@ func CheckTitlesWithLocalGate(ctx context.Context, extractor PDFExtractor, table
 	}
 	titleDir, err := checkedDir(filepath.Dir(path))
 	if err != nil || !contained(titleDir, dir) {
-		return fmt.Errorf("invalid title path")
+		return unsafePathError{fmt.Errorf("invalid title path")}
 	}
 	path = filepath.Join(titleDir, filepath.Base(path))
 	if _, statErr := os.Stat(path); statErr != nil {

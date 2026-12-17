@@ -92,7 +92,7 @@ func defaultLawRestoreConfig(work string) (lawinput.RestoreConfig, error) {
 		return lawinput.RestoreConfig{}, err
 	}
 	if !contained(tmp, checkedWork) {
-		return lawinput.RestoreConfig{}, fmt.Errorf("temporary directory outside work directory")
+		return lawinput.RestoreConfig{}, unsafePathError{fmt.Errorf("temporary directory outside work directory")}
 	}
 	if err = makeDirectory(tmp); err != nil {
 		return lawinput.RestoreConfig{}, err
@@ -219,10 +219,10 @@ func discoverLawKnowledge(extraTargets map[string][]lawinput.Target) ([]neededLa
 			return nil, hide("inspect knowledge file", statErr)
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
-			return nil, fmt.Errorf("knowledge file for %s must not be a symlink", cc)
+			return nil, unsafePathError{fmt.Errorf("knowledge file for %s must not be a symlink", cc)}
 		}
 		if !info.Mode().IsRegular() {
-			return nil, fmt.Errorf("knowledge file for %s is not a regular file", cc)
+			return nil, unsafePathError{fmt.Errorf("knowledge file for %s is not a regular file", cc)}
 		}
 		data, readErr := readPrivateInputFile(sourcesRoot, fileName, knowledge.MaxFileBytes, "knowledge")
 		if readErr != nil {

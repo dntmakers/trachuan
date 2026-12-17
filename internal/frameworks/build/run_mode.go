@@ -12,11 +12,15 @@ const (
 	runModeTemp  = ".tmp-run-mode"
 	ordinaryMode = "ordinary\n"
 	trialMode    = "trial-retrieval-4\n"
+	proofMode    = "proof-retrieval-2\n"
 )
 
 func (o RunOptions) runMode() string {
 	if o.TrialRetrieval4 {
 		return trialMode
+	}
+	if o.proofSnapshot {
+		return proofMode
 	}
 	return ordinaryMode
 }
@@ -46,7 +50,7 @@ func (o RunOptions) checkRunMode(base string) error {
 	if err != nil {
 		return fmt.Errorf("read run mode %s: %w", runModeFile, err)
 	}
-	if string(data) != ordinaryMode && string(data) != trialMode {
+	if string(data) != ordinaryMode && string(data) != trialMode && string(data) != proofMode {
 		return fmt.Errorf("invalid run mode in %s", runModeFile)
 	}
 	if string(data) != o.runMode() {
@@ -75,7 +79,7 @@ func (o RunOptions) bindRunMode(base string, entries []os.DirEntry) error {
 	if fresh {
 		return o.publishRunMode(base, entries)
 	}
-	if o.TrialRetrieval4 {
+	if o.runMode() != ordinaryMode {
 		return fmt.Errorf("run mode missing, use a new release")
 	}
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed", "build"} {
@@ -99,7 +103,7 @@ func removeRunTemps(base string, entries []os.DirEntry) error {
 	for _, entry := range entries {
 		if entry.Name() == runModeTemp {
 			if !entry.Type().IsRegular() {
-				return fmt.Errorf("invalid run mode temporary file %s", runModeTemp)
+				return unsafePathError{fmt.Errorf("invalid run mode temporary file %s", runModeTemp)}
 			}
 			if err := os.Remove(filepath.Join(base, runModeTemp)); err != nil {
 				return hide("remove temporary run mode", err)

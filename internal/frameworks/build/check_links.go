@@ -65,7 +65,7 @@ func stageLinkReview(ctx context.Context, prefix string, options RunOptions, fn 
 		return err
 	}
 	if !contained(base, work) {
-		return fmt.Errorf("scratch directory outside work directory")
+		return unsafePathError{fmt.Errorf("scratch directory outside work directory")}
 	}
 	if err = os.Mkdir(base, 0700); err != nil {
 		return hide("create scratch directory", err)

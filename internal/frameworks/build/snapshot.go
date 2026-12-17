@@ -145,7 +145,7 @@ func snapshotWithPredecessor(ctx context.Context, dir, sourceDir, work, currentR
 			return nil, err
 		}
 		if checked != name {
-			return nil, fmt.Errorf("private input must not be a symlink")
+			return nil, unsafePathError{fmt.Errorf("private input must not be a symlink")}
 		}
 		info, err := root.Lstat(checked)
 		if errors.Is(err, fs.ErrNotExist) {
@@ -155,7 +155,7 @@ func snapshotWithPredecessor(ctx context.Context, dir, sourceDir, work, currentR
 			return nil, hide("inspect private input", err)
 		}
 		if !info.Mode().IsRegular() {
-			return nil, fmt.Errorf("private input is not a regular file")
+			return nil, unsafePathError{fmt.Errorf("private input is not a regular file")}
 		}
 		var privateData []byte
 		var readErr error
@@ -223,7 +223,7 @@ func checkedSourceFile(source, name string) (string, error) {
 	}
 	path = filepath.Join(parent, filepath.Base(path))
 	if !contained(path, source) {
-		return "", fmt.Errorf("source file outside source directory")
+		return "", unsafePathError{fmt.Errorf("source file outside source directory")}
 	}
 	name, err = filepath.Rel(source, path)
 	if err != nil {

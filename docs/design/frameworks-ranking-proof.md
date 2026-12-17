@@ -80,7 +80,10 @@ For each pool prepare the usual [build inputs](frameworks-build.md#steps). Run
 `snapshot` twice under distinct fresh `W/<rel>/` directories. The default
 selects proof baseline 2. `--trial-retrieval-4` selects trial 4. Run only mode
 capture and snapshot. Require identical snapshot inputs and outputs except the
-mode binding. Refuse later steps at freeze.
+mode binding. Refuse later steps at freeze. Only `run` builds a proof release
+past `snapshot`. The mode fence refuses `proof-retrieval-2` at every ordinary
+step and resume. A trial 4 snapshot keeps the ordinary trial resume rules, but
+`freeze` and `run` refuse a release holding any later step.
 
 Extend the [mode fence](../../internal/frameworks/build/run_mode.go) with
 `proof-retrieval-2` for baseline 2. Bind and verify `.run-mode` through snapshot
