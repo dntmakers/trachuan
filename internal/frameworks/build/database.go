@@ -43,6 +43,7 @@ type buildManifest struct {
 	CalibrationSHA256 string            `json:"calibration_sha256,omitempty"`
 	CaseCounts        []GoldenCaseCount `json:"case_counts"`
 	Downstream        *buildDownstream  `json:"downstream"`
+	ProofMode         *string           `json:"proof_mode,omitempty"`
 }
 
 const buildSchemaVersion = 2
@@ -161,6 +162,14 @@ func buildStep(ctx context.Context, base, dir string, request DatabaseRequest, e
 		return err
 	}
 	m := buildManifest{Recipe: expected, RetrievalRecipe: retrievalRecipe, CalibrationSHA256: calibrationHash, CaseCounts: CountGoldenCases(data.cases), Downstream: down}
+	proofMode, err := buildMode(frozen, expected.Version)
+	if err != nil {
+		return err
+	}
+	if proofMode {
+		value := proofModeName
+		m.ProofMode = &value
+	}
 	m.Dump.SHA256, m.Dump.Size = dumpHash, dumpSize
 	if syncErr := syncDump(request.DumpPath); syncErr != nil {
 		return syncErr
@@ -206,13 +215,25 @@ func validateBuild(base string, frozen *snapshotParseInputs, expected recipe) er
 	return err
 }
 
-func validatedBuildManifest(base string, frozen *snapshotParseInputs, expected recipe) (validatedBuild, error) {
-	state := frozen.artifactState()
-	data, err := state.read(base, "build", "build.json")
+func readBoundBuild(base string, frozen *snapshotParseInputs) (buildManifest, []byte, error) {
+	data, err := frozen.artifactState().read(base, "build", "build.json")
 	if err != nil {
-		return validatedBuild{}, err
+		return buildManifest{}, nil, err
 	}
 	m, err := decodeBuildManifest(data)
+	if err != nil {
+		return buildManifest{}, nil, err
+	}
+	proof, err := buildMode(frozen, m.Recipe.Version)
+	if err != nil || proof != (m.ProofMode != nil) {
+		return buildManifest{}, nil, fmt.Errorf("build run mode mismatch")
+	}
+	return m, data, nil
+}
+
+func validatedBuildManifest(base string, frozen *snapshotParseInputs, expected recipe) (validatedBuild, error) {
+	state := frozen.artifactState()
+	m, data, err := readBoundBuild(base, frozen)
 	if err != nil {
 		return validatedBuild{}, err
 	}

@@ -18,7 +18,7 @@ func TestBuildArtifactFileAccessGuard(t *testing.T) {
 		"calibration_artifact.go:persistCalibration:calibration.json": "writes calibration",
 		"snapshot_law.go:lawInputLimit:manifest.json":                 "limits a separate signed law manifest",
 		"database.go:buildStep:build.json":                            "writes the build record",
-		"database.go:validatedBuildManifest:build.json":               "reads build record for decodeBuildManifest",
+		"database.go:readBoundBuild:build.json":                       "reads build record for decodeBuildManifest",
 		"database.go:validatedBuildManifest:calibration.json":         "reads calibration for readCalibration",
 		"snapshot_read.go:readSnapshotParseInputs:manifest.json":      "reads the snapshot step manifest",
 		"snapshot_read.go:validateFrozenSnapshot:manifest.json":       "checks snapshot artifact names",

@@ -10,6 +10,7 @@ import (
 
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/build"
+	"danny.vn/trachuan/internal/frameworks/evaluate"
 	"danny.vn/trachuan/internal/frameworks/serve"
 	"danny.vn/trachuan/internal/retrieval"
 	"github.com/jackc/pgx/v5"
@@ -41,6 +42,10 @@ func openFrameworkCalibration(ctx context.Context, conn *pgx.Conn, table parse.T
 	if err != nil {
 		return nil, nil, err
 	}
+	return openFrameworkCalibrationWithQuery(ctx, conn, table, query)
+}
+
+func openFrameworkCalibrationWithQuery(ctx context.Context, conn *pgx.Conn, table parse.Table, query retrieval.Embedder) (build.CalibrationEngine, func(), error) {
 	config, err := builderurl.PoolConfigFromConn(conn.Config())
 	if err != nil {
 		return nil, nil, fmt.Errorf("configure calibration database: %w", &frameworkEmbedError{cause: err})
@@ -59,6 +64,9 @@ func openFrameworkCalibration(ctx context.Context, conn *pgx.Conn, table parse.T
 	if err != nil {
 		pool.Close()
 		return nil, nil, fmt.Errorf("open calibration engine: %w", &frameworkEmbedError{cause: err})
+	}
+	if _, ok := query.(interface{ ProofQueryCache() }); ok {
+		return evaluate.WithFailureCauses(engine), pool.Close, nil
 	}
 	return engine, pool.Close, nil
 }

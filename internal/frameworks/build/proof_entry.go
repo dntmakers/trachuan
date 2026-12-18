@@ -44,7 +44,7 @@ func ProofFailureCode(err error) string {
 func ProofSnapshot(ctx context.Context, rel string, options RunOptions) error {
 	options.snapshotOnly = true
 	if !options.TrialRetrieval4 {
-		options.modeOverride = "proof-retrieval-2\n"
+		options.modeOverride = proofModeName + "\n"
 	}
 	options.classifyFailure = proofFailure
 	return RunWithOptions(ctx, rel, io.Discard, nil, nil, options)

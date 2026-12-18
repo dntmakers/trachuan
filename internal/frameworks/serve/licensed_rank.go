@@ -24,7 +24,22 @@ type rankVersion struct {
 	family   string
 }
 
-func (e *Engine) rankLicensed(chunks []candidate, controls map[int64]*control) []ranked {
+func fillLicensedLexicalRanks(lex []candidate, controls map[int64]*control, versions map[int64]rankVersion, dst map[int64]int) {
+	free := 0
+	licensed := map[int64]int{}
+	for _, c := range lex {
+		id := controls[c.controlID].versionID
+		if versions[id].free {
+			free++
+			dst[c.controlID] = free
+		} else {
+			licensed[id]++
+			dst[c.controlID] = free + licensed[id]
+		}
+	}
+}
+
+func (e *Engine) rankLicensed(chunks []candidate, controls map[int64]*control) rankResult {
 	versions := make(map[int64]rankVersion, len(e.versions))
 	for i, v := range e.versions {
 		versions[v.id] = rankVersion{position: i, free: v.info.Access == "free", family: steprecipe.RetrievalFamily(v.info.Code, v.cisBenchmark)}
@@ -40,18 +55,7 @@ func (e *Engine) rankLicensed(chunks []candidate, controls map[int64]*control) [
 	}
 	dense, lex := rankArms(chunks, controls, less)
 	lexicalRanks := make(map[int64]int, len(lex))
-	free := 0
-	licensed := map[int64]int{}
-	for _, c := range lex {
-		id := controls[c.controlID].versionID
-		if versions[id].free {
-			free++
-			lexicalRanks[c.controlID] = free
-		} else {
-			licensed[id]++
-			lexicalRanks[c.controlID] = free + licensed[id]
-		}
-	}
+	fillLicensedLexicalRanks(lex, controls, versions, lexicalRanks)
 	hits := make([]ranked, len(dense))
 	denseRanks := make(map[int64]int, len(dense))
 	for i, c := range dense {
@@ -80,5 +84,5 @@ func (e *Engine) rankLicensed(chunks []candidate, controls map[int64]*control) [
 			deferred = append(deferred, hit)
 		}
 	}
-	return append(first, deferred[:limit-len(first)]...)
+	return rankResult{hits: append(first, deferred[:limit-len(first)]...), global: rankPass{dense: dense, lex: lex, hits: hits}}
 }
