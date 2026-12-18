@@ -54,11 +54,15 @@ func runFrameworkOCRDry(ctx context.Context, args []string, table parse.Table) e
 		}
 	}
 	maxUSD := whole*1_000_000 + fraction
-	source, work, err := build.PrepareSafety()
+	cfg, err := build.ConfigFromEnv()
 	if err != nil {
 		return fmt.Errorf("prepare OCR: %w", err)
 	}
-	raw, err := os.ReadFile("sources/frameworks.yaml")
+	prepared, err := build.PrepareConfig(cfg)
+	if err != nil {
+		return fmt.Errorf("prepare OCR: %w", err)
+	}
+	raw, err := os.ReadFile(prepared.RegistryPath)
 	if err != nil {
 		return fmt.Errorf("read registry: %w", err)
 	}
@@ -71,7 +75,7 @@ func runFrameworkOCRDry(ctx context.Context, args []string, table parse.Table) e
 		defer cancel()
 		return doc.Layout()
 	}
-	return executeFrameworkOCRWithLimits(ctx, source, work, args[0], args[1], raw, ocrcheck.CountPages, layout, *dry, &ocrcheck.PopplerRenderer{}, n, maxUSD, *retry, table)
+	return executeFrameworkOCRWithLimits(ctx, prepared.SourceDir, prepared.WorkDir, args[0], args[1], raw, ocrcheck.CountPages, layout, *dry, &ocrcheck.PopplerRenderer{TempDir: prepared.TempDir}, n, maxUSD, *retry, table)
 }
 
 func executeFrameworkOCRDry(ctx context.Context, source, work, code, version string, raw []byte, count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), table parse.Table) error {

@@ -34,7 +34,7 @@ func TestEvaluate_DownstreamBootstrapPredecessorAndRefusalsPostgreSQL(t *testing
 		ctx := context.Background()
 		conn := frameworkDB(t)
 		db := restoredEvalDatabase{t: t, buildDB: conn}
-		require.NoError(t, RunWithOptions(ctx, "20990102", &bytes.Buffer{}, fakeEmbedder{}, db, opts))
+		require.NoError(t, testRunWithOptions(ctx, "20990102", &bytes.Buffer{}, fakeEmbedder{}, db, opts))
 
 		buildDir := filepath.Join(checkedWork, "20990102", "build")
 		evalDir := filepath.Join(checkedWork, "20990102", "evaluate")
@@ -86,7 +86,7 @@ func TestEvaluate_DownstreamBootstrapPredecessorAndRefusalsPostgreSQL(t *testing
 		db := restoredEvalDatabase{t: t, buildDB: conn}
 		request := DatabaseRequest{WorkDir: checkedWork, Rel: "20990102", RunID: "invented"}
 		for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed", "build"} {
-			require.NoError(t, runStep(ctx, base, step, request, source, &bytes.Buffer{}, fakeEmbedder{}, db, opts), step)
+			require.NoError(t, testRunStep(ctx, base, step, request, source, &bytes.Buffer{}, fakeEmbedder{}, db, opts), step)
 		}
 
 		buildDir := filepath.Join(base, "build")
@@ -101,7 +101,7 @@ func TestEvaluate_DownstreamBootstrapPredecessorAndRefusalsPostgreSQL(t *testing
 		evalOpts := opts
 		evalOpts.state = &runState{}
 		evalReq := DatabaseRequest{WorkDir: checkedWork, Rel: "20990102", RunID: "invented-eval"}
-		err = runStep(ctx, base, "evaluate", evalReq, source, &bytes.Buffer{}, fakeEmbedder{}, restoredEvalDatabase{t: t}, evalOpts)
+		err = testRunStep(ctx, base, "evaluate", evalReq, source, &bytes.Buffer{}, fakeEmbedder{}, restoredEvalDatabase{t: t}, evalOpts)
 		require.ErrorContains(t, err, "evaluated downstream previous mismatch")
 		require.NotContains(t, err.Error(), mutatedDigest)
 		require.NotContains(t, err.Error(), "20990101")

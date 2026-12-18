@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
+	"path/filepath"
 	"strings"
 
 	"danny.vn/trachuan/internal/frameworks/parse"
@@ -23,7 +23,25 @@ import (
 )
 
 func newFrameworkBuildOptions(runtime build.PDFRuntime, table parse.Table) build.RunOptions {
-	return build.RunOptions{ParserTable: table, PDFRuntime: runtime, OCRCapture: ocr.CaptureService{Renderer: &ocrcheck.PopplerRenderer{}}, OCRPageCounter: ocrcheck.CountPages}
+	return newFrameworkBuildOptionsWithTempDir(runtime, table, "")
+}
+
+func newFrameworkBuildOptionsWithTempDir(runtime build.PDFRuntime, table parse.Table, tempDir string) build.RunOptions {
+	return build.RunOptions{ParserTable: table, PDFRuntime: runtime, OCRCapture: ocr.CaptureService{Renderer: &ocrcheck.PopplerRenderer{TempDir: tempDir}}, OCRPageCounter: ocrcheck.CountPages}
+}
+
+func resolvedTempDir(work, explicit string) string {
+	if explicit != "" {
+		return explicit
+	}
+	if work == "" {
+		return ""
+	}
+	checked, err := build.CheckedDirectory(filepath.Join(work, "tmp"))
+	if err != nil || !strings.HasPrefix(checked, work+string(filepath.Separator)) {
+		return ""
+	}
+	return checked
 }
 
 func runIDCommand(args []string) func(context.Context, []string, io.Writer, io.Writer, parse.Table) int {
@@ -56,15 +74,14 @@ type frameworkBuildDeps struct {
 
 func defaultFrameworkBuildDeps(table parse.Table) frameworkBuildDeps {
 	cfg, cfgErr := build.ConfigFromEnv()
-	pgDump := os.Getenv("CORPUS_PG_DUMP")
 	return frameworkBuildDeps{
 		table:       table,
 		config:      cfg,
 		configErr:   cfgErr,
-		newEmbedder: func() build.Embedder { return newFrameworkEmbedder() },
-		newDatabase: func() build.Database { return newFrameworkDatabaseWithConfig(table, cfg, pgDump) },
+		newEmbedder: func() build.Embedder { return newFrameworkEmbedderWithURL(cfg.EmbedderURL) },
+		newDatabase: func() build.Database { return newFrameworkDatabaseWithConfig(table, cfg) },
 		calibration: func(ctx context.Context, conn *pgx.Conn) (build.CalibrationEngine, func(), error) {
-			return openFrameworkCalibration(ctx, conn, table)
+			return openFrameworkCalibration(ctx, conn, table, cfg.QueryEmbedderURL)
 		},
 		runBuild:   build.RunWithOptions,
 		checkLinks: build.CheckLinks,
@@ -158,9 +175,17 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 		return runFrameworksExportWith(ctx, args[1:], errout, runExport)
 	}
 	runtime := build.NewLazyPDFRuntime(ctx)
+	tempDir := resolvedTempDir(work, cfg.TempDir)
 	localGate := func(ctx context.Context, reg *registry.Registry) (map[build.OCREditionKey]build.OCRGateDecision, error) {
-		service := ocr.CaptureService{Renderer: &ocrcheck.PopplerRenderer{}}
-		return service.LocalGate(ctx, reg, ocrcheck.CountPages, runtime)
+		if cfgErr != nil {
+			return nil, cfgErr
+		}
+		prepared, prepErr := build.PrepareConfig(cfg)
+		if prepErr != nil {
+			return nil, prepErr
+		}
+		service := ocr.CaptureService{Renderer: &ocrcheck.PopplerRenderer{TempDir: prepared.TempDir}}
+		return service.LocalGate(ctx, prepared, reg, ocrcheck.CountPages, runtime)
 	}
 	if len(args) == 1 && args[0] == "check-titles" || len(args) == 3 && args[0] == "import-titles" && args[1] == "--input" {
 		err := cfgErr
@@ -181,7 +206,7 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 		return runFrameworksReleaseRow(ctx, args[1], errout)
 	}
 	if len(args) > 0 && args[0] == "check-links" {
-		opts := newFrameworkBuildOptions(runtime, deps.table)
+		opts := newFrameworkBuildOptionsWithTempDir(runtime, deps.table, tempDir)
 		opts.Config = cfg
 		return runFrameworksCheckLinksWith(ctx, args[1:], out, errout, opts, func(ctx context.Context, out io.Writer, options build.RunOptions) error {
 			if cfgErr != nil {
@@ -196,7 +221,7 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 		})
 	}
 	if len(args) > 0 && args[0] == "draft-links" {
-		opts := newFrameworkBuildOptions(runtime, deps.table)
+		opts := newFrameworkBuildOptionsWithTempDir(runtime, deps.table, tempDir)
 		opts.Config = cfg
 		return runFrameworksDraftLinksWith(ctx, args[1:], out, errout, opts, func(ctx context.Context, path string, out, errOut io.Writer, options build.RunOptions) error {
 			if cfgErr != nil {
@@ -224,7 +249,7 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 		_, _ = fmt.Fprintln(errout, frameworksUsage)
 		return 2
 	}
-	opts := newFrameworkBuildOptions(runtime, deps.table)
+	opts := newFrameworkBuildOptionsWithTempDir(runtime, deps.table, tempDir)
 	opts.Config = cfg
 	return runFrameworksBuildWith(ctx, args[1:], out, errout, opts, func(ctx context.Context, rel string, options build.RunOptions) error {
 		if cfgErr != nil {

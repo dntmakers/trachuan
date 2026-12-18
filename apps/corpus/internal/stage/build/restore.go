@@ -67,7 +67,7 @@ func restoreChecked(ctx context.Context, cfg Config, name, path, expected string
 }
 
 func pgRestoreFilteredChecked(ctx context.Context, cfg Config, dbName, dumpPath string, filter func(string) (string, error), check func() error) error {
-	env, password, err := toolEnvironment(cfg.BuilderURL)
+	env, password, err := toolEnvironment(cfg.BuilderURL, cfg.TempDir)
 	if err != nil {
 		return err
 	}

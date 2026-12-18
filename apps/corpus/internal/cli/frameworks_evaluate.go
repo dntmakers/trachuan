@@ -18,7 +18,7 @@ import (
 )
 
 func (d *frameworkDatabase) Evaluate(ctx context.Context, req build.EvaluationRequest) (build.EvaluationResult, error) {
-	query, err := newFrameworkQueryEmbedder()
+	query, err := newFrameworkQueryEmbedderWithURL(d.queryURL)
 	if err != nil {
 		return build.EvaluationResult{}, err
 	}
@@ -40,6 +40,12 @@ func (d *frameworkDatabase) restore(ctx context.Context, req build.DatabaseReque
 		return err
 	}
 	cfg := d.cfg
+	if req.TempDir != "" {
+		cfg.TempDir = req.TempDir
+	}
+	if cfg.TempDir == "" {
+		return fmt.Errorf("frameworks temporary directory is required")
+	}
 	if cfg.PgRestore == "" {
 		cfg.PgRestore = "pg_restore"
 	}

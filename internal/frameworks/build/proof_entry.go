@@ -43,7 +43,9 @@ func ProofFailureCode(err error) string {
 
 func ProofSnapshot(ctx context.Context, rel string, options RunOptions) error {
 	options.snapshotOnly = true
-	options.modeOverride = "proof-retrieval-2\n"
+	if !options.TrialRetrieval4 {
+		options.modeOverride = "proof-retrieval-2\n"
+	}
 	options.classifyFailure = proofFailure
 	return RunWithOptions(ctx, rel, io.Discard, nil, nil, options)
 }
@@ -73,8 +75,10 @@ func ProofBuildFixture(ctx context.Context, rel string, cfg Config, conn *pgx.Co
 		return err
 	}
 	options.Config = resolved
-	if !options.TrialRetrieval4 {
-		options.modeOverride = "proof-retrieval-2\n"
+	if options.TrialRetrieval4 {
+		options.modeOverride = proofFixture4Mode
+	} else {
+		options.modeOverride = proofFixture2Mode
 	}
 	options.classifyFailure = proofFailure
 	if err = CheckReleaseEntry(resolved.WorkDir, rel); err != nil {
@@ -108,7 +112,7 @@ func ProofBuildFixture(ctx context.Context, rel string, cfg Config, conn *pgx.Co
 		return hide("create run id", err)
 	}
 	options.validateReleaseRecipe = true
-	request := DatabaseRequest{WorkDir: resolved.WorkDir, Rel: rel, RunID: fmt.Sprintf("%x", id)}
+	request := DatabaseRequest{WorkDir: resolved.WorkDir, TempDir: resolved.TempDir, Rel: rel, RunID: fmt.Sprintf("%x", id)}
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed"} {
 		if err = ctx.Err(); err != nil {
 			return fmt.Errorf("%s: %w", step, err)

@@ -3,6 +3,7 @@ package build
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -15,7 +16,10 @@ type Config struct {
 	TempDir            string
 	BuilderDatabaseURL string
 	BuilderTemplate    string
+	PgDumpPath         string
 	PgRestorePath      string
+	EmbedderURL        string
+	QueryEmbedderURL   string
 }
 
 func (c Config) isZero() bool { return c == (Config{}) }
@@ -29,6 +33,14 @@ func ConfigFromEnv() (Config, error) {
 	if err != nil {
 		return Config{}, hide("resolve working directory", err)
 	}
+	embedderURL := os.Getenv("CORPUS_EMBEDDER_URL")
+	if embedderURL == "" {
+		embedderURL = "http://127.0.0.1:8092"
+	}
+	queryURL := os.Getenv("CORPUS_QUERY_EMBEDDER_URL")
+	if queryURL == "" {
+		queryURL = "http://127.0.0.1:8091"
+	}
 	return Config{
 		SourceDir:          resolvePathFromDir(realCwd, os.Getenv("FRAMEWORKS_SOURCE_DIR")),
 		WorkDir:            resolvePathFromDir(realCwd, os.Getenv("FRAMEWORKS_WORK_DIR")),
@@ -36,8 +48,39 @@ func ConfigFromEnv() (Config, error) {
 		FloorsPath:         filepath.Join(realCwd, "sources", "frameworks-floors.yaml"),
 		BuilderDatabaseURL: os.Getenv("CORPUS_BUILDER_DATABASE_URL"),
 		BuilderTemplate:    os.Getenv("CORPUS_BUILDER_TEMPLATE"),
-		PgRestorePath:      os.Getenv("CORPUS_PG_RESTORE"),
+		PgDumpPath:         resolveExecutable(realCwd, os.Getenv("CORPUS_PG_DUMP"), "pg_dump"),
+		PgRestorePath:      resolveExecutable(realCwd, os.Getenv("CORPUS_PG_RESTORE"), "pg_restore"),
+		EmbedderURL:        embedderURL,
+		QueryEmbedderURL:   queryURL,
 	}, nil
+}
+
+func resolveExecutable(cwd, value, fallback string) string {
+	if value == "" {
+		value = fallback
+	}
+	if value == "" {
+		return ""
+	}
+	if filepath.IsAbs(value) {
+		return filepath.Clean(value)
+	}
+	if found, err := exec.LookPath(value); err == nil {
+		if filepath.IsAbs(found) {
+			return filepath.Clean(found)
+		}
+		if abs, absErr := filepath.Abs(found); absErr == nil {
+			if realAbs, evalErr := filepath.EvalSymlinks(filepath.Dir(abs)); evalErr == nil {
+				return filepath.Join(realAbs, filepath.Base(abs))
+			}
+			return abs
+		}
+		return filepath.Join(cwd, found)
+	}
+	if strings.ContainsRune(value, filepath.Separator) {
+		return filepath.Join(cwd, value)
+	}
+	return value
 }
 
 func resolvePathFromDir(cwd, path string) string {
@@ -50,12 +93,7 @@ func resolvePathFromDir(cwd, path string) string {
 	return cwd + string(filepath.Separator) + path
 }
 
-func resolveRunConfig(cfg Config) (Config, error) {
-	if cfg.isZero() {
-		return ConfigFromEnv()
-	}
-	return cfg, nil
-}
+func PrepareConfig(cfg Config) (Config, error) { return prepareConfig(cfg) }
 
 func prepareConfig(cfg Config) (Config, error) {
 	if cfg.SourceDir == "" {
@@ -86,6 +124,12 @@ func prepareConfig(cfg Config) (Config, error) {
 	}
 	if cfg.FloorsPath != "" && !filepath.IsAbs(cfg.FloorsPath) {
 		return Config{}, fmt.Errorf("floors path must be absolute")
+	}
+	if strings.ContainsRune(cfg.PgDumpPath, filepath.Separator) && !filepath.IsAbs(cfg.PgDumpPath) {
+		return Config{}, fmt.Errorf("pg_dump path must be absolute")
+	}
+	if strings.ContainsRune(cfg.PgRestorePath, filepath.Separator) && !filepath.IsAbs(cfg.PgRestorePath) {
+		return Config{}, fmt.Errorf("pg_restore path must be absolute")
 	}
 	if err = disableCoreDumps(); err != nil {
 		return Config{}, err

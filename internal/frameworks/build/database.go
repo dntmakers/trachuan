@@ -17,9 +17,9 @@ import (
 )
 
 type DatabaseRequest struct {
-	WorkDir, Rel, RunID, DumpPath string
-	DumpSHA256                    string
-	Runtime                       map[string]string
+	WorkDir, TempDir, Rel, RunID, DumpPath string
+	DumpSHA256                             string
+	Runtime                                map[string]string
 }
 
 type Database interface {

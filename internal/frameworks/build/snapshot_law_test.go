@@ -206,7 +206,7 @@ func TestSnapshotLaw_NoLinkEntriesSkipsVerifyAndRestore(t *testing.T) {
 				},
 			}
 			request := DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990101"}
-			require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+			require.NoError(t, testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 			require.Zero(t, verifyCalls)
 			require.Zero(t, restoreCalls)
 			snap := snapshotManifestMap(t, base)
@@ -267,7 +267,7 @@ func TestSnapshotLaw_SelectionRefusals(t *testing.T) {
 		require.NoError(t, err)
 		var counts lawSeamCounters
 		opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, law: refusingLawSeams(&counts)}
-		err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
+		err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
 		require.ErrorContains(t, err, "missing law release selection for country vn")
 		require.Zero(t, counts.verify)
 		require.Zero(t, counts.restore)
@@ -290,7 +290,7 @@ func TestSnapshotLaw_SelectionRefusals(t *testing.T) {
 			LawReleases: []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}},
 			law:         refusingLawSeams(&counts),
 		}
-		err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
+		err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
 		require.ErrorContains(t, err, "extra law release selection for country vn")
 		require.Zero(t, counts.verify)
 		require.Zero(t, counts.restore)
@@ -314,7 +314,7 @@ func TestSnapshotLaw_SelectionRefusals(t *testing.T) {
 			LawReleases: []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}},
 			law:         refusingLawSeams(&counts),
 		}
-		err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
+		err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
 		require.ErrorContains(t, err, "extra law release selection for country vn")
 		require.Zero(t, counts.verify)
 		require.Zero(t, counts.restore)
@@ -341,7 +341,7 @@ func TestSnapshotLaw_SelectionRefusals(t *testing.T) {
 			},
 			law: refusingLawSeams(&counts),
 		}
-		err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
+		err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
 		require.ErrorContains(t, err, "duplicate law release selection for country")
 		require.Zero(t, counts.verify)
 		require.Zero(t, counts.restore)
@@ -365,7 +365,7 @@ func TestSnapshotLaw_SelectionRefusals(t *testing.T) {
 			LawReleases: []lawinput.Selection{{Country: "la", Rel: "20990101", Dir: "/tmp/law-la"}},
 			law:         refusingLawSeams(&counts),
 		}
-		err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
+		err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
 		require.ErrorContains(t, err, "unsupported law release country")
 		require.Zero(t, counts.verify)
 		require.Zero(t, counts.restore)
@@ -404,7 +404,7 @@ func TestSnapshotLaw_SelectionRefusals(t *testing.T) {
 					LawReleases: []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}},
 					law:         lawOpts,
 				}
-				err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
+				err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
 				require.ErrorContains(t, err, "verified law release identity mismatch for vn")
 				require.Equal(t, 1, counts.verify)
 				require.Zero(t, counts.restore)
@@ -465,7 +465,7 @@ func TestSnapshotLaw_FullPathFreezesSortedTargetsAndClosesVerified(t *testing.T)
 	}
 
 	var out bytes.Buffer
-	require.NoError(t, RunWithOptions(context.Background(), "20990101", &out, fakeEmbedder{}, fakeDatabase{}, opts))
+	require.NoError(t, testRunWithOptions(context.Background(), "20990101", &out, fakeEmbedder{}, fakeDatabase{}, opts))
 	require.Equal(t, 1, fake.closed)
 	require.Equal(t, []lawinput.Target{
 		{DocumentKey: "vn:vbpl:1", Anchor: "dieu-2"},
@@ -531,7 +531,7 @@ func TestSnapshotLaw_RestoreFailureLeavesNoSnapshotAndClosesVerified(t *testing.
 		LawReleases: []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}},
 		law:         lawOpts,
 	}
-	err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
+	err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
 	require.ErrorContains(t, err, "restore law release vn")
 	require.NotContains(t, err.Error(), "secret law text")
 	require.NotContains(t, err.Error(), "sensitive law quote phrase")
@@ -551,7 +551,7 @@ func TestSnapshotLaw_ManifestDecodeRefusals(t *testing.T) {
 	base, err = checkedDir(base)
 	require.NoError(t, err)
 	request := DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990101"}
-	require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}))
+	require.NoError(t, testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}))
 	rawBase, err := os.ReadFile(filepath.Join(base, "snapshot", "manifest.json"))
 	require.NoError(t, err)
 
@@ -710,7 +710,7 @@ func TestSnapshotLaw_RetryPaths(t *testing.T) {
 		require.NoError(t, os.MkdirAll(base, 0700))
 		base, err = checkedDir(base)
 		require.NoError(t, err)
-		require.NoError(t, runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts))
+		require.NoError(t, testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts))
 		return work, base, fake, manifestBytes, bundleBytes
 	}
 
@@ -745,7 +745,7 @@ func TestSnapshotLaw_RetryPaths(t *testing.T) {
 			},
 		}
 		var out bytes.Buffer
-		require.NoError(t, runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "retry", WorkDir: work, Rel: "20990101"}, source, &out, nil, nil, opts))
+		require.NoError(t, testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "retry", WorkDir: work, Rel: "20990101"}, source, &out, nil, nil, opts))
 		require.Contains(t, out.String(), "snapshot skipped")
 		require.Equal(t, 1, sigCalls)
 		require.Zero(t, verifyCalls)
@@ -781,7 +781,7 @@ func TestSnapshotLaw_RetryPaths(t *testing.T) {
 			},
 		}
 		var out bytes.Buffer
-		require.NoError(t, runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "retry", WorkDir: work, Rel: "20990101"}, source, &out, nil, nil, opts))
+		require.NoError(t, testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "retry", WorkDir: work, Rel: "20990101"}, source, &out, nil, nil, opts))
 		require.Contains(t, out.String(), "snapshot skipped")
 		require.Equal(t, 1, sigCalls)
 		require.Equal(t, 1, verifyCalls)
@@ -800,7 +800,7 @@ func TestSnapshotLaw_RetryPaths(t *testing.T) {
 			LawReleases: []lawinput.Selection{{Country: "vn", Rel: "20990102", Dir: "/tmp/law-vn-2"}},
 			law:         refusingLawSeams(&counts),
 		}
-		err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "retry", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
+		err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "retry", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
 		require.ErrorContains(t, err, "law release selection for vn does not match frozen snapshot")
 		require.Zero(t, counts.verify)
 		require.Zero(t, counts.restore)
@@ -828,7 +828,7 @@ func TestSnapshotLaw_RetryPaths(t *testing.T) {
 			LawReleases: []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn-resigned"}},
 			law:         lawOpts,
 		}
-		err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "retry", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
+		err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "retry", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
 		require.ErrorContains(t, err, "selected law release for vn does not match frozen release")
 		require.Equal(t, 1, counts.sig)
 		require.Equal(t, 1, counts.verify)
@@ -861,7 +861,7 @@ func TestSnapshotLaw_RetryPaths(t *testing.T) {
 			LawReleases: []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn-diff-manifest"}},
 			law:         lawOpts,
 		}
-		err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "retry", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
+		err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "retry", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
 		require.ErrorContains(t, err, "selected law release bytes for vn do not match frozen inputs")
 		require.Equal(t, 1, counts.sig)
 		require.Equal(t, 1, counts.verify)
@@ -894,7 +894,7 @@ func TestSnapshotLaw_RetryPaths(t *testing.T) {
 			LawReleases: []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn-bundle"}},
 			law:         lawOpts,
 		}
-		err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "retry", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
+		err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "retry", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
 		require.ErrorContains(t, err, "selected law release bytes for vn do not match frozen inputs")
 		require.Equal(t, 1, counts.sig)
 		require.Equal(t, 1, counts.verify)
@@ -910,7 +910,7 @@ func TestSnapshotLaw_RetryPaths(t *testing.T) {
 		require.NoError(t, os.MkdirAll(base, 0700))
 		base, err = checkedDir(base)
 		require.NoError(t, err)
-		require.NoError(t, runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "first", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}))
+		require.NoError(t, testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "first", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}))
 		var counts lawSeamCounters
 		opts := RunOptions{
 			ParserTable: parse.Default(),
@@ -918,7 +918,7 @@ func TestSnapshotLaw_RetryPaths(t *testing.T) {
 			LawReleases: []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}},
 			law:         refusingLawSeams(&counts),
 		}
-		err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "retry", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
+		err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "retry", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
 		require.ErrorContains(t, err, "law release selections count does not match frozen snapshot")
 		require.Zero(t, counts.verify)
 		require.Zero(t, counts.restore)
@@ -940,7 +940,7 @@ func TestSnapshotLaw_RetryPaths(t *testing.T) {
 			OCRCapture:  &fakeCapture{},
 			law:         refusingLawSeams(&counts),
 		}
-		err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "retry", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
+		err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "retry", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
 		require.ErrorContains(t, err, "snapshot input changed")
 		require.Zero(t, counts.sig)
 		require.Zero(t, counts.verify)
@@ -962,7 +962,7 @@ func TestSnapshotLaw_RetryPaths(t *testing.T) {
 			OCRCapture:  &fakeCapture{},
 			law:         lawOpts,
 		}
-		err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "retry", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
+		err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "retry", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
 		require.ErrorContains(t, err, "verify frozen law release vn")
 		require.Equal(t, 1, counts.sig)
 		require.Zero(t, counts.verify)
@@ -986,7 +986,7 @@ func TestSnapshotLaw_RetryPaths(t *testing.T) {
 			OCRCapture:  &fakeCapture{},
 			law:         lawOpts,
 		}
-		err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "retry", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
+		err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "retry", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
 		require.ErrorContains(t, err, "parse frozen law projection vn")
 		require.Equal(t, 1, counts.sig)
 		require.Zero(t, counts.verify)
@@ -1014,7 +1014,7 @@ func TestSnapshotLaw_RetryPaths(t *testing.T) {
 			OCRCapture:  &fakeCapture{},
 			law:         lawOpts,
 		}
-		err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "retry", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
+		err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "retry", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
 		require.ErrorContains(t, err, "law projection targets do not match knowledge entries")
 		require.Equal(t, 1, counts.sig)
 		require.Zero(t, counts.verify)
@@ -1042,7 +1042,7 @@ func TestSnapshotLaw_RetryPaths(t *testing.T) {
 			law:         lawOpts,
 		}
 		var out bytes.Buffer
-		require.NoError(t, runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "retry", WorkDir: work, Rel: "20990101"}, source, &out, nil, nil, opts))
+		require.NoError(t, testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "retry", WorkDir: work, Rel: "20990101"}, source, &out, nil, nil, opts))
 		require.Contains(t, out.String(), "snapshot skipped")
 		require.Equal(t, 1, counts.sig)
 		require.Zero(t, counts.verify)
@@ -1063,7 +1063,7 @@ func TestSnapshotLaw_MalformedKnowledgeFileNameRefused(t *testing.T) {
 			require.NoError(t, err)
 			var counts lawSeamCounters
 			opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, law: refusingLawSeams(&counts)}
-			err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
+			err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
 			require.ErrorContains(t, err, "invalid knowledge file country code")
 			require.Zero(t, counts.verify)
 			require.Zero(t, counts.restore)
@@ -1083,7 +1083,7 @@ func TestSnapshotLaw_MalformedKnowledgeFileNameRefused(t *testing.T) {
 		require.NoError(t, err)
 		var counts lawSeamCounters
 		opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, law: refusingLawSeams(&counts)}
-		require.NoError(t, runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts))
+		require.NoError(t, testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts))
 		require.Zero(t, counts.verify)
 		require.Zero(t, counts.restore)
 		require.Zero(t, counts.sig)
@@ -1103,7 +1103,7 @@ func TestSnapshotLaw_SymlinkKnowledgeFileRefused(t *testing.T) {
 	require.NoError(t, err)
 	var counts lawSeamCounters
 	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, law: refusingLawSeams(&counts)}
-	err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
+	err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990101"}, source, &bytes.Buffer{}, nil, nil, opts)
 	require.ErrorContains(t, err, "knowledge file for vn must not be a symlink")
 	require.Zero(t, counts.verify)
 	require.Zero(t, counts.restore)

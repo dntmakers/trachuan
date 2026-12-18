@@ -46,7 +46,7 @@ func TestEvaluationStep_RejectsCalibrationFromDifferentCases(t *testing.T) {
 	caseHash, opener := inventedCalibration(t)
 	db := sourceTestDatabase{conn: frameworkDB(t)}
 	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
-	require.NoError(t, RunWithOptions(t.Context(), "20990101", io.Discard, fakeEmbedder{}, fourDatabase{db}, opts, opener))
+	require.NoError(t, testRunWithOptions(t.Context(), "20990101", io.Discard, fakeEmbedder{}, fourDatabase{db}, opts, opener))
 	base := filepath.Join(work, "20990101")
 	dir := filepath.Join(base, "build")
 	record := readRows[CalibrationRecord](t, filepath.Join(dir, "calibration.json"))[0]

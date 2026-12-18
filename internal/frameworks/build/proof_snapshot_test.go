@@ -17,6 +17,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+func testProofSnapshot(ctx context.Context, rel string, options RunOptions) error {
+	return ProofSnapshot(ctx, rel, withTestConfig(options))
+}
+
 func signableModeError(base string) error {
 	_, err := CheckSignableMode(base)
 	return err
@@ -56,7 +60,7 @@ func TestProofSnapshot_FailureCodes(t *testing.T) {
 			case "capture":
 				opts.OCRCapture = &fakeCapture{failure: errors.New("invented")}
 			}
-			err := ProofSnapshot(ctx, "20990101", opts)
+			err := testProofSnapshot(ctx, "20990101", opts)
 			require.Equal(t, tc.want, ProofFailureCode(err))
 		})
 	}
@@ -68,7 +72,7 @@ func TestProofSnapshot_RejectsLinkedPrivateInput(t *testing.T) {
 	path := filepath.Join(source, "trachuan", "titles.csv")
 	require.NoError(t, os.Remove(path))
 	require.NoError(t, os.Symlink(filepath.Join(source, "fw-alpha.json"), path))
-	err := ProofSnapshot(t.Context(), "20990101", RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}})
+	err := testProofSnapshot(t.Context(), "20990101", RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}})
 	require.Equal(t, "unsafe_path", ProofFailureCode(err))
 }
 
@@ -77,7 +81,7 @@ func TestProofSnapshot_RejectsSyncedSource(t *testing.T) {
 	source := filepath.Join(os.Getenv("HOME"), "Dropbox", "source")
 	require.NoError(t, os.MkdirAll(source, 0700))
 	t.Setenv("FRAMEWORKS_SOURCE_DIR", source)
-	err := ProofSnapshot(t.Context(), "20990101", RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}})
+	err := testProofSnapshot(t.Context(), "20990101", RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}})
 	require.Equal(t, "unsafe_path", ProofFailureCode(err))
 }
 
@@ -104,8 +108,8 @@ func TestProofSnapshot_OrdinaryAndLegacy(t *testing.T) {
 func TestProofSnapshot_ParseInputHashBindsMode(t *testing.T) {
 	work := fixture(t)
 	options := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
-	_ = RunWithOptions(t.Context(), "20990101", io.Discard, fakeEmbedder{}, nil, options)
-	require.NoError(t, ProofSnapshot(t.Context(), "20990102", options))
+	_ = testRunWithOptions(t.Context(), "20990101", io.Discard, fakeEmbedder{}, nil, options)
+	require.NoError(t, testProofSnapshot(t.Context(), "20990102", options))
 	var hashes []string
 	var manifests []manifest
 	for _, rel := range []string{"20990101", "20990102"} {
@@ -129,7 +133,7 @@ func TestProofSnapshot_BaselineFence(t *testing.T) {
 	work := fixture(t)
 	const rel = "20990101"
 	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
-	require.NoError(t, ProofSnapshot(t.Context(), rel, opts))
+	require.NoError(t, testProofSnapshot(t.Context(), rel, opts))
 	base := filepath.Join(work, rel)
 	marker, err := os.ReadFile(filepath.Join(base, ".run-mode"))
 	require.NoError(t, err)
@@ -139,7 +143,7 @@ func TestProofSnapshot_BaselineFence(t *testing.T) {
 	require.NoDirExists(t, filepath.Join(base, "parse"))
 	for _, trial := range []bool{false, true} {
 		opts.TrialRetrieval4 = trial
-		require.Error(t, RunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, nil, opts))
+		require.Error(t, testRunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, nil, opts))
 	}
 	require.Error(t, signableModeError(base))
 	require.NoError(t, os.Remove(filepath.Join(base, ".run-mode")))

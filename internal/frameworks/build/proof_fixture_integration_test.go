@@ -5,6 +5,7 @@ package build
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -102,5 +103,98 @@ func TestProofBuildFixture_LoadsAndCalibratesWithoutDumpOrEvaluate(t *testing.T)
 		require.True(t, ok)
 		require.GreaterOrEqual(t, threshold, 0.2)
 		require.LessOrEqual(t, threshold, 0.8)
+	})
+
+	t.Run("mode_isolation_both_recipes_and_directions", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			trial   bool
+			rel     string
+			wantTag string
+		}{
+			{"recipe_2", false, "20990103", "proof-fixture-2\n"},
+			{"recipe_4", true, "20990104", "proof-fixture-4\n"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				cfg := explicitFixture(t, "fw-iso", "Isolation safeguard", "")
+				csv := "id,question,framework_code,version_label,citation_norm,expect_abstain,notes,adjudication,reason,expect_fail\n" +
+					"positive,p,fw-iso,v1,A-1,false,,accepted,reviewed,false\n" +
+					"negative,n,absent,,,true,,accepted,reviewed,false\n"
+				require.NoError(t, os.WriteFile(filepath.Join(cfg.SourceDir, "trachuan", "golden.csv"), []byte(csv), 0600))
+				require.NoError(t, os.WriteFile(filepath.Join(cfg.SourceDir, "trachuan", "golden-review.yaml"), []byte(goldenReview(digest([]byte(csv)))), 0600))
+
+				var opener CalibrationOpener
+				if tc.trial {
+					reg, regErr := SourceRegistryAt(cfg.RegistryPath, parse.Default())
+					require.NoError(t, regErr)
+					r4, r4Err := buildRecipeFor(4, reg)
+					require.NoError(t, r4Err)
+					raw4, err4 := json.Marshal(r4.Parameters["retrieval_recipe"])
+					require.NoError(t, err4)
+					draft4, decErr := steprecipe.DecodeRetrieval(raw4)
+					require.NoError(t, decErr)
+					eng := trialEngine{
+						fourEngine: fourEngine{hash: steprecipe.CalibrationHash(draft4, denseRecipe(), lexical.Recipe1()), low: 0.2},
+						entitled:   fourEngine{hash: steprecipe.EntitledCalibrationHash(draft4, denseRecipe(), lexical.Recipe1()), low: 0.4},
+					}
+					opener = func(context.Context, *pgx.Conn) (CalibrationEngine, func(), error) { return eng, nil, nil }
+				} else {
+					raw, err := json.Marshal(bootstrapRetrievalRecipe())
+					require.NoError(t, err)
+					var draft steprecipe.Retrieval
+					require.NoError(t, json.Unmarshal(raw, &draft))
+					eng := frozenCaseEngine{calibrationEngine{map[string]calibrationAnswer{
+						"p": {cosine: cosine(.8)},
+						"n": {cosine: cosine(.2)},
+					}}, steprecipe.CalibrationHash(draft, denseRecipe(), lexical.Recipe1())}
+					opener = func(context.Context, *pgx.Conn) (CalibrationEngine, func(), error) { return eng, nil, nil }
+				}
+
+				conn := frameworkDB(t)
+				fixtureOpts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, TrialRetrieval4: tc.trial}
+				require.NoError(t, ProofBuildFixture(t.Context(), tc.rel, cfg, conn, fakeEmbedder{}, fixtureOpts, opener))
+
+				base := filepath.Join(cfg.WorkDir, tc.rel)
+				marker, err := os.ReadFile(filepath.Join(base, ".run-mode"))
+				require.NoError(t, err)
+				require.Equal(t, tc.wantTag, string(marker))
+				snapMarker, err := os.ReadFile(filepath.Join(base, "snapshot", ".run-mode"))
+				require.NoError(t, err)
+				require.Equal(t, tc.wantTag, string(snapMarker))
+
+				for _, realTrial := range []bool{false, true} {
+					realOpts := RunOptions{
+						Config:          cfg,
+						ParserTable:     parse.Default(),
+						OCRCapture:      &fakeCapture{},
+						TrialRetrieval4: realTrial,
+					}
+					realErr := RunWithOptions(t.Context(), tc.rel, io.Discard, fakeEmbedder{}, nil, realOpts, opener)
+					require.Error(t, realErr)
+					require.Contains(t, realErr.Error(), "run mode")
+				}
+
+				realRel := tc.rel + "_1"
+				realOpts := RunOptions{
+					Config:          cfg,
+					ParserTable:     parse.Default(),
+					OCRCapture:      &fakeCapture{},
+					TrialRetrieval4: tc.trial,
+				}
+				realErr := RunWithOptions(t.Context(), realRel, io.Discard, fakeEmbedder{}, nil, realOpts, opener)
+				require.Error(t, realErr)
+				require.Contains(t, realErr.Error(), "database builder unavailable")
+				realBase := filepath.Join(cfg.WorkDir, realRel)
+				require.FileExists(t, filepath.Join(realBase, "embed", "manifest.json"))
+
+				conn2 := frameworkDB(t)
+				for _, fixTrial := range []bool{false, true} {
+					badFixtureOpts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, TrialRetrieval4: fixTrial}
+					fixErr := ProofBuildFixture(t.Context(), realRel, cfg, conn2, fakeEmbedder{}, badFixtureOpts, opener)
+					require.Error(t, fixErr)
+					require.Contains(t, fixErr.Error(), "run mode")
+				}
+			})
+		}
 	})
 }

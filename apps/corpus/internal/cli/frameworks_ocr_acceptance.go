@@ -21,17 +21,17 @@ func runAcceptance(ctx context.Context, args []string, out, errout io.Writer, ta
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
-	source, work, err := build.PrepareSafety()
+	prepared, err := build.PrepareConfig(cfg)
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
-	reg, err := build.SourceRegistryAt(cfg.RegistryPath, table)
+	reg, err := build.SourceRegistryAt(prepared.RegistryPath, table)
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
-	run, err := ocr.AcceptEdition(ctx, source, work, reg, args[0], args[1], agentOptions(source, reg))
+	run, err := ocr.AcceptEdition(ctx, prepared.SourceDir, prepared.WorkDir, reg, args[0], args[1], agentOptions(prepared.SourceDir, prepared.TempDir, reg))
 	return reportAcceptance(out, errout, run, err)
 }
 

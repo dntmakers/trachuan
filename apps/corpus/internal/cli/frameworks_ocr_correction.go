@@ -19,12 +19,17 @@ func runCorrectionExport(ctx context.Context, args []string, out, errout io.Writ
 		_, _ = fmt.Fprintln(errout, "invalid correction export arguments")
 		return 2
 	}
-	source, work, err := build.PrepareSafety()
+	cfg, err := build.ConfigFromEnv()
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
-	raw, err := os.ReadFile("sources/frameworks.yaml")
+	prepared, err := build.PrepareConfig(cfg)
+	if err != nil {
+		_, _ = fmt.Fprintln(errout, err)
+		return 1
+	}
+	raw, err := os.ReadFile(prepared.RegistryPath)
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
@@ -34,7 +39,7 @@ func runCorrectionExport(ctx context.Context, args []string, out, errout io.Writ
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
-	run, _, err := ocr.ExportCorrectionBatches(ctx, work, reg, args[0], args[1], args[3], agentOptions(source, reg))
+	run, _, err := ocr.ExportCorrectionBatches(ctx, prepared.WorkDir, reg, args[0], args[1], args[3], agentOptions(prepared.SourceDir, prepared.TempDir, reg))
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 1

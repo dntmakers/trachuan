@@ -8,18 +8,20 @@ import (
 )
 
 const (
-	runModeFile  = ".run-mode"
-	runModeTemp  = ".tmp-run-mode"
-	ordinaryMode = "ordinary\n"
-	trialMode    = "trial-retrieval-4\n"
+	runModeFile       = ".run-mode"
+	runModeTemp       = ".tmp-run-mode"
+	ordinaryMode      = "ordinary\n"
+	trialMode         = "trial-retrieval-4\n"
+	proofFixture2Mode = "proof-fixture-2\n"
+	proofFixture4Mode = "proof-fixture-4\n"
 )
 
 func (o RunOptions) runMode() string {
-	if o.TrialRetrieval4 {
-		return trialMode
-	}
 	if o.modeOverride != "" {
 		return o.modeOverride
+	}
+	if o.TrialRetrieval4 {
+		return trialMode
 	}
 	return ordinaryMode
 }

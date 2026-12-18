@@ -154,7 +154,7 @@ func TestLawReviewProof_StaleAndAmbiguousEndToEnd(t *testing.T) {
 		opts := env.opts
 		opts.state = &runState{}
 		for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed", "build", "evaluate"} {
-			require.NoError(t, runStep(ctx, env.base, step, request, env.source, &bytes.Buffer{}, fakeEmbedder{}, db, opts), step)
+			require.NoError(t, testRunStep(ctx, env.base, step, request, env.source, &bytes.Buffer{}, fakeEmbedder{}, db, opts), step)
 		}
 
 		var lawMappings []restoredMappingSnapshot
@@ -242,7 +242,7 @@ func TestLawReviewProof_StaleAndAmbiguousEndToEnd(t *testing.T) {
 		require.True(t, reports[0].Downstream.Pass)
 
 		var checkOut bytes.Buffer
-		checkErr := CheckLinks(ctx, &checkOut, env.opts)
+		checkErr := testCheckLinks(ctx, &checkOut, env.opts)
 		require.ErrorIs(t, checkErr, ErrLinksStale)
 		requireNoCheckLinksTempDirs(t, env.work)
 		var checkReport CheckLinksReport
@@ -269,7 +269,7 @@ func TestLawReviewProof_StaleAndAmbiguousEndToEnd(t *testing.T) {
 			lawTargets:    []lawinput.ProjectedTarget{ambigAncestorOnly},
 		})
 		var out bytes.Buffer
-		err := CheckLinks(ctx, &out, contradictoryEnv.opts)
+		err := testCheckLinks(ctx, &out, contradictoryEnv.opts)
 		require.ErrorContains(t, err, "marshal law projection vn")
 		var hidden *hiddenError
 		require.ErrorAs(t, err, &hidden)
@@ -328,7 +328,7 @@ func TestLawReviewProof_StaleAndAmbiguousEndToEnd(t *testing.T) {
 				lawTargets:    []lawinput.ProjectedTarget{articleTarget},
 			})
 			var badCheckOut bytes.Buffer
-			badCheckErr := CheckLinks(ctx, &badCheckOut, badEnv.opts)
+			badCheckErr := testCheckLinks(ctx, &badCheckOut, badEnv.opts)
 			require.ErrorContains(t, badCheckErr, "validate control-law links")
 			require.NotErrorIs(t, badCheckErr, ErrLinksStale)
 			var checkHidden *hiddenError
@@ -342,7 +342,7 @@ func TestLawReviewProof_StaleAndAmbiguousEndToEnd(t *testing.T) {
 			badOpts := badEnv.opts
 			badOpts.state = &runState{}
 			badReq := DatabaseRequest{WorkDir: badEnv.work, Rel: "20990101", RunID: "clause-on-article"}
-			relateErr := runStep(ctx, badEnv.base, "relate", badReq, badEnv.source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, badOpts)
+			relateErr := testRunStep(ctx, badEnv.base, "relate", badReq, badEnv.source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, badOpts)
 			require.ErrorContains(t, relateErr, "validate control-law links")
 			var relateHidden *hiddenError
 			require.ErrorAs(t, relateErr, &relateHidden)
@@ -367,7 +367,7 @@ func TestLawReviewProof_StaleAndAmbiguousEndToEnd(t *testing.T) {
 			goodEnv.opts.inspectRestored = nil
 
 			var goodCheckOut bytes.Buffer
-			require.NoError(t, CheckLinks(ctx, &goodCheckOut, goodEnv.opts))
+			require.NoError(t, testCheckLinks(ctx, &goodCheckOut, goodEnv.opts))
 			requireNoCheckLinksTempDirs(t, goodEnv.work)
 			var goodCheckReport CheckLinksReport
 			require.NoError(t, json.Unmarshal(goodCheckOut.Bytes(), &goodCheckReport))
@@ -395,7 +395,7 @@ func TestLawReviewProof_StaleAndAmbiguousEndToEnd(t *testing.T) {
 			goodOpts := goodEnv.opts
 			goodOpts.state = &runState{}
 			for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed", "build", "evaluate"} {
-				require.NoError(t, runStep(ctx, goodEnv.base, step, goodReq, goodEnv.source, &bytes.Buffer{}, fakeEmbedder{}, goodDB, goodOpts), step)
+				require.NoError(t, testRunStep(ctx, goodEnv.base, step, goodReq, goodEnv.source, &bytes.Buffer{}, fakeEmbedder{}, goodDB, goodOpts), step)
 			}
 
 			var foundMapping bool

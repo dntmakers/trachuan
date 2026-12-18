@@ -204,3 +204,39 @@ func TestTitlesAndRegistry_WithExplicitConfig(t *testing.T) {
 	require.NoError(t, CheckTitlesWithConfig(t.Context(), cfg, nil, parse.Default(), nil))
 	require.Equal(t, before, sortedEnviron())
 }
+
+func TestConfigFromEnv_ResolvesRelativeExecutablesAndURLs(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	toolsDir := filepath.Join(root, "tools")
+	require.NoError(t, os.MkdirAll(toolsDir, 0700))
+	for _, name := range []string{"pg_dump", "pg_restore"} {
+		require.NoError(t, os.WriteFile(filepath.Join(toolsDir, name), []byte("#!/bin/sh\nexit 0\n"), 0700))
+	}
+	t.Chdir(root)
+	t.Setenv("CORPUS_PG_DUMP", "./tools/pg_dump")
+	t.Setenv("CORPUS_PG_RESTORE", "./tools/pg_restore")
+	t.Setenv("CORPUS_EMBEDDER_URL", "http://127.0.0.1:18092")
+	t.Setenv("CORPUS_QUERY_EMBEDDER_URL", "http://127.0.0.1:18091")
+
+	cfg, err := ConfigFromEnv()
+	require.NoError(t, err)
+	require.Equal(t, filepath.Join(toolsDir, "pg_dump"), cfg.PgDumpPath)
+	require.Equal(t, filepath.Join(toolsDir, "pg_restore"), cfg.PgRestorePath)
+	require.Equal(t, "http://127.0.0.1:18092", cfg.EmbedderURL)
+	require.Equal(t, "http://127.0.0.1:18091", cfg.QueryEmbedderURL)
+
+	other := t.TempDir()
+	t.Chdir(other)
+	require.True(t, filepath.IsAbs(cfg.PgDumpPath))
+	require.True(t, filepath.IsAbs(cfg.PgRestorePath))
+	require.FileExists(t, cfg.PgRestorePath)
+}
+
+func TestRunStep_RequiresExplicitConfig(t *testing.T) {
+	work := fixture(t)
+	base := filepath.Join(work, "20990101")
+	require.NoError(t, os.MkdirAll(base, 0700))
+	err := runStep(t.Context(), base, "snapshot", DatabaseRequest{WorkDir: work, Rel: "20990101", RunID: "invented"}, os.Getenv("FRAMEWORKS_SOURCE_DIR"), &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}})
+	require.Error(t, err)
+}

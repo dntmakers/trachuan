@@ -48,6 +48,7 @@ type renderCommand func(context.Context, string, string, []string, io.Writer) (R
 
 // PopplerRenderer renders bounded 150 dpi grayscale PNG pages in a macOS sandbox.
 type PopplerRenderer struct {
+	TempDir      string
 	tools        *popplerTools
 	command      renderCommand
 	validateJPEG func(string) error
@@ -100,7 +101,7 @@ func (p PopplerRenderer) render(ctx context.Context, pdf []byte, allowance, dpi,
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	dir, err := os.MkdirTemp("", "trachuan-ocr-render-")
+	dir, err := os.MkdirTemp(p.TempDir, "trachuan-ocr-render-")
 	if err != nil {
 		return result, renderFailed
 	}

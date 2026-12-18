@@ -220,21 +220,6 @@ func checkHomeSync(path, home string) error {
 	return nil
 }
 
-func PrepareSafety() (string, string, error) {
-	cfg, err := ConfigFromEnv()
-	if err != nil {
-		return "", "", err
-	}
-	resolved, err := prepareConfig(cfg)
-	if err != nil {
-		return "", "", err
-	}
-	if err = os.Setenv("TMPDIR", resolved.TempDir); err != nil {
-		return "", "", hide("set temporary directory", err)
-	}
-	return resolved.SourceDir, resolved.WorkDir, nil
-}
-
 func prepare() (string, string, error) {
 	cfg, err := ConfigFromEnv()
 	if err != nil {

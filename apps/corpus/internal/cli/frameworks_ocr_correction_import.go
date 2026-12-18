@@ -21,12 +21,17 @@ func runCorrectionImport(ctx context.Context, args []string, out, errout io.Writ
 		_, _ = fmt.Fprintln(errout, "usage: corpus frameworks ocr correction-import <code> <version> --run-id <id>")
 		return 2
 	}
-	source, work, err := build.PrepareSafety()
+	cfg, err := build.ConfigFromEnv()
 	if err != nil {
 		failCorrectionImport(errout, "safety", err)
 		return 1
 	}
-	raw, err := os.ReadFile("sources/frameworks.yaml")
+	prepared, err := build.PrepareConfig(cfg)
+	if err != nil {
+		failCorrectionImport(errout, "safety", err)
+		return 1
+	}
+	raw, err := os.ReadFile(prepared.RegistryPath)
 	if err != nil {
 		failCorrectionImport(errout, "registry-read", err)
 		return 1
@@ -36,7 +41,7 @@ func runCorrectionImport(ctx context.Context, args []string, out, errout io.Writ
 		failCorrectionImport(errout, "registry-parse", err)
 		return 1
 	}
-	_, err = ocr.ImportCorrectionBatches(ctx, work, reg, args[0], args[1], args[3], agentOptions(source, reg))
+	_, err = ocr.ImportCorrectionBatches(ctx, prepared.WorkDir, reg, args[0], args[1], args[3], agentOptions(prepared.SourceDir, prepared.TempDir, reg))
 	if err != nil {
 		failCorrectionImport(errout, ocr.CorrectionImportPhase(err), err)
 		return 1

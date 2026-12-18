@@ -21,12 +21,17 @@ func runAgentExport(ctx context.Context, args []string, out, errout io.Writer, t
 		_, _ = fmt.Fprintln(errout, "usage: corpus frameworks ocr agent-export <code> <version> [--handoff <id>]")
 		return 2
 	}
-	source, work, err := build.PrepareSafety()
+	cfg, err := build.ConfigFromEnv()
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, "agent export failed")
 		return 1
 	}
-	raw, err := os.ReadFile("sources/frameworks.yaml")
+	prepared, err := build.PrepareConfig(cfg)
+	if err != nil {
+		_, _ = fmt.Fprintln(errout, "agent export failed")
+		return 1
+	}
+	raw, err := os.ReadFile(prepared.RegistryPath)
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, "agent export failed")
 		return 1
@@ -43,11 +48,11 @@ func runAgentExport(ctx context.Context, args []string, out, errout io.Writer, t
 			return ocr.ExportCorrectedCheckBatches(ctx, work, reg, code, version, handoff, options)
 		}
 	}
-	return executeAgentExport(ctx, work, reg, args[0], args[1], agentOptions(source, reg), out, errout, export)
+	return executeAgentExport(ctx, prepared.WorkDir, reg, args[0], args[1], agentOptions(prepared.SourceDir, prepared.TempDir, reg), out, errout, export)
 }
 
-func agentOptions(source string, reg *registry.Registry) ocr.AgentExportOptions {
-	options := ocr.AgentExportOptions{Count: ocrcheck.CountPages, Renderer: &ocrcheck.PopplerRenderer{}}
+func agentOptions(source, tempDir string, reg *registry.Registry) ocr.AgentExportOptions {
+	options := ocr.AgentExportOptions{Count: ocrcheck.CountPages, Renderer: &ocrcheck.PopplerRenderer{TempDir: tempDir}}
 	options.ReadPDF = func(file registry.File) ([]byte, error) {
 		name, e := build.CheckedSourceFile(source, file.Path)
 		if e != nil {

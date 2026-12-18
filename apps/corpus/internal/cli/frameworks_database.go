@@ -19,12 +19,13 @@ import (
 )
 
 type frameworkDatabase struct {
-	cfg   lawbuild.Config
-	table parse.Table
+	cfg      lawbuild.Config
+	table    parse.Table
+	queryURL string
 }
 
-func newFrameworkDatabaseWithConfig(table parse.Table, cfg build.Config, pgDump string) *frameworkDatabase {
-	template, dump, restore := cfg.BuilderTemplate, pgDump, cfg.PgRestorePath
+func newFrameworkDatabaseWithConfig(table parse.Table, cfg build.Config) *frameworkDatabase {
+	template, dump, restore := cfg.BuilderTemplate, cfg.PgDumpPath, cfg.PgRestorePath
 	if template == "" {
 		template = "corpus_template"
 	}
@@ -34,7 +35,17 @@ func newFrameworkDatabaseWithConfig(table parse.Table, cfg build.Config, pgDump 
 	if restore == "" {
 		restore = "pg_restore"
 	}
-	return &frameworkDatabase{table: table, cfg: lawbuild.Config{BuilderURL: cfg.BuilderDatabaseURL, Template: template, PgDump: dump, PgRestore: restore}}
+	return &frameworkDatabase{
+		table:    table,
+		queryURL: cfg.QueryEmbedderURL,
+		cfg: lawbuild.Config{
+			BuilderURL: cfg.BuilderDatabaseURL,
+			Template:   template,
+			PgDump:     dump,
+			PgRestore:  restore,
+			TempDir:    cfg.TempDir,
+		},
+	}
 }
 
 type frameworkDatabaseMarker struct {
@@ -67,17 +78,24 @@ func (d *frameworkDatabase) Build(ctx context.Context, req build.DatabaseRequest
 	if err := localFrameworkDatabase(d.cfg.BuilderURL); err != nil {
 		return err
 	}
+	cfg := d.cfg
+	if req.TempDir != "" {
+		cfg.TempDir = req.TempDir
+	}
+	if cfg.TempDir == "" {
+		return fmt.Errorf("frameworks temporary directory is required")
+	}
 	name := "frameworks_" + req.Rel
 	marker := frameworkDatabaseMarker{req.WorkDir, req.Rel, req.RunID}
 	raw, err := json.Marshal(marker)
 	if err != nil {
 		return fmt.Errorf("encode database marker: %w", err)
 	}
-	return lawbuild.WithDatabase(ctx, d.cfg, name, string(raw), marker.owns, func(ctx context.Context, conn *pgx.Conn) error {
+	return lawbuild.WithDatabase(ctx, cfg, name, string(raw), marker.owns, func(ctx context.Context, conn *pgx.Conn) error {
 		if err := load(ctx, conn); err != nil {
 			return err
 		}
-		if err := lawbuild.DumpDatabase(ctx, d.cfg, name, req.DumpPath); err != nil {
+		if err := lawbuild.DumpDatabase(ctx, cfg, name, req.DumpPath); err != nil {
 			return err
 		}
 		if err := ctx.Err(); err != nil {

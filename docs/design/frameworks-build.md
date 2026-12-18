@@ -255,12 +255,13 @@ the tool exits and fails on any difference. This guards against accidental
 change and stale files within a locked run; a hostile process running as the
 same user is out of scope, since it could equally change the binary.
 
-Paths and settings are read once at the CLI edge; no step reads or changes the
-process environment. Each child process gets `TMPDIR` under
-`FRAMEWORKS_WORK_DIR` through its own environment. The command disables core
-dumps for itself and its children and sets the process umask to `0077` before
-any work, so private files and directories are created `0600` and `0700`
-whatever the caller's umask.
+Every per-build path and setting is read once at the CLI edge, and nothing
+changes the process environment; only process-wide read-only values such as the
+account home, `CORPUS_COSIGN` and API keys are read where used. Each child
+process gets `TMPDIR` under `FRAMEWORKS_WORK_DIR` through its own environment.
+The command disables core dumps for itself and its children and sets the process
+umask to `0077` before any work, so private files and directories are created
+`0600` and `0700` whatever the caller's umask.
 
 Gaps and the signing evidence are in
 [gaps and signing](frameworks-build-signing.md).

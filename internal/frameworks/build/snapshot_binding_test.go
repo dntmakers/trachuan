@@ -62,7 +62,7 @@ func TestDatabaseInputs_RejectsChangedGoldenAndReview(t *testing.T) {
 	require.NoError(t, err)
 	var out bytes.Buffer
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed"} {
-		require.NoError(t, runStep(context.Background(), base, step, DatabaseRequest{RunID: "invented"}, source, &out, fakeEmbedder{}, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}), step)
+		require.NoError(t, testRunStep(context.Background(), base, step, DatabaseRequest{RunID: "invented"}, source, &out, fakeEmbedder{}, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}), step)
 	}
 	changed := strings.Replace(old, "invented query", "changed query", 1)
 	require.NoError(t, os.WriteFile(filepath.Join(base, "snapshot/trachuan/golden.csv"), []byte(changed), 0600))
@@ -85,7 +85,7 @@ func TestDatabaseInputs_UsesSameGoldenBytesForReviewAndCases(t *testing.T) {
 	require.NoError(t, err)
 	var out bytes.Buffer
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed"} {
-		require.NoError(t, runStep(context.Background(), base, step, DatabaseRequest{RunID: "invented"}, source, &out, fakeEmbedder{}, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}), step)
+		require.NoError(t, testRunStep(context.Background(), base, step, DatabaseRequest{RunID: "invented"}, source, &out, fakeEmbedder{}, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}), step)
 	}
 	frozen, err := readSnapshotParseInputs(base, parse.Default())
 	require.NoError(t, err)
@@ -183,7 +183,7 @@ func TestChunkStep_DoesNotReadUnneededSourceBytes(t *testing.T) {
 	req := DatabaseRequest{RunID: "invented"}
 	var out bytes.Buffer
 	for _, step := range []string{"snapshot", "parse"} {
-		require.NoError(t, runStep(context.Background(), base, step, req, source, &out, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}))
+		require.NoError(t, testRunStep(context.Background(), base, step, req, source, &out, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}))
 	}
 	require.NoError(t, os.WriteFile(filepath.Join(base, "snapshot/files/fw-alpha.json"), []byte("changed"), 0600))
 	require.NoError(t, chunkStep(context.Background(), base, t.TempDir(), testStepSnapshot(t, base, parse.Default())))
@@ -458,7 +458,7 @@ func TestSnapshotResumeVersionThree(t *testing.T) {
 	require.NoError(t, os.MkdirAll(base, 0700))
 	base, err = checkedDir(base)
 	require.NoError(t, err)
-	require.NoError(t, runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, recipePair: recipePair{3, 6}}))
+	require.NoError(t, testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, recipePair: recipePair{3, 6}}))
 	frozen, err := readSnapshotParseInputs(base, parse.Default())
 	require.NoError(t, err)
 	inputs, err := snapshotInputsFrozen(frozen)

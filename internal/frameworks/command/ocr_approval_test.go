@@ -54,7 +54,12 @@ func TestLocalCommands_RealGateRefusesMalformedApprovals(t *testing.T) {
 	}
 	var gateErr error
 	gate := func(ctx context.Context, selected *registry.Registry) (map[build.OCREditionKey]build.OCRGateDecision, error) {
-		decisions, err := ocr.CaptureService{}.LocalGate(ctx, selected, nil, nil)
+		cfg, cfgErr := build.ConfigFromEnv()
+		if cfgErr != nil {
+			gateErr = cfgErr
+			return nil, cfgErr
+		}
+		decisions, err := ocr.CaptureService{}.LocalGate(ctx, cfg, selected, nil, nil)
 		gateErr = err
 		return decisions, err
 	}
@@ -69,8 +74,20 @@ func TestLocalCommands_RealGateRefusesMalformedApprovals(t *testing.T) {
 		"edges": func() error {
 			return RunWithLocalGate(context.Background(), []string{"edges"}, &bytes.Buffer{}, nil, table, gate)
 		},
-		"import-titles": func() error { return build.ImportTitlesWithLocalGate(context.Background(), input, nil, table, gate) },
-		"check-titles":  func() error { return build.CheckTitlesWithLocalGate(context.Background(), nil, table, gate) },
+		"import-titles": func() error {
+			cfg, err := build.ConfigFromEnv()
+			if err != nil {
+				return err
+			}
+			return build.ImportTitlesWithConfig(context.Background(), cfg, input, nil, table, gate)
+		},
+		"check-titles": func() error {
+			cfg, err := build.ConfigFromEnv()
+			if err != nil {
+				return err
+			}
+			return build.CheckTitlesWithConfig(context.Background(), cfg, nil, table, gate)
+		},
 	}
 	malformed := "schema_version: 1\napprovals:\n  - code: beta\n    version: '1'\n    pdf_sha256: x\n    pages_sha256: " + strings.Repeat("b", 64) + "\n"
 	if err := os.WriteFile(filepath.Join(source, "trachuan", "ocr-approvals.yaml"), []byte(malformed), 0600); err != nil {

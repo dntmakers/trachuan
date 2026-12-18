@@ -55,11 +55,7 @@ func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Emb
 	if !regexp.MustCompile(`^[0-9]{8}(_[0-9]{1,2})?$`).MatchString(rel) {
 		return fmt.Errorf("invalid release id")
 	}
-	cfg, err := resolveRunConfig(options.Config)
-	if err != nil {
-		return err
-	}
-	cfg, err = prepareConfig(cfg)
+	cfg, err := prepareConfig(options.Config)
 	if err != nil {
 		return err
 	}
@@ -99,7 +95,7 @@ func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Emb
 		return hide("create run id", err)
 	}
 	options.validateReleaseRecipe = true
-	request := DatabaseRequest{WorkDir: work, Rel: rel, RunID: fmt.Sprintf("%x", id)}
+	request := DatabaseRequest{WorkDir: work, TempDir: cfg.TempDir, Rel: rel, RunID: fmt.Sprintf("%x", id)}
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed", "build", "evaluate"} {
 		if err = ctx.Err(); err != nil {
 			return fmt.Errorf("%s: %w", step, err)
@@ -125,18 +121,17 @@ func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Emb
 	return nil
 }
 func runStep(ctx context.Context, base, step string, request DatabaseRequest, source string, out io.Writer, embedder Embedder, database Database, options RunOptions, calibration ...CalibrationOpener) error {
-	if options.Config.isZero() {
-		cfg, cfgErr := ConfigFromEnv()
-		if cfgErr != nil {
-			return cfgErr
-		}
-		if source != "" {
-			cfg.SourceDir = source
-		}
-		if request.WorkDir != "" {
-			cfg.WorkDir = request.WorkDir
-		}
-		options.Config = cfg
+	if options.Config.SourceDir == "" || !filepath.IsAbs(options.Config.SourceDir) {
+		return fmt.Errorf("source directory is required")
+	}
+	if options.Config.WorkDir == "" || !filepath.IsAbs(options.Config.WorkDir) {
+		return fmt.Errorf("work directory is required")
+	}
+	if options.Config.RegistryPath == "" || !filepath.IsAbs(options.Config.RegistryPath) {
+		return fmt.Errorf("registry path is required")
+	}
+	if options.Config.TempDir == "" || !filepath.IsAbs(options.Config.TempDir) {
+		return fmt.Errorf("temporary directory is required")
 	}
 	plan, err := prepareStep(ctx, base, step, embedder, options)
 	if err != nil {

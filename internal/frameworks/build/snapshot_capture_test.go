@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -125,7 +126,7 @@ func TestSnapshotCapture_VersionsAndFailure(t *testing.T) {
 				capture.failure = errors.New("capture failure")
 			}
 			opts := RunOptions{ParserTable: parse.Default(), OCRCapture: capture, recipePair: tc.pair}
-			err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, opts)
+			err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, opts)
 			require.Equal(t, tc.calls, capture.calls)
 			if tc.failure {
 				require.Error(t, err)
@@ -133,12 +134,12 @@ func TestSnapshotCapture_VersionsAndFailure(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, opts)
+			err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, opts)
 			require.NoError(t, err)
 			if tc.pair.snapshot == 3 {
 				require.Equal(t, 1, capture.verifyCalls)
 				capture.verifyFailure = errors.New("integrity")
-				err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, opts)
+				err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, opts)
 				require.ErrorContains(t, err, "integrity")
 			} else {
 				require.Zero(t, capture.verifyCalls)
@@ -176,10 +177,10 @@ func SelectionSwapWithVerifierForTest(t *testing.T, verify func(string, *registr
 	require.NoError(t, err)
 	capture := &fakeCapture{verifyReal: verify, selection: []byte("synthetic original\n")}
 	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: capture, recipePair: recipePair{3, 6}}
-	err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, opts)
+	err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, opts)
 	require.NoError(t, err)
 	capture.verifySwap = true
-	err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, opts)
+	err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, opts)
 	require.ErrorContains(t, err, "digest mismatch")
 	require.Equal(t, 1, capture.verifyCalls)
 }
@@ -194,7 +195,7 @@ func TestSnapshotCapture_RenderFailureDoesNotPublish(t *testing.T) {
 	require.NoError(t, err)
 	renderErr := errors.New("render OCR PDF failed")
 	capture := &fakeCapture{failure: renderErr}
-	err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: capture, recipePair: recipePair{3, 6}})
+	err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: capture, recipePair: recipePair{3, 6}})
 	require.ErrorIs(t, err, renderErr)
 	require.Equal(t, 1, capture.calls)
 	require.NoDirExists(t, filepath.Join(base, "snapshot"))
@@ -236,7 +237,45 @@ func testEnvConfig(sourceDir, work string) (Config, error) {
 	if work != "" {
 		cfg.WorkDir = work
 	}
+	if cfg.TempDir == "" && cfg.WorkDir != "" {
+		if checkedWork, cwErr := checkedDir(cfg.WorkDir); cwErr == nil {
+			cfg.WorkDir = checkedWork
+			cfg.TempDir = filepath.Join(checkedWork, "tmp")
+		}
+	}
 	return cfg, nil
+}
+
+func withTestConfig(opts RunOptions) RunOptions {
+	if opts.Config.isZero() {
+		if cfg, err := ConfigFromEnv(); err == nil {
+			opts.Config = cfg
+		}
+	}
+	return opts
+}
+
+func testRunStep(ctx context.Context, base, step string, request DatabaseRequest, source string, out io.Writer, embedder Embedder, database Database, options RunOptions, calibration ...CalibrationOpener) error {
+	if options.Config.isZero() {
+		cfg, err := testEnvConfig(source, request.WorkDir)
+		if err != nil {
+			return err
+		}
+		options.Config = cfg
+	}
+	return runStep(ctx, base, step, request, source, out, embedder, database, options, calibration...)
+}
+
+func testRunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Embedder, database Database, options RunOptions, calibration ...CalibrationOpener) error {
+	return RunWithOptions(ctx, rel, out, embedder, database, withTestConfig(options), calibration...)
+}
+
+func testCheckLinks(ctx context.Context, out io.Writer, options RunOptions) error {
+	return CheckLinks(ctx, out, withTestConfig(options))
+}
+
+func testDraftLinks(ctx context.Context, draftsPath string, out, errOut io.Writer, options RunOptions) error {
+	return DraftLinks(ctx, draftsPath, out, errOut, withTestConfig(options))
 }
 
 func snapshotWithCapture(ctx context.Context, dir, sourceDir, work string, table parse.Table, stage *stagedOutputs, pair recipePair, capture OCRCapture, count func(context.Context, []byte) (int, error)) (map[string]*string, error) {
@@ -289,7 +328,7 @@ func TestNewSnapshotRequiresOCRCapture(t *testing.T) {
 	require.NoError(t, os.MkdirAll(base, 0700))
 	base, err = checkedDir(base)
 	require.NoError(t, err)
-	err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default()})
+	err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default()})
 	require.ErrorContains(t, err, "OCR capture unavailable")
 	require.NoDirExists(t, filepath.Join(base, "snapshot"))
 }

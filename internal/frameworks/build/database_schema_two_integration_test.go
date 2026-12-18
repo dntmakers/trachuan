@@ -83,7 +83,7 @@ func TestCorrectedOCRBuild_WritesTheAppliedSchemaAndSigns(t *testing.T) {
 			conn := frameworkDB(t)
 			request := DatabaseRequest{RunID: "invented", WorkDir: os.Getenv("FRAMEWORKS_WORK_DIR"), Rel: "20990101"}
 			for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed", "build"} {
-				require.NoError(t, runStep(ctx, base, step, request, source, &bytes.Buffer{}, fakeEmbedder{}, dumpingDatabase{conn: conn}, opts, opener), step)
+				require.NoError(t, testRunStep(ctx, base, step, request, source, &bytes.Buffer{}, fakeEmbedder{}, dumpingDatabase{conn: conn}, opts, opener), step)
 			}
 			var rowVersion int
 			var constraint string
