@@ -56,7 +56,7 @@ func (e *Engine) observe(run searchRun, err error) SearchTrace {
 	}
 	traced.Request = TraceRequest{
 		Filters: cloneFilters(run.request.Filters), ReleaseBodyVersions: releaseBody, ReleaseReducedVersions: releaseReduced,
-		Path: path, WholeLookup: run.whole,
+		Path: path, WholeLookup: run.whole, QuerySHA256: querySHA256(run.request.Query),
 	}
 	traced.Lookup, traced.Position = run.lookup, run.position
 	traced.Decision = "answer"
@@ -327,6 +327,11 @@ func versionHandles(ids []int64, versions map[int64]traceVersion) []string {
 		out = append(out, versions[id].v.handle)
 	}
 	return out
+}
+
+func querySHA256(query string) string {
+	sum := sha256.Sum256([]byte(query))
+	return hex.EncodeToString(sum[:])
 }
 
 func queryVectorRef(values []float32) *string {

@@ -23,6 +23,7 @@ type TraceRequest struct {
 	Route                  string
 	WholeLookup            bool
 	Pins                   []string
+	QuerySHA256            string
 	QueryVectorRef         *string
 	Statistics             *string
 	Scan                   *string

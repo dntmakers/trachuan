@@ -60,6 +60,7 @@ func consistentTrace() (SearchTrace, Response) {
 	str := func(v string) *string { return &v }
 	s1, s2, s3 := 1.0/61, 1.0/62, 1.0/63
 	vecRef := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	queryDigest := querySHA256("quartz")
 	page := func() Response {
 		return Response{
 			Release: "20990101", AccessSetVersion: "invented", NextCursor: "invented-next",
@@ -73,7 +74,7 @@ func consistentTrace() (SearchTrace, Response) {
 		Request: TraceRequest{
 			Filters: map[string][]string{}, ReleaseBodyVersions: []string{"fw:fw-beta:1"}, ReleaseReducedVersions: []string{},
 			ScanBodyVersions: []string{"fw:fw-beta:1"}, ScanReducedVersions: []string{},
-			Path: "retrieval_2", Route: "ranked", QueryVectorRef: &vecRef, Statistics: str("shared"), Scan: str(traceScanReleaseWide),
+			Path: "retrieval_2", Route: "ranked", QuerySHA256: queryDigest, QueryVectorRef: &vecRef, Statistics: str("shared"), Scan: str(traceScanReleaseWide),
 		},
 		Decision:    "answer",
 		Threshold:   value(.5),
@@ -102,7 +103,7 @@ func lookupTrace() (SearchTrace, Response) {
 		Recipe:   TraceRecipe{Version: 2, DenseDepth: 50, LexicalDepth: 50, K: 60, DenseWeight: 1, LexicalWeight: .5},
 		Request: TraceRequest{
 			Filters: map[string][]string{}, ReleaseBodyVersions: []string{"fw:fw-beta:1"}, ReleaseReducedVersions: []string{},
-			Path: "retrieval_2", Route: "lookup", WholeLookup: true,
+			Path: "retrieval_2", Route: "lookup", WholeLookup: true, QuerySHA256: querySHA256("fw-beta B-1"),
 		},
 		Lookup:   true,
 		Decision: "answer",
@@ -124,7 +125,7 @@ func TestTraceSearch_AcceptsAgreement(t *testing.T) {
 		Request: TraceRequest{
 			Filters: map[string][]string{}, ReleaseBodyVersions: []string{"fw:fw-beta:1"}, ReleaseReducedVersions: []string{},
 			ScanBodyVersions: []string{"fw:fw-beta:1"}, ScanReducedVersions: []string{},
-			Path: "retrieval_2", Route: "ranked", QueryVectorRef: &vecRef, Statistics: &stats, Scan: &scan,
+			Path: "retrieval_2", Route: "ranked", QuerySHA256: querySHA256("quartz"), QueryVectorRef: &vecRef, Statistics: &stats, Scan: &scan,
 		},
 		Decision:  "abstain",
 		Threshold: &threshold,
@@ -179,6 +180,13 @@ func TestTraceSearch_RejectsDisagreement(t *testing.T) {
 			return nil
 		}},
 		{"lookup cosine", true, func(s *SearchTrace, _ *Response) error { s.FirstCosine = value(.9); return nil }},
+		{"ranked empty query sha256", false, func(s *SearchTrace, _ *Response) error { s.Request.QuerySHA256 = ""; return nil }},
+		{"ranked non-hex query sha256", false, func(s *SearchTrace, _ *Response) error {
+			s.Request.QuerySHA256 = "0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef"
+			return nil
+		}},
+		{"lookup empty query sha256", true, func(s *SearchTrace, _ *Response) error { s.Request.QuerySHA256 = ""; return nil }},
+		{"lookup short query sha256", true, func(s *SearchTrace, _ *Response) error { s.Request.QuerySHA256 = "abcdef"; return nil }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			traced, response := consistentTrace()
