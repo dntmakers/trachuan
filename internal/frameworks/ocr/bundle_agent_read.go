@@ -9,7 +9,7 @@ import (
 )
 
 func verifyAgentBundleMembers(sealed *sealedFileReader, dir *os.File, path string, manifest checkManifest) error {
-	if err := verifySourceMember(sealed, dir, path, "batches.json", *manifest.Batches, 1024*1024, nil); err != nil {
+	if err := verifySourceMember(sealed, dir, path, "batches.json", *manifest.Batches, maxBundleBatchesBytes, nil); err != nil {
 		return err
 	}
 	repliesPath := filepath.Join(path, "replies")
@@ -22,7 +22,7 @@ func verifyAgentBundleMembers(sealed *sealedFileReader, dir *os.File, path strin
 	for i, ref := range manifest.Replies {
 		name := strconv.Itoa(i+1) + ".json"
 		expected[name] = true
-		if err = verifySourceMember(sealed, replies, repliesPath, name, ref, 262144, nil); err != nil {
+		if err = verifySourceMember(sealed, replies, repliesPath, name, ref, maxCorrectionReplyBytes, nil); err != nil {
 			return err
 		}
 	}

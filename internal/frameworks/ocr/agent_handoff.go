@@ -69,7 +69,7 @@ func readAgentHandoff(work, run, code, version string) (agentHandoff, error) {
 	if err != nil {
 		return h, err
 	}
-	b, err := readPrivateAt(dir, "batches.json", 1024*1024)
+	b, err := readPrivateAt(dir, "batches.json", maxBundleBatchesBytes)
 	if err != nil {
 		return h, err
 	}

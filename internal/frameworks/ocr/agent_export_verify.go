@@ -145,7 +145,7 @@ func readAgentBatch(path string, batch agentBatch, binding []byte) ([]byte, erro
 			}
 		}
 	}
-	reply, err := readPrivateAt(dir, "reply.json", 262144)
+	reply, err := readPrivateAt(dir, "reply.json", maxCorrectionReplyBytes)
 	if err != nil {
 		return nil, err
 	}

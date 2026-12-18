@@ -30,9 +30,7 @@ sorted order. Reuse held locks inside build. Reject links, nonregular files and
 unsafe paths. Use 0700 directories and 0600 files. Keep all inputs, outputs,
 digests, traces, counts, metrics and timings on the MacBook under the
 [access rules](frameworks-access.md#licensed-material-and-where-it-may-be).
-Never copy publisher text or questions into proof results.
-
-Apply the
+Never copy publisher text or questions into proof results. Apply the
 [private dispatch rules](frameworks-ranking-proof-cases.md#command-dispatch)
 before parsing any argument.
 
@@ -50,11 +48,12 @@ Unknown failures use `internal`.
 
 ## Proof records
 
-Publish `freeze`, `run`, `holdout` and `check` once each as synced, atomic
-directories with `manifest.json` containing `version: 1`, `id`, `stage`,
-`inputs` and `outputs`. Snapshot retains its own
-[manifest](frameworks-snapshot.md). Use slash-separated map keys relative to
-`W`. Allow only these paths for the current proof and its declared inputs.
+Publish `freeze`, `run`, `holdout` and `check` once each as
+[committed](frameworks-ranking-proof-cases.md#stage-commit) directories with
+`manifest.json` containing `version: 1`, `id`, `stage`, `inputs` and `outputs`.
+Snapshot retains its own [manifest](frameworks-snapshot.md). Use slash-separated
+map keys relative to `W`. Allow only these paths for the current proof and its
+declared inputs.
 
 - `proof/<id>/` for private inputs and stage records
 - `<rel>/` for selected release artifacts

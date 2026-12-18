@@ -66,7 +66,7 @@ func proofAgentCheck(vision, check bundleContents, path, visionKey, checkKey str
 		e = verifySourceMember(sealed, d, dirPath, name, ref, limit, func(r io.Reader) error { var x error; data, x = io.ReadAll(r); return x })
 		return data, e
 	}
-	raw, err := read(path, "check.json", m.Evidence, 16*1024*1024)
+	raw, err := read(path, "check.json", m.Evidence, maxCheckEvidenceBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -74,13 +74,13 @@ func proofAgentCheck(vision, check bundleContents, path, visionKey, checkKey str
 	if err != nil {
 		return nil, errors.New("invalid agent evidence")
 	}
-	batches, err := read(path, "batches.json", *m.Batches, 1024*1024)
+	batches, err := read(path, "batches.json", *m.Batches, maxBundleBatchesBytes)
 	if err != nil {
 		return nil, err
 	}
 	replies := make([][]byte, len(m.Replies))
 	for i, ref := range m.Replies {
-		replies[i], err = read(filepath.Join(path, "replies"), strconv.Itoa(i+1)+".json", ref, 262144)
+		replies[i], err = read(filepath.Join(path, "replies"), strconv.Itoa(i+1)+".json", ref, maxCorrectionReplyBytes)
 		if err != nil {
 			return nil, err
 		}

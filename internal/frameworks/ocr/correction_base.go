@@ -96,7 +96,7 @@ func agentManifestDigest(l *ledger, record ledgerRecord) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	data, readErr := readPrivateAt(dir, "manifest.json", 1024*1024)
+	data, readErr := readPrivateAt(dir, "manifest.json", maxBundleManifestBytes)
 	identityErr := verifyDirectoryIdentity(path, dir)
 	if errors.Join(readErr, identityErr, dir.Close()) != nil {
 		return "", false

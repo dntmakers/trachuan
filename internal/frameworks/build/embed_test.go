@@ -382,11 +382,15 @@ func TestEmbed_RejectsStagedArtifactChangedAfterValidation(t *testing.T) {
 }
 
 func testDefaultRun(ctx context.Context, rel string, out io.Writer, embedder Embedder, database Database, calibration ...CalibrationOpener) error {
+	return testCaptureRun(ctx, rel, out, embedder, database, &fakeCapture{}, calibration...)
+}
+
+func testCaptureRun(ctx context.Context, rel string, out io.Writer, embedder Embedder, database Database, capture OCRCapture, calibration ...CalibrationOpener) error {
 	cfg, err := ConfigFromEnv()
 	if err != nil {
 		return err
 	}
-	opts := RunOptions{Config: cfg, ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
+	opts := RunOptions{Config: cfg, ParserTable: parse.Default(), OCRCapture: capture}
 	if _, ok := database.(interface{ syntheticDownstream() bool }); ok {
 		opts.projectDownstream = syntheticDownstreamProjector
 		opts.inspectRestored = syntheticRestoredInspector

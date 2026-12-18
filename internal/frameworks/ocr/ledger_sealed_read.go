@@ -35,7 +35,7 @@ func readSealedLedger(sealed sealedFileReader, id string) (*verifiedRecords, err
 }
 
 func verifySealedOpenAIDebit(sealed sealedFileReader, record ledgerRecord) error {
-	data, err := sealed.read("ocr/activation/"+record.ActivationSHA256+".json", 1024*1024)
+	data, err := sealed.read("ocr/activation/"+record.ActivationSHA256+".json", maxActivationBytes)
 	if err != nil {
 		return err
 	}

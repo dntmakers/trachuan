@@ -22,7 +22,7 @@ func sealedVisionPrefix(ocr *os.File, digest string) (ledgerPrefix, error) {
 		return ledgerPrefix{}, err
 	}
 	defer func() { _ = dir.Close() }()
-	data, err := readPrivateAt(dir, "manifest.json", 1024*1024)
+	data, err := readPrivateAt(dir, "manifest.json", maxBundleManifestBytes)
 	if err != nil {
 		return ledgerPrefix{}, err
 	}
@@ -98,11 +98,7 @@ func sealLedger(source, ledgerFile *os.File, approvals approvalReader, output *o
 			}
 		}
 	}
-	if err = sealWrite(output, "ledger.jsonl", bytes.NewReader(data)); err != nil {
-		return err
-	}
-	refs["ocr/ledger.jsonl"] = fileReference{SHA256: hashLine(data), Size: int64(len(data))}
-	return nil
+	return sealBytes(output, "ledger.jsonl", "ocr/ledger.jsonl", data, refs)
 }
 
 func sealApproval(source, output *os.File, digest string, read approvalReader, refs map[string]fileReference) error {
@@ -126,7 +122,7 @@ func sealApproval(source, output *os.File, digest string, read approvalReader, r
 		return err
 	}
 	defer func() { _ = src.Close() }()
-	approvalData, err := readPrivateAt(src, "approval.json", 16384)
+	approvalData, err := readPrivateAt(src, "approval.json", maxApprovalMemberBytes)
 	if err != nil {
 		return err
 	}
@@ -134,7 +130,7 @@ func sealApproval(source, output *os.File, digest string, read approvalReader, r
 	if err != nil || !bytes.Equal(approvalData, canonical) || hashLine(approvalData) != digest {
 		return errors.New("approval changed while sealing")
 	}
-	actualCap, err := readPrivateAt(src, "cap.json", 16384)
+	actualCap, err := readPrivateAt(src, "cap.json", maxApprovalMemberBytes)
 	if err != nil {
 		return err
 	}
@@ -152,10 +148,9 @@ func sealApproval(source, output *os.File, digest string, read approvalReader, r
 	}
 	defer func() { _ = target.Close() }()
 	for name, data := range map[string][]byte{"approval.json": approvalData, "cap.json": actualCap} {
-		if err = sealWrite(target, name, bytes.NewReader(data)); err != nil {
+		if err = sealBytes(target, name, "ocr/overrun-approvals/"+digest+"/"+name, data, refs); err != nil {
 			return err
 		}
-		refs["ocr/overrun-approvals/"+digest+"/"+name] = fileReference{SHA256: hashLine(data), Size: int64(len(data))}
 	}
 	return nil
 }

@@ -84,7 +84,7 @@ func encodeReadingBatches(runID string, reading checkerReading, recipe, termsID,
 	if err != nil {
 		return nil, 0, err
 	}
-	if len(data) > 1024*1024 {
+	if len(data) > maxBundleBatchesBytes {
 		return nil, 0, errors.New("agent batches exceed size limit")
 	}
 	return data, len(result.Batches), nil
