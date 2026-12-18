@@ -214,6 +214,10 @@ func TestTraceRules_AcceptRecipeFixtures(t *testing.T) {
 			e := traceEngine(s.recipe)
 			traced, response := traceFixture(t, e, s.caller, s.request)
 			require.NoError(t, e.agreeTrace(traced, s.request, s.caller, response, nil))
+			require.Equal(t, querySHA256(s.request.Query), traced.Request.QuerySHA256)
+			otherReq := s.request
+			otherReq.Query += " other"
+			require.ErrorIs(t, e.agreeTrace(traced, otherReq, s.caller, response, nil), ErrTraceDisagreement)
 			seen["route "+traced.Request.Route] = true
 			seen["path "+traced.Request.Path] = true
 			if traced.Restricted != nil {
@@ -498,7 +502,7 @@ func TestTraceRules_RejectsRosterDropAndLexicalWithoutDense(t *testing.T) {
 		Request: TraceRequest{
 			Filters: map[string][]string{}, ReleaseBodyVersions: []string{"fw:fw-beta:1"}, ReleaseReducedVersions: []string{},
 			ScanBodyVersions: []string{"fw:fw-beta:1"}, ScanReducedVersions: []string{},
-			Path: "retrieval_2", Route: "ranked", QueryVectorRef: &vecRef, Statistics: strPtr("shared"), Scan: strPtr(traceScanReleaseWide),
+			Path: "retrieval_2", Route: "ranked", QuerySHA256: querySHA256("quartz"), QueryVectorRef: &vecRef, Statistics: strPtr("shared"), Scan: strPtr(traceScanReleaseWide),
 		},
 		Decision:    "answer",
 		Threshold:   floatPtr(.5),
