@@ -19,6 +19,7 @@ type Locks struct {
 	held          map[string]*os.File
 	syncParent    func(int) error
 	withdrawStage func(int, string) error
+	unlinkMarker  func(int, string) error
 }
 
 func LockProof(work, id string) (*Locks, error) {

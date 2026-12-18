@@ -51,6 +51,13 @@ func ReadBounded(work, key string, limit int64) ([]byte, Member, error) {
 		return nil, Member{}, err
 	}
 	defer func() { _ = file.Close() }()
+	var st unix.Stat_t
+	if err = unix.Fstat(int(file.Fd()), &st); err != nil {
+		return nil, Member{}, fail(CodeIO, err)
+	}
+	if st.Size > limit {
+		return nil, Member{}, errTooLarge
+	}
 	data, err := io.ReadAll(io.LimitReader(file, limit+1))
 	if err != nil {
 		return nil, Member{}, fail(CodeIO, err)
@@ -76,10 +83,27 @@ func ReadMember(work, key string, expected Member, limit int64) ([]byte, error) 
 }
 
 func VerifyMember(ctx context.Context, work, key string, expected Member) error {
-	actual, err := BindFile(ctx, work, key)
+	file, err := openKey(work, key)
 	if err != nil {
 		return err
 	}
+	defer func() { _ = file.Close() }()
+	var st unix.Stat_t
+	if err = unix.Fstat(int(file.Fd()), &st); err != nil {
+		return fail(CodeIO, err)
+	}
+	if st.Size != expected.Size {
+		return fail(CodeInputChanged, errors.New("record member size changed"))
+	}
+	sum := sha256.New()
+	size, err := io.Copy(sum, io.LimitReader(contextReader{ctx: ctx, reader: file}, expected.Size+1))
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fail(CodeIO, err)
+	}
+	actual := Member{Size: size, SHA256: hex.EncodeToString(sum.Sum(nil))}
 	if actual != expected {
 		return fail(CodeInputChanged, errors.New("record member changed"))
 	}

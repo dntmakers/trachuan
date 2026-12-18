@@ -82,7 +82,7 @@ func TestProof_ManifestRoots(t *testing.T) {
 		require.Equal(t, CodeUnsafePath, Code(Publish(t.Context(), locks, Record{ID: testID, Stage: "run", Inputs: map[string]Member{"20990199/.run-mode": member}}, roots, data)))
 		writePrivate(t, filepath.Join(work, "20990101", ".run-mode"), []byte("a"))
 		require.NoError(t, Publish(t.Context(), locks, Record{ID: testID, Stage: "run", Inputs: map[string]Member{"20990101/.run-mode": member}}, roots, data))
-		vr, err := ReadRecord(t.Context(), work, testID, "run", nil, fixedRoots(roots), 1<<20)
+		vr, err := ReadRecord(t.Context(), locks, testID, "run", nil, fixedRoots(roots), 1<<20)
 		require.NoError(t, err)
 		require.Equal(t, map[string]Member{"proof/" + testID + "/run/pools.jsonl": memberOf(data["pools.jsonl"])}, vr.Record.Outputs)
 		outside := filepath.Join(t.TempDir(), "outside")

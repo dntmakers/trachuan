@@ -4,6 +4,7 @@ package proof
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -58,20 +59,20 @@ func TestProofRecord_PublishOnceAndVerify(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 	require.ErrorIs(t, Publish(t.Context(), locks, r, roots, files), errPublished)
-	vr, err := ReadRecord(t.Context(), work, testID, "check", nil, fixedRoots(roots), 1<<20)
+	vr, err := ReadRecord(t.Context(), locks, testID, "check", nil, fixedRoots(roots), 1<<20)
 	require.NoError(t, err)
 	stored, err := os.ReadFile(filepath.Join(stage, "manifest.json"))
 	require.NoError(t, err)
 	require.Equal(t, stored, vr.Raw)
 	require.NoError(t, os.WriteFile(filepath.Join(stage, "verdict.json"), []byte(`{"pass":true}`), 0o600))
-	_, err = ReadRecord(t.Context(), work, testID, "check", nil, fixedRoots(roots), 1<<20)
+	_, err = ReadRecord(t.Context(), locks, testID, "check", nil, fixedRoots(roots), 1<<20)
 	require.Equal(t, CodeInputChanged, Code(err))
 	require.NoError(t, os.WriteFile(filepath.Join(stage, "verdict.json"), files["verdict.json"], 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(stage, "extra.json"), []byte(`{}`), 0o600))
-	_, err = ReadRecord(t.Context(), work, testID, "check", nil, fixedRoots(roots), 1<<20)
+	_, err = ReadRecord(t.Context(), locks, testID, "check", nil, fixedRoots(roots), 1<<20)
 	require.Equal(t, CodeInputChanged, Code(err))
 	require.NoError(t, os.Remove(filepath.Join(stage, "extra.json")))
-	_, err = ReadRecord(t.Context(), work, testID, "check", nil, fixedRoots(roots), 10)
+	_, err = ReadRecord(t.Context(), locks, testID, "check", nil, fixedRoots(roots), 10)
 	require.Equal(t, CodeInputChanged, Code(err))
 }
 
@@ -88,7 +89,7 @@ func TestProofRecord_VerifiesInputsAndStreamsMembers(t *testing.T) {
 	defer locks.Close()
 	r := Record{ID: testID, Stage: "run", Inputs: map[string]Member{inKey: memberOf(inData)}}
 	require.NoError(t, Publish(t.Context(), locks, r, roots, map[string][]byte{"pools.jsonl": outData}))
-	vr, err := ReadRecord(t.Context(), work, testID, "run", nil, fixedRoots(roots), 1<<20)
+	vr, err := ReadRecord(t.Context(), locks, testID, "run", nil, fixedRoots(roots), 1<<20)
 	require.NoError(t, err)
 	gotIn, err := vr.ReadInput(inKey, 1024)
 	require.NoError(t, err)
@@ -139,10 +140,13 @@ func TestProofRecord_VerifiesInputsAndStreamsMembers(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, CodeInputChanged, Code(reader.Close()))
 	require.NoError(t, os.WriteFile(filepath.Join(work, inKey), []byte(`{"ok":false}`), 0o600))
-	_, err = ReadRecord(t.Context(), work, testID, "run", nil, fixedRoots(roots), 1<<20)
+	_, err = ReadRecord(t.Context(), locks, testID, "run", nil, fixedRoots(roots), 1<<20)
+	require.Equal(t, CodeInputChanged, Code(err))
+	require.NoError(t, os.Truncate(filepath.Join(work, inKey), 65<<20))
+	_, err = ReadRecord(t.Context(), locks, testID, "run", nil, fixedRoots(roots), 1<<20)
 	require.Equal(t, CodeInputChanged, Code(err))
 	require.NoError(t, os.Remove(filepath.Join(work, inKey)))
-	_, err = ReadRecord(t.Context(), work, testID, "run", nil, fixedRoots(roots), 1<<20)
+	_, err = ReadRecord(t.Context(), locks, testID, "run", nil, fixedRoots(roots), 1<<20)
 	require.Equal(t, CodeInputChanged, Code(err))
 }
 
@@ -163,22 +167,22 @@ func TestProofPublish_RequiresLockAndWithdrawsOnSyncFailure(t *testing.T) {
 	locks.syncParent = func(int) error { return unix.EIO }
 	err = Publish(t.Context(), locks, r, roots, files)
 	require.Equal(t, CodeIO, Code(err))
-	_, err = ReadRecord(t.Context(), work, testID, "check", nil, fixedRoots(roots), 1<<20)
+	_, err = ReadRecord(t.Context(), locks, testID, "check", nil, fixedRoots(roots), 1<<20)
 	require.Error(t, err)
 	locks.withdrawStage = func(int, string) error { return unix.EIO }
 	err = Publish(t.Context(), locks, r, roots, files)
 	require.Equal(t, CodeIO, Code(err))
 	require.FileExists(t, filepath.Join(work, "proof", testID, "check", "manifest.json"))
-	_, err = ReadRecord(t.Context(), work, testID, "check", nil, fixedRoots(roots), 1<<20)
+	_, err = ReadRecord(t.Context(), locks, testID, "check", nil, fixedRoots(roots), 1<<20)
 	require.Equal(t, CodeInputChanged, Code(err))
 	locks.syncParent = nil
 	err = Publish(t.Context(), locks, r, roots, files)
 	require.Equal(t, CodeIO, Code(err))
-	_, err = ReadRecord(t.Context(), work, testID, "check", nil, fixedRoots(roots), 1<<20)
+	_, err = ReadRecord(t.Context(), locks, testID, "check", nil, fixedRoots(roots), 1<<20)
 	require.Equal(t, CodeInputChanged, Code(err))
 	locks.withdrawStage = nil
 	require.NoError(t, Publish(t.Context(), locks, r, roots, files))
-	vr, err := ReadRecord(t.Context(), work, testID, "check", nil, fixedRoots(roots), 1<<20)
+	vr, err := ReadRecord(t.Context(), locks, testID, "check", nil, fixedRoots(roots), 1<<20)
 	require.NoError(t, err)
 	got, err := vr.ReadOutput("proof/"+testID+"/check/verdict.json", 1024)
 	require.NoError(t, err)
@@ -200,15 +204,135 @@ func TestProofPublish_RequiresLockAndWithdrawsOnSyncFailure(t *testing.T) {
 	locks2.withdrawStage = func(int, string) error { return unix.EIO }
 	err = Publish(t.Context(), locks2, r, roots, files)
 	require.Equal(t, CodeIO, Code(err))
-	_, err = ReadRecord(t.Context(), work2, testID, "check", nil, fixedRoots(roots), 1<<20)
+	_, err = ReadRecord(t.Context(), locks2, testID, "check", nil, fixedRoots(roots), 1<<20)
 	require.Equal(t, CodeInputChanged, Code(err))
 	locks2.withdrawStage = nil
 	require.NoError(t, Publish(t.Context(), locks2, r, roots, files))
-	vr2, err := ReadRecord(t.Context(), work2, testID, "check", nil, fixedRoots(roots), 1<<20)
+	vr2, err := ReadRecord(t.Context(), locks2, testID, "check", nil, fixedRoots(roots), 1<<20)
 	require.NoError(t, err)
 	got2, err := vr2.ReadOutput("proof/"+testID+"/check/verdict.json", 1024)
 	require.NoError(t, err)
 	require.Equal(t, files["verdict.json"], got2)
+}
+
+func TestProofPublish_CommitPointFailureKeepsUnsettledMarker(t *testing.T) {
+	roots := testRoots()
+	r := Record{ID: testID, Stage: "check", Inputs: map[string]Member{}}
+	files := map[string][]byte{"verdict.json": []byte(`{"pass":true}`)}
+
+	t.Run("commit sync fails then marker restored", func(t *testing.T) {
+		work := proofWork(t)
+		locks, err := LockProof(work, testID)
+		require.NoError(t, err)
+		defer locks.Close()
+		errCommit := errors.New("commit sync failed")
+		syncCalls := 0
+		locks.syncParent = func(fd int) error {
+			syncCalls++
+			if syncCalls == 2 {
+				return errCommit
+			}
+			return unix.Fsync(fd)
+		}
+		err = Publish(t.Context(), locks, r, roots, files)
+		require.Equal(t, CodeIO, Code(err))
+		require.ErrorIs(t, err, errCommit)
+		require.FileExists(t, filepath.Join(work, "proof", testID, unsettledMarker("check")))
+		_, err = ReadRecord(t.Context(), locks, testID, "check", nil, fixedRoots(roots), 1<<20)
+		require.Equal(t, CodeInputChanged, Code(err))
+		locks.syncParent = nil
+		require.NoError(t, Publish(t.Context(), locks, r, roots, files))
+	})
+
+	t.Run("commit sync fails and restore sync fails", func(t *testing.T) {
+		work := proofWork(t)
+		locks, err := LockProof(work, testID)
+		require.NoError(t, err)
+		defer locks.Close()
+		errCommit := errors.New("commit sync failed")
+		errRestore := errors.New("restore sync failed")
+		syncCalls := 0
+		locks.syncParent = func(fd int) error {
+			syncCalls++
+			switch syncCalls {
+			case 2:
+				return errCommit
+			case 3:
+				return errRestore
+			default:
+				return unix.Fsync(fd)
+			}
+		}
+		err = Publish(t.Context(), locks, r, roots, files)
+		require.Equal(t, CodeIO, Code(err))
+		require.ErrorIs(t, err, errCommit)
+		require.ErrorIs(t, err, errRestore)
+	})
+
+	t.Run("unlink fails then marker kept", func(t *testing.T) {
+		work := proofWork(t)
+		locks, err := LockProof(work, testID)
+		require.NoError(t, err)
+		defer locks.Close()
+		errUnlink := errors.New("unlink failed")
+		locks.unlinkMarker = func(int, string) error { return errUnlink }
+		err = Publish(t.Context(), locks, r, roots, files)
+		require.Equal(t, CodeIO, Code(err))
+		require.ErrorIs(t, err, errUnlink)
+		_, err = ReadRecord(t.Context(), locks, testID, "check", nil, fixedRoots(roots), 1<<20)
+		require.Equal(t, CodeInputChanged, Code(err))
+		locks.unlinkMarker = nil
+		require.NoError(t, Publish(t.Context(), locks, r, roots, files))
+	})
+
+	t.Run("unlink fails and restore sync fails", func(t *testing.T) {
+		work := proofWork(t)
+		locks, err := LockProof(work, testID)
+		require.NoError(t, err)
+		defer locks.Close()
+		errUnlink := errors.New("unlink failed")
+		errRestore := errors.New("restore sync failed")
+		locks.unlinkMarker = func(int, string) error { return errUnlink }
+		syncCalls := 0
+		locks.syncParent = func(fd int) error {
+			syncCalls++
+			if syncCalls == 2 {
+				return errRestore
+			}
+			return unix.Fsync(fd)
+		}
+		err = Publish(t.Context(), locks, r, roots, files)
+		require.Equal(t, CodeIO, Code(err))
+		require.ErrorIs(t, err, errUnlink)
+		require.ErrorIs(t, err, errRestore)
+	})
+}
+
+func TestProofReadRecord_RequiresHeldProofLock(t *testing.T) {
+	work := proofWork(t)
+	roots := testRoots()
+	locks, err := LockProof(work, testID)
+	require.NoError(t, err)
+	r := Record{ID: testID, Stage: "check", Inputs: map[string]Member{}}
+	require.NoError(t, Publish(t.Context(), locks, r, roots, map[string][]byte{"verdict.json": []byte(`{"pass":true}`)}))
+	vr, err := ReadRecord(t.Context(), locks, testID, "check", nil, fixedRoots(roots), 1<<20)
+	require.NoError(t, err)
+	_, err = ReadRecord(t.Context(), nil, testID, "check", nil, fixedRoots(roots), 1<<20)
+	require.Equal(t, CodeLocked, Code(err))
+	otherID := "fedcba9876543210fedcba9876543210"
+	require.NoError(t, os.MkdirAll(filepath.Join(work, "proof", otherID), 0o700))
+	otherLock, err := LockProof(work, otherID)
+	require.NoError(t, err)
+	defer otherLock.Close()
+	_, err = ReadRecord(t.Context(), otherLock, testID, "check", nil, fixedRoots(roots), 1<<20)
+	require.Equal(t, CodeLocked, Code(err))
+	locks.Close()
+	_, err = ReadRecord(t.Context(), locks, testID, "check", nil, fixedRoots(roots), 1<<20)
+	require.Equal(t, CodeLocked, Code(err))
+	_, err = vr.ReadOutput("proof/"+testID+"/check/verdict.json", 1024)
+	require.Equal(t, CodeLocked, Code(err))
+	_, err = vr.OpenOutput("proof/" + testID + "/check/verdict.json")
+	require.Equal(t, CodeLocked, Code(err))
 }
 
 func TestProofLock_ExclusiveAndCleansStaging(t *testing.T) {

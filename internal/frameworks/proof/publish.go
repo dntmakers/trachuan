@@ -62,6 +62,10 @@ func Publish(ctx context.Context, locks *Locks, r Record, allowed Roots, files m
 	if locks.withdrawStage != nil {
 		withdrawFn = locks.withdrawStage
 	}
+	unlinkFn := func(fd int, name string) error { return unix.Unlinkat(fd, name, 0) }
+	if locks.unlinkMarker != nil {
+		unlinkFn = locks.unlinkMarker
+	}
 	marker := unsettledMarker(r.Stage)
 	var st unix.Stat_t
 	if err = unix.Fstatat(dirFD, marker, &st, unix.AT_SYMLINK_NOFOLLOW); err == nil {
@@ -120,13 +124,26 @@ func Publish(ctx context.Context, locks *Locks, r Record, allowed Roots, files m
 		}
 		return fail(CodeIO, syncErr)
 	}
-	if err = unix.Unlinkat(dirFD, marker, 0); err != nil {
+	if err = unlinkFn(dirFD, marker); err != nil {
+		if restoreErr := ensureUnsettledMarker(dirFD, marker, r.Stage, syncFn); restoreErr != nil {
+			return fail(CodeIO, errors.Join(err, restoreErr))
+		}
 		return fail(CodeIO, err)
 	}
 	if err = syncFn(dirFD); err != nil {
+		if restoreErr := ensureUnsettledMarker(dirFD, marker, r.Stage, syncFn); restoreErr != nil {
+			return fail(CodeIO, errors.Join(err, restoreErr))
+		}
 		return fail(CodeIO, err)
 	}
 	return nil
+}
+
+func ensureUnsettledMarker(dirFD int, marker, stage string, syncFn func(int) error) error {
+	if err := writeSynced(dirFD, marker, []byte(stage+"\n")); err != nil && !errors.Is(err, unix.EEXIST) {
+		return err
+	}
+	return syncFn(dirFD)
 }
 
 func recoverUnsettledStage(dirFD int, stage, marker string, withdrawFn func(int, string) error, syncFn func(int) error) error {

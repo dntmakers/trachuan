@@ -316,3 +316,101 @@ func rewriteRecordedLexicalRuntime(t *testing.T, base string, lex map[string]str
 	newEvalMan = append(newEvalMan, '\n')
 	require.NoError(t, os.WriteFile(evalManPath, newEvalMan, 0o600))
 }
+
+func TestProofFreeze_RejectsOversizedHashOnlyAndConsumedMembers(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("ACL validation requires Darwin")
+	}
+	work := fixture(t)
+	require.NoError(t, os.WriteFile("sources/frameworks-floors.yaml", []byte("baselines: []\n"), 0o600))
+	require.NoError(t, testRun(t.Context(), "20990101", &bytes.Buffer{}))
+	base, err := filepath.EvalSymlinks(filepath.Join(work, "20990101"))
+	require.NoError(t, err)
+	steps := []string{"snapshot", "parse", "relate", "chunk", "embed", "build", "evaluate"}
+	manifests := make(map[string][]byte, len(steps))
+	for _, step := range steps {
+		raw, readErr := os.ReadFile(filepath.Join(base, step, "manifest.json"))
+		require.NoError(t, readErr)
+		manifests[step] = raw
+	}
+	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
+	t.Run("oversized consumed snapshot source", func(t *testing.T) {
+		path := filepath.Join(base, "snapshot", "files", "fw-alpha.json")
+		orig, readErr := os.ReadFile(path)
+		require.NoError(t, readErr)
+		t.Cleanup(func() { require.NoError(t, os.WriteFile(path, orig, 0o600)) })
+		require.NoError(t, os.Truncate(path, 65<<20))
+		_, runErr := ReadProofRecordedRun(t.Context(), base, "20990101", opts, manifests)
+		require.Equal(t, "binding", ProofFailureCode(runErr))
+		require.ErrorContains(t, errors.Unwrap(runErr), "size")
+	})
+	t.Run("oversized hash-only dump member", func(t *testing.T) {
+		path := filepath.Join(base, "build", "frameworks.dump")
+		orig, readErr := os.ReadFile(path)
+		require.NoError(t, readErr)
+		t.Cleanup(func() { require.NoError(t, os.WriteFile(path, orig, 0o600)) })
+		require.NoError(t, os.Truncate(path, 65<<20))
+		_, runErr := ReadProofRecordedRun(t.Context(), base, "20990101", opts, manifests)
+		require.Equal(t, "binding", ProofFailureCode(runErr))
+		require.ErrorContains(t, errors.Unwrap(runErr), "size")
+	})
+	t.Run("oversized consumed step file", func(t *testing.T) {
+		path := filepath.Join(base, "parse", "controls.jsonl")
+		orig, readErr := os.ReadFile(path)
+		require.NoError(t, readErr)
+		t.Cleanup(func() { require.NoError(t, os.WriteFile(path, orig, 0o600)) })
+		require.NoError(t, os.Truncate(path, 65<<20))
+		_, runErr := ReadProofRecordedRun(t.Context(), base, "20990101", opts, manifests)
+		require.Equal(t, "binding", ProofFailureCode(runErr))
+		require.ErrorContains(t, errors.Unwrap(runErr), "size")
+	})
+	t.Run("hash-only members are not buffered", func(t *testing.T) {
+		frozen, loadErr := loadCustodySnapshot(base, parse.Default(), manifests["snapshot"], false)
+		require.NoError(t, loadErr)
+		_, bufferedTitles := frozen.files["trachuan/titles.csv"]
+		require.False(t, bufferedTitles)
+		require.NotEmpty(t, frozen.hashes["trachuan/titles.csv"])
+		_, bufferedOCR := frozen.files["ocr/evidence"]
+		require.False(t, bufferedOCR)
+		require.NotEmpty(t, frozen.hashes["ocr/evidence"])
+		state := frozen.artifactState()
+		_, loadErr = loadCustodyStep(base, "embed", state, manifests["embed"])
+		require.NoError(t, loadErr)
+		for name := range state.steps["embed"].data.files {
+			require.Equal(t, "gaps.jsonl", name)
+		}
+		_, loadErr = loadCustodyStep(base, "build", state, manifests["build"])
+		require.NoError(t, loadErr)
+		_, bufferedDump := state.steps["build"].data.files["frameworks.dump"]
+		require.False(t, bufferedDump)
+		require.NotEmpty(t, state.steps["build"].data.hashes["frameworks.dump"])
+	})
+}
+
+func TestProofFreeze_HistoricalLexicalRuntimeValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		goVer string
+		text  string
+		valid bool
+	}{
+		{"valid release", "go1.27.5", "v0.31.0", true},
+		{"valid prerelease", "go1.27rc1", "v0.31.0", true},
+		{"valid pseudo-version", "go1.27.5", "v0.31.1-0.20260101120000-0123456789ab", true},
+		{"malformed go dots", "go1.27...", "v0.31.0", false},
+		{"custom go toolchain suffix", "go1.27.5-custom", "v0.31.0", false},
+		{"build metadata rejected", "go1.27.5", "v1.2.3+.", false},
+		{"leading zero rejected", "go1.27.5", "v01.2.3", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := validHistoricalLexicalRuntime(map[string]string{"go": tc.goVer, "golang.org/x/text": tc.text})
+			if tc.valid {
+				require.NoError(t, err)
+				require.Equal(t, tc.goVer, got["go"])
+				require.Equal(t, tc.text, got["golang.org/x/text"])
+			} else {
+				require.Error(t, err)
+			}
+		})
+	}
+}

@@ -11,16 +11,20 @@ import (
 
 type VerifiedRecord struct {
 	work           string
+	locks          *Locks
 	Record         Record
 	Raw            []byte
 	ManifestMember Member
 }
 
-func ReadRecord(ctx context.Context, work, id, stage string, fields []string, roots RootsFunc, limit int64) (*VerifiedRecord, error) {
+func ReadRecord(ctx context.Context, locks *Locks, id, stage string, fields []string, roots RootsFunc, limit int64) (*VerifiedRecord, error) {
 	if !validID(id) || !validStage(stage) {
 		return nil, fail(CodeInternal, errors.New("invalid record identity"))
 	}
-	checked, err := build.ProofWorkDir(work)
+	if !locks.holdsProof(id) {
+		return nil, fail(CodeLocked, errors.New("proof lock is not held"))
+	}
+	checked, err := build.ProofWorkDir(locks.work)
 	if err != nil {
 		return nil, err
 	}
@@ -51,10 +55,13 @@ func ReadRecord(ctx context.Context, work, id, stage string, fields []string, ro
 			return nil, drift(err)
 		}
 	}
-	return &VerifiedRecord{work: checked, Record: r, Raw: raw, ManifestMember: manifestMember}, nil
+	return &VerifiedRecord{work: checked, locks: locks, Record: r, Raw: raw, ManifestMember: manifestMember}, nil
 }
 
 func (v *VerifiedRecord) ReadInput(key string, limit int64) ([]byte, error) {
+	if !v.locks.holdsProof(v.Record.ID) {
+		return nil, fail(CodeLocked, errors.New("proof lock is not held"))
+	}
 	expected, ok := v.Record.Inputs[key]
 	if !ok {
 		return nil, fail(CodeUnsafePath, errors.New("undeclared input member"))
@@ -67,6 +74,9 @@ func (v *VerifiedRecord) ReadInput(key string, limit int64) ([]byte, error) {
 }
 
 func (v *VerifiedRecord) ReadOutput(key string, limit int64) ([]byte, error) {
+	if !v.locks.holdsProof(v.Record.ID) {
+		return nil, fail(CodeLocked, errors.New("proof lock is not held"))
+	}
 	expected, ok := v.Record.Outputs[key]
 	if !ok {
 		return nil, fail(CodeUnsafePath, errors.New("undeclared output member"))
@@ -79,6 +89,9 @@ func (v *VerifiedRecord) ReadOutput(key string, limit int64) ([]byte, error) {
 }
 
 func (v *VerifiedRecord) OpenInput(key string) (*MemberReader, error) {
+	if !v.locks.holdsProof(v.Record.ID) {
+		return nil, fail(CodeLocked, errors.New("proof lock is not held"))
+	}
 	expected, ok := v.Record.Inputs[key]
 	if !ok {
 		return nil, fail(CodeUnsafePath, errors.New("undeclared input member"))
@@ -88,6 +101,9 @@ func (v *VerifiedRecord) OpenInput(key string) (*MemberReader, error) {
 }
 
 func (v *VerifiedRecord) OpenOutput(key string) (*MemberReader, error) {
+	if !v.locks.holdsProof(v.Record.ID) {
+		return nil, fail(CodeLocked, errors.New("proof lock is not held"))
+	}
 	expected, ok := v.Record.Outputs[key]
 	if !ok {
 		return nil, fail(CodeUnsafePath, errors.New("undeclared output member"))

@@ -5,16 +5,14 @@ package build
 import (
 	"encoding/json"
 	"fmt"
+	"go/version"
 	"regexp"
 	"strings"
 
 	"danny.vn/trachuan/internal/exactjson"
 )
 
-var (
-	historicalGoPattern   = regexp.MustCompile(`^go[0-9]+\.[0-9]+([.a-z0-9-]*)$`)
-	historicalTextPattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$`)
-)
+var historicalSemverPattern = regexp.MustCompile(`^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?$`)
 
 func validHistoricalLexicalRuntime(value any) (map[string]string, error) {
 	raw, err := json.Marshal(value)
@@ -27,7 +25,7 @@ func validHistoricalLexicalRuntime(value any) (map[string]string, error) {
 	}
 	goVer, okGo := pairs["go"]
 	textVer, okText := pairs["golang.org/x/text"]
-	if !okGo || !okText || !historicalGoPattern.MatchString(goVer) || !historicalTextPattern.MatchString(textVer) {
+	if !okGo || !okText || !version.IsValid(goVer) || strings.Contains(goVer, "-") || !historicalSemverPattern.MatchString(textVer) {
 		return nil, fmt.Errorf("invalid lexical runtime")
 	}
 	return map[string]string{"go": goVer, "golang.org/x/text": textVer}, nil

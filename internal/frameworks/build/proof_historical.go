@@ -93,7 +93,7 @@ func ReadProofRecordedRun(ctx context.Context, base, rel string, options RunOpti
 	if !ok {
 		return ProofRecordedInfo{}, proofFailure("binding", fmt.Errorf("recorded snapshot manifest missing"))
 	}
-	frozen, err := loadCustodySnapshot(base, table, snapRaw)
+	frozen, err := loadCustodySnapshot(base, table, snapRaw, false)
 	if err != nil {
 		return ProofRecordedInfo{}, proofRecordedFailure(err)
 	}
@@ -145,15 +145,15 @@ func ReadProofRecordedRun(ctx context.Context, base, rel string, options RunOpti
 		case "relate":
 			err = validateExistingRelate(ctx, frozen, base, expectedInputs)
 		case "build":
-			err = state.validateStep(base, "build", expectedBuild, expectedInputs)
+			err = state.capturePublished(base, "build", expectedBuild, expectedInputs)
 		case "evaluate":
-			err = state.validateStep(base, "evaluate", stepRecipe("evaluate"), expectedInputs)
+			err = state.capturePublished(base, "evaluate", stepRecipe("evaluate"), expectedInputs)
 		default:
 			captured, capErr := state.capture(base, step)
 			if capErr != nil {
 				return ProofRecordedInfo{}, proofRecordedFailure(capErr)
 			}
-			err = state.validateStep(base, step, captured.manifest.Recipe, expectedInputs)
+			err = state.capturePublished(base, step, captured.manifest.Recipe, expectedInputs)
 		}
 		if err != nil {
 			return ProofRecordedInfo{}, proofRecordedFailure(err)
