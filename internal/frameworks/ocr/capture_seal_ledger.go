@@ -101,8 +101,7 @@ func sealLedger(source, ledgerFile *os.File, approvals approvalReader, output *o
 	if err = sealWrite(output, "ledger.jsonl", bytes.NewReader(data)); err != nil {
 		return err
 	}
-	refs["ocr/ledger.jsonl"] = fileReference{SHA256: hashLine(data), Size: int64(len(data))}
-	return nil
+	return recordSealedRef(refs, "ocr/ledger.jsonl", data)
 }
 
 func sealApproval(source, output *os.File, digest string, read approvalReader, refs map[string]fileReference) error {
@@ -155,7 +154,9 @@ func sealApproval(source, output *os.File, digest string, read approvalReader, r
 		if err = sealWrite(target, name, bytes.NewReader(data)); err != nil {
 			return err
 		}
-		refs["ocr/overrun-approvals/"+digest+"/"+name] = fileReference{SHA256: hashLine(data), Size: int64(len(data))}
+		if err = recordSealedRef(refs, "ocr/overrun-approvals/"+digest+"/"+name, data); err != nil {
+			return err
+		}
 	}
 	return nil
 }

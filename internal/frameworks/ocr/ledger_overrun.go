@@ -44,7 +44,7 @@ func readOverrunApproval(work, digest string) (overrunApproval, []byte, error) {
 	}
 	_ = checked.Close()
 	return readOverrunApprovalWith(digest, func(name string) ([]byte, error) {
-		return readOCRPrivateFile(filepath.Join(dir, name), 16384)
+		return readOCRPrivateFile(filepath.Join(dir, name), maxApprovalMemberBytes)
 	})
 }
 

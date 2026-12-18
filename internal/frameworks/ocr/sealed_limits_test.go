@@ -66,36 +66,55 @@ func TestSealedMemberLimit_UsesReaderBounds(t *testing.T) {
 	}
 }
 
-func requireSealedLimits(t *testing.T, refs map[string]fileReference) {
-	t.Helper()
-	require.NotEmpty(t, refs)
-	for path, ref := range refs {
-		limit, ok := SealedMemberLimit(path)
-		require.True(t, ok, path)
-		require.LessOrEqual(t, ref.Size, limit, path)
+func TestStageShapes_ReadTheSealedLimitTable(t *testing.T) {
+	digest := strings.Repeat("a", 64)
+	for label, shape := range map[string]stageShape{
+		"bundle":     bundleStageShape(),
+		"evidence":   agentEvidenceStageShape(),
+		"correction": correctionEvidenceStageShape(),
+		"corrected":  correctedBundleStageShape(),
+	} {
+		for name, limit := range shape.limits {
+			matched := false
+			for _, kind := range []string{"vision", "check-input", "check", "corrected"} {
+				if want, ok := SealedMemberLimit("ocr/" + kind + "/" + digest + "/" + name); ok && want == limit {
+					matched = true
+				}
+			}
+			require.True(t, matched, label+" "+name)
+		}
 	}
 }
 
-func TestStageShapes_ReadTheSealedLimitTable(t *testing.T) {
-	check := func(shape stageShape, kind string) {
-		for name, limit := range shape.limits {
-			want, ok := bundleFileLimit(kind, name)
-			if !ok {
-				if strings.HasPrefix(name, "replies/") {
-					want, ok = bundleIndexedLimit(kind, "replies", strings.TrimPrefix(name, "replies/"))
-				}
-				if strings.HasPrefix(name, "images/") {
-					want, ok = bundleIndexedLimit("vision", "images", strings.TrimPrefix(name, "images/"))
-				}
-			}
-			if ok {
-				require.Equal(t, want, limit, kind+" "+name)
-			}
-		}
+func TestSealMember_RefusesPathWithoutTableEntry(t *testing.T) {
+	digest := strings.Repeat("b", 64)
+	ref := fileReference{SHA256: hashLine([]byte("x")), Size: 1}
+	for _, path := range []string{
+		"ocr/vision/" + digest + "/extra.json",
+		"ocr/check/" + digest + "/images/1.jpg",
+		"ocr/activation/" + digest + ".txt",
+		"files/ocr/selection.jsonl",
+	} {
+		refs := map[string]fileReference{}
+		err := sealMember(nil, nil, "x", path, ref, refs)
+		require.ErrorContains(t, err, "unbounded sealed member", path)
+		require.Empty(t, refs, path)
 	}
-	check(bundleStageShape(), "check")
-	check(bundleStageShape(), "vision")
-	check(agentEvidenceStageShape(), "check")
-	check(correctionEvidenceStageShape(), "corrected")
-	check(correctedBundleStageShape(), "corrected")
+}
+
+func TestRecordSealedRef_ChecksTheTable(t *testing.T) {
+	digest := strings.Repeat("c", 64)
+	activation := "ocr/activation/" + digest + ".json"
+	refs := map[string]fileReference{}
+	require.NoError(t, recordSealedRef(refs, activation, []byte("{}")))
+	require.Equal(t, fileReference{SHA256: hashLine([]byte("{}")), Size: 2}, refs[activation])
+	for path, data := range map[string][]byte{
+		"ocr/activation/" + digest + ".txt":             []byte("{}"),
+		"ocr/overrun-approvals/" + digest + "/x.json":   []byte("{}"),
+		"ocr/overrun-approvals/" + digest + "/cap.json": make([]byte, maxApprovalMemberBytes+1),
+	} {
+		other := map[string]fileReference{}
+		require.ErrorContains(t, recordSealedRef(other, path, data), "unbounded sealed member", path)
+		require.Empty(t, other, path)
+	}
 }

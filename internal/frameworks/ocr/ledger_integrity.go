@@ -104,7 +104,7 @@ func (l *ledger) verifyLedgerFile(expectedHead string, expectedCount int) (*veri
 	if err1 != nil || err2 != nil || !os.SameFile(first, second) || unix.Fstat(fd, &st) != nil || st.Nlink != 1 {
 		return nil, errors.New("OCR ledger file changed")
 	}
-	if first.Size() <= 0 || first.Size() > 32*1024*1024 {
+	if first.Size() <= 0 || first.Size() > maxLedgerBytes {
 		return nil, errors.New("invalid OCR ledger size")
 	}
 	data, err := io.ReadAll(io.NewSectionReader(l.file, 0, first.Size()))

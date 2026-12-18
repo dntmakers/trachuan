@@ -89,11 +89,7 @@ func sealCorrectedDirectory(dir, output *os.File, digest string, refs map[string
 		{"edits.jsonl", m.Edits},
 	}
 	for _, member := range members {
-		limit, ok := bundleFileLimit("corrected", member.name)
-		if !ok {
-			return m, errors.New("unbounded sealed member")
-		}
-		if err = sealMember(dir, target, member.name, prefix+member.name, member.ref, limit, refs); err != nil {
+		if err = sealMember(dir, target, member.name, prefix+member.name, member.ref, refs); err != nil {
 			return m, err
 		}
 	}
@@ -113,7 +109,7 @@ func sealReplies(dir, target *os.File, prefix string, replies []fileReference, r
 	defer func() { _ = dst.Close() }()
 	for i, ref := range replies {
 		name := strconv.Itoa(i+1) + ".json"
-		if err = sealMember(src, dst, name, prefix+"replies/"+name, ref, maxCorrectionReplyBytes, refs); err != nil {
+		if err = sealMember(src, dst, name, prefix+"replies/"+name, ref, refs); err != nil {
 			return err
 		}
 	}

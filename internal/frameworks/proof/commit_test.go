@@ -61,6 +61,13 @@ func (c *commitCase) requireRepublished(t *testing.T) {
 	require.Equal(t, c.files["verdict.json"], got)
 }
 
+func (c *commitCase) requireStageAbsent(t *testing.T) {
+	t.Helper()
+	err := c.read(t)
+	require.Equal(t, CodeIO, Code(err))
+	require.ErrorIs(t, err, unix.ENOENT)
+}
+
 func failNthSync(n int, failure error) func(int) error {
 	calls := 0
 	return func(fd int) error {
@@ -120,7 +127,7 @@ func TestProofPublish_RecordSyncFailureLeavesStageUncommitted(t *testing.T) {
 		require.NoFileExists(t, c.recordPath())
 		require.NoDirExists(t, c.stagePath())
 		c.locks.syncFile = nil
-		require.Error(t, c.read(t))
+		c.requireStageAbsent(t)
 		c.requireRepublished(t)
 	})
 	t.Run("directory sync after record", func(t *testing.T) {
@@ -133,7 +140,7 @@ func TestProofPublish_RecordSyncFailureLeavesStageUncommitted(t *testing.T) {
 		require.NoFileExists(t, c.recordPath())
 		require.NoDirExists(t, c.stagePath())
 		c.locks.syncDir = nil
-		require.Error(t, c.read(t))
+		c.requireStageAbsent(t)
 		c.requireRepublished(t)
 	})
 	t.Run("cleanup directory sync fails too", func(t *testing.T) {
@@ -176,7 +183,43 @@ func TestProofPublish_RecordSyncFailureLeavesStageUncommitted(t *testing.T) {
 		require.ErrorIs(t, err, errUnlink)
 		require.NoDirExists(t, c.stagePath())
 		c.locks.syncDir = nil
-		require.Error(t, c.read(t))
+		c.requireStageAbsent(t)
+		c.locks.unlink = nil
+		c.requireRepublished(t)
+	})
+	t.Run("record create fails", func(t *testing.T) {
+		c := newCommitCase(t)
+		c.locks.syncDir = func(fd int) error {
+			require.NoError(t, os.WriteFile(c.recordPath(), []byte("x"), 0o600))
+			c.locks.syncDir = nil
+			return unix.Fsync(fd)
+		}
+		err := Publish(t.Context(), c.locks, c.r, c.roots, c.files)
+		require.Equal(t, CodeIO, Code(err))
+		require.ErrorIs(t, err, unix.EEXIST)
+		require.NoFileExists(t, c.recordPath())
+		require.NoDirExists(t, c.stagePath())
+		c.requireRepublished(t)
+	})
+	t.Run("record create and unlink fail", func(t *testing.T) {
+		c := newCommitCase(t)
+		errUnlink := errors.New("record unlink failed")
+		c.locks.unlink = func(fd int, name string, flags int) error {
+			if name == commitRecordName("check") {
+				return errUnlink
+			}
+			return unix.Unlinkat(fd, name, flags)
+		}
+		c.locks.syncDir = func(fd int) error {
+			require.NoError(t, os.WriteFile(c.recordPath(), []byte("x"), 0o600))
+			c.locks.syncDir = nil
+			return unix.Fsync(fd)
+		}
+		err := Publish(t.Context(), c.locks, c.r, c.roots, c.files)
+		require.Equal(t, CodeIO, Code(err))
+		require.ErrorIs(t, err, unix.EEXIST)
+		require.ErrorIs(t, err, errUnlink)
+		require.NoDirExists(t, c.stagePath())
 		c.locks.unlink = nil
 		c.requireRepublished(t)
 	})
@@ -282,6 +325,12 @@ func TestProofPublish_WithdrawsUncommittedStageBeforePublishing(t *testing.T) {
 		require.ErrorIs(t, err, errSync)
 		require.NoDirExists(t, c.stagePath())
 		require.NoFileExists(t, c.recordPath())
+		c.requireRepublished(t)
+	})
+	t.Run("unsafe manifest", func(t *testing.T) {
+		c := newCommitCase(t)
+		require.NoError(t, Publish(t.Context(), c.locks, c.r, c.roots, c.files))
+		require.NoError(t, os.Chmod(filepath.Join(c.stagePath(), "manifest.json"), 0o644))
 		c.requireRepublished(t)
 	})
 	t.Run("committed stage stays published", func(t *testing.T) {

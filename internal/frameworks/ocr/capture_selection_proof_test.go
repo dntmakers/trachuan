@@ -258,7 +258,6 @@ func testCaptureSelectionVerifiedBundles(t *testing.T, recipeID string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	requireSealedLimits(t, refs)
 	if _, gateErr := OCRGate(sealed, reg, testSealedBindings(t, sealed), []byte("invalid")); gateErr == nil {
 		t.Fatal("accepted malformed waivers")
 	}
@@ -636,7 +635,6 @@ func testCaptureSelectionVerifiedBundles(t *testing.T, recipeID string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	requireSealedLimits(t, inputRefs)
 	if _, ok := inputRefs["ocr/check-input/"+key.VisionManifest+"/images/1.jpg"]; !ok {
 		t.Fatal("missing checker input image")
 	}

@@ -40,7 +40,7 @@ func bindInitialization(lock *managedLock, work string) (lockBinding, error) {
 	if verifyErr := lock.verify(); verifyErr != nil {
 		return lockBinding{}, verifyErr
 	}
-	ledger, err := readOCRPrivateFile(filepath.Join(work, "ocr", "ledger.jsonl"), 32*1024*1024)
+	ledger, err := readOCRPrivateFile(filepath.Join(work, "ocr", "ledger.jsonl"), maxLedgerBytes)
 	if err != nil {
 		return lockBinding{}, errors.New("bound OCR ledger missing")
 	}

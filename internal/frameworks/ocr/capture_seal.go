@@ -39,7 +39,9 @@ func sealCapture(rows []captureRow, source, ledgerFile *os.File, approvals appro
 	if err = sealWrite(ocr, "selection.jsonl", bytes.NewReader(data)); err != nil {
 		return nil, err
 	}
-	refs["ocr/selection.jsonl"] = fileReference{SHA256: hashLine(data), Size: int64(len(data))}
+	if err = recordSealedRef(refs, "ocr/selection.jsonl", data); err != nil {
+		return nil, err
+	}
 	var prefixes []ledgerPrefix
 	for _, row := range rows {
 		var check checkManifest
@@ -253,11 +255,7 @@ func sealBundleDirectory(dir, output *os.File, kind, digest string, input bool, 
 	defer func() { _ = target.Close() }()
 	prefix := "ocr/" + targetKind + "/" + digest + "/"
 	for name, ref := range members {
-		limit, ok := bundleFileLimit(targetKind, name)
-		if !ok {
-			return check, errors.New("unbounded sealed member")
-		}
-		if err = sealMember(dir, target, name, prefix+name, ref, limit, refs); err != nil {
+		if err = sealMember(dir, target, name, prefix+name, ref, refs); err != nil {
 			return check, err
 		}
 	}
@@ -279,7 +277,7 @@ func sealBundleDirectory(dir, output *os.File, kind, digest string, input bool, 
 		defer func() { _ = dstImages.Close() }()
 		for i, ref := range images {
 			name := strconv.Itoa(i+1) + ".jpg"
-			if err = sealMember(srcImages, dstImages, name, prefix+"images/"+name, ref, maxPageBytes, refs); err != nil {
+			if err = sealMember(srcImages, dstImages, name, prefix+"images/"+name, ref, refs); err != nil {
 				return check, err
 			}
 		}
@@ -287,7 +285,11 @@ func sealBundleDirectory(dir, output *os.File, kind, digest string, input bool, 
 	return check, nil
 }
 
-func sealMember(source, target *os.File, name, path string, ref fileReference, limit int64, refs map[string]fileReference) error {
+func sealMember(source, target *os.File, name, path string, ref fileReference, refs map[string]fileReference) error {
+	limit, ok := SealedMemberLimit(path)
+	if !ok {
+		return fmt.Errorf("unbounded sealed member %s", path)
+	}
 	if prior, ok := refs[path]; ok {
 		if prior != ref {
 			return errors.New("conflicting sealed member")

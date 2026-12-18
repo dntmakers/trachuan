@@ -112,7 +112,7 @@ func readCorrectionEvidenceDirectory(path, run string) (correctionMembers, error
 	if err != nil {
 		return m, err
 	}
-	batches, err := readPrivateAt(dir, "batches.json", 1024*1024)
+	batches, err := readPrivateAt(dir, "batches.json", maxBundleBatchesBytes)
 	if err != nil {
 		return m, err
 	}

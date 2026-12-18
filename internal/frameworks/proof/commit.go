@@ -101,7 +101,7 @@ func (l *Locks) commitStage(dirFD int, stage string, manifest []byte) error {
 	name := commitRecordName(stage)
 	fd, err := unix.Openat(dirFD, name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
 	if err != nil {
-		return fail(CodeIO, err)
+		return l.abandonStage(dirFD, stage, err)
 	}
 	file := os.NewFile(uintptr(fd), "proof commit record")
 	_, err = file.Write([]byte(manifestDigest(manifest)))
@@ -121,17 +121,21 @@ func (l *Locks) commitStage(dirFD int, stage string, manifest []byte) error {
 }
 
 func (l *Locks) abandonStage(dirFD int, stage string, cause error) error {
-	errs := []error{cause}
+	return fail(CodeIO, errors.Join(cause, l.withdrawCommit(dirFD, stage)))
+}
+
+func (l *Locks) withdrawCommit(dirFD int, stage string) error {
+	var errs []error
 	if err := l.unlinkAt(dirFD, commitRecordName(stage), 0); err != nil && !errors.Is(err, unix.ENOENT) {
-		errs = append(errs, err)
+		errs = append(errs, fail(CodeIO, err))
 	}
 	if err := withdrawStage(dirFD, stage); err != nil {
 		errs = append(errs, err)
 	}
 	if err := l.dirSync(dirFD); err != nil {
-		errs = append(errs, err)
+		errs = append(errs, fail(CodeIO, err))
 	}
-	return fail(CodeIO, errors.Join(errs...))
+	return errors.Join(errs...)
 }
 
 func (l *Locks) settleStage(dirFD int, stage string) error {
@@ -155,16 +159,7 @@ func (l *Locks) settleStage(dirFD int, stage string) error {
 	if !stageExists && !recordExists {
 		return nil
 	}
-	if err = unix.Unlinkat(dirFD, commitRecordName(stage), 0); err != nil && !errors.Is(err, unix.ENOENT) {
-		return fail(CodeIO, err)
-	}
-	if err = withdrawStage(dirFD, stage); err != nil {
-		return err
-	}
-	if err = l.dirSync(dirFD); err != nil {
-		return fail(CodeIO, err)
-	}
-	return nil
+	return l.withdrawCommit(dirFD, stage)
 }
 
 func entryExists(dirFD int, name string) (bool, error) {

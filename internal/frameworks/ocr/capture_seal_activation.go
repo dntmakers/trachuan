@@ -52,6 +52,5 @@ func sealActivation(source, output *os.File, record ledgerRecord, refs map[strin
 	if err = sealWrite(target, name, bytes.NewReader(data)); err != nil {
 		return err
 	}
-	refs[path] = fileReference{SHA256: hashLine(data), Size: int64(len(data))}
-	return nil
+	return recordSealedRef(refs, path, data)
 }
