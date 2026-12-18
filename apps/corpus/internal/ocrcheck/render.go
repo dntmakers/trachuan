@@ -46,9 +46,12 @@ type Renderer interface {
 
 type renderCommand func(context.Context, string, string, []string, io.Writer) (RenderStats, error)
 
-// PopplerRenderer renders bounded 150 dpi grayscale PNG pages in a macOS sandbox.
 type PopplerRenderer struct {
 	TempDir      string
+	PDFInfoPath  string
+	PDFInfoErr   error
+	PDFToPPMPath string
+	PDFToPPMErr  error
 	tools        *popplerTools
 	command      renderCommand
 	validateJPEG func(string) error

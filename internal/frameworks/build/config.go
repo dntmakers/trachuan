@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"danny.vn/trachuan/internal/builderurl"
 )
 
 type Config struct {
@@ -15,14 +17,40 @@ type Config struct {
 	FloorsPath         string
 	TempDir            string
 	BuilderDatabaseURL string
+	BuilderDatabaseErr error
 	BuilderTemplate    string
 	PgDumpPath         string
+	PgDumpErr          error
 	PgRestorePath      string
+	PgRestoreErr       error
+	PDFInfoPath        string
+	PDFInfoErr         error
+	PDFToPPMPath       string
+	PDFToPPMErr        error
 	EmbedderURL        string
 	QueryEmbedderURL   string
 }
 
-func (c Config) isZero() bool { return c == (Config{}) }
+func (c Config) IsZero() bool {
+	return c.SourceDir == "" &&
+		c.WorkDir == "" &&
+		c.RegistryPath == "" &&
+		c.FloorsPath == "" &&
+		c.TempDir == "" &&
+		c.BuilderDatabaseURL == "" &&
+		c.BuilderDatabaseErr == nil &&
+		c.BuilderTemplate == "" &&
+		c.PgDumpPath == "" &&
+		c.PgDumpErr == nil &&
+		c.PgRestorePath == "" &&
+		c.PgRestoreErr == nil &&
+		c.PDFInfoPath == "" &&
+		c.PDFInfoErr == nil &&
+		c.PDFToPPMPath == "" &&
+		c.PDFToPPMErr == nil &&
+		c.EmbedderURL == "" &&
+		c.QueryEmbedderURL == ""
+}
 
 func ConfigFromEnv() (Config, error) {
 	cwd, err := os.Getwd()
@@ -41,46 +69,72 @@ func ConfigFromEnv() (Config, error) {
 	if queryURL == "" {
 		queryURL = "http://127.0.0.1:8091"
 	}
+	var builderURL string
+	var builderErr error
+	if rawBuilder := os.Getenv("CORPUS_BUILDER_DATABASE_URL"); rawBuilder != "" {
+		builderURL, builderErr = builderurl.Canonical(rawBuilder)
+	}
+	pgDumpPath, pgDumpErr := resolveExecutable(realCwd, os.Getenv("CORPUS_PG_DUMP"), "pg_dump")
+	pgRestorePath, pgRestoreErr := resolveExecutable(realCwd, os.Getenv("CORPUS_PG_RESTORE"), "pg_restore")
+	pdfInfoPath, pdfInfoErr := resolveExecutable(realCwd, "", "pdfinfo")
+	pdfToPPMPath, pdfToPPMErr := resolveExecutable(realCwd, "", "pdftoppm")
 	return Config{
 		SourceDir:          resolvePathFromDir(realCwd, os.Getenv("FRAMEWORKS_SOURCE_DIR")),
 		WorkDir:            resolvePathFromDir(realCwd, os.Getenv("FRAMEWORKS_WORK_DIR")),
 		RegistryPath:       filepath.Join(realCwd, "sources", "frameworks.yaml"),
 		FloorsPath:         filepath.Join(realCwd, "sources", "frameworks-floors.yaml"),
-		BuilderDatabaseURL: os.Getenv("CORPUS_BUILDER_DATABASE_URL"),
+		BuilderDatabaseURL: builderURL,
+		BuilderDatabaseErr: builderErr,
 		BuilderTemplate:    os.Getenv("CORPUS_BUILDER_TEMPLATE"),
-		PgDumpPath:         resolveExecutable(realCwd, os.Getenv("CORPUS_PG_DUMP"), "pg_dump"),
-		PgRestorePath:      resolveExecutable(realCwd, os.Getenv("CORPUS_PG_RESTORE"), "pg_restore"),
+		PgDumpPath:         pgDumpPath,
+		PgDumpErr:          pgDumpErr,
+		PgRestorePath:      pgRestorePath,
+		PgRestoreErr:       pgRestoreErr,
+		PDFInfoPath:        pdfInfoPath,
+		PDFInfoErr:         pdfInfoErr,
+		PDFToPPMPath:       pdfToPPMPath,
+		PDFToPPMErr:        pdfToPPMErr,
 		EmbedderURL:        embedderURL,
 		QueryEmbedderURL:   queryURL,
 	}, nil
 }
 
-func resolveExecutable(cwd, value, fallback string) string {
+func resolveExecutable(cwd, value, fallback string) (string, error) {
 	if value == "" {
 		value = fallback
 	}
 	if value == "" {
-		return ""
+		return "", fmt.Errorf("executable name is required")
 	}
-	if filepath.IsAbs(value) {
-		return filepath.Clean(value)
-	}
-	if found, err := exec.LookPath(value); err == nil {
-		if filepath.IsAbs(found) {
-			return filepath.Clean(found)
+	var candidate string
+	if !strings.ContainsRune(value, filepath.Separator) {
+		found, err := exec.LookPath(value)
+		if err != nil {
+			return "", fmt.Errorf("resolve executable %s: %w", value, err)
 		}
-		if abs, absErr := filepath.Abs(found); absErr == nil {
-			if realAbs, evalErr := filepath.EvalSymlinks(filepath.Dir(abs)); evalErr == nil {
-				return filepath.Join(realAbs, filepath.Base(abs))
-			}
-			return abs
+		candidate = found
+		if !filepath.IsAbs(candidate) {
+			candidate = resolvePathFromDir(cwd, candidate)
 		}
-		return filepath.Join(cwd, found)
+	} else {
+		candidate = value
+		if !filepath.IsAbs(candidate) {
+			candidate = resolvePathFromDir(cwd, candidate)
+		}
 	}
-	if strings.ContainsRune(value, filepath.Separator) {
-		return filepath.Join(cwd, value)
+	resolved, err := filepath.EvalSymlinks(candidate)
+	if err != nil {
+		return "", fmt.Errorf("resolve executable %s: %w", value, err)
 	}
-	return value
+	resolved, err = filepath.Abs(resolved)
+	if err != nil {
+		return "", fmt.Errorf("resolve executable %s: %w", value, err)
+	}
+	info, err := os.Stat(resolved)
+	if err != nil || info.IsDir() || info.Mode().Perm()&0111 == 0 {
+		return "", fmt.Errorf("executable %s unavailable", value)
+	}
+	return resolved, nil
 }
 
 func resolvePathFromDir(cwd, path string) string {
@@ -125,11 +179,20 @@ func prepareConfig(cfg Config) (Config, error) {
 	if cfg.FloorsPath != "" && !filepath.IsAbs(cfg.FloorsPath) {
 		return Config{}, fmt.Errorf("floors path must be absolute")
 	}
-	if strings.ContainsRune(cfg.PgDumpPath, filepath.Separator) && !filepath.IsAbs(cfg.PgDumpPath) {
-		return Config{}, fmt.Errorf("pg_dump path must be absolute")
+	if cfg.BuilderDatabaseURL != "" {
+		if _, err = builderurl.Parse(cfg.BuilderDatabaseURL); err != nil {
+			return Config{}, fmt.Errorf("builder database URL must be canonical: %w", err)
+		}
 	}
-	if strings.ContainsRune(cfg.PgRestorePath, filepath.Separator) && !filepath.IsAbs(cfg.PgRestorePath) {
-		return Config{}, fmt.Errorf("pg_restore path must be absolute")
+	for _, tool := range []struct{ name, path string }{
+		{"pg_dump", cfg.PgDumpPath},
+		{"pg_restore", cfg.PgRestorePath},
+		{"pdfinfo", cfg.PDFInfoPath},
+		{"pdftoppm", cfg.PDFToPPMPath},
+	} {
+		if tool.path != "" && !filepath.IsAbs(tool.path) {
+			return Config{}, fmt.Errorf("%s path must be absolute", tool.name)
+		}
 	}
 	if err = disableCoreDumps(); err != nil {
 		return Config{}, err

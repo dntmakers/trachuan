@@ -14,6 +14,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/batchapi"
 	"danny.vn/trachuan/apps/corpus/internal/config"
 	"danny.vn/trachuan/apps/corpus/internal/ocrcheck"
+	fwbuild "danny.vn/trachuan/internal/frameworks/build"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -156,7 +157,19 @@ func (deps checkDependencies) run(ctx context.Context, args []string, stdout, st
 			guard = ocrcheck.WorkshopGuard{Invocation: inv, Workshop: workshop}
 		}
 	}
-	runner := ocrcheck.Runner{Contract: inv, Renderer: deps.renderer, JPEGRenderer: deps.jpeg, Repository: ocrcheck.NewGuardedDatabase(env.db, env.root, guard), LoadDocuments: func(ctx context.Context) ([]ocrcheck.Document, error) {
+	renderer, jpegRenderer := deps.renderer, deps.jpeg
+	if renderer == nil || jpegRenderer == nil {
+		if fwCfg, cfgErr := fwbuild.ConfigFromEnv(); cfgErr == nil {
+			poppler := popplerRendererFor(fwCfg, "")
+			if renderer == nil {
+				renderer = poppler
+			}
+			if jpegRenderer == nil {
+				jpegRenderer = poppler
+			}
+		}
+	}
+	runner := ocrcheck.Runner{Contract: inv, Renderer: renderer, JPEGRenderer: jpegRenderer, Repository: ocrcheck.NewGuardedDatabase(env.db, env.root, guard), LoadDocuments: func(ctx context.Context) ([]ocrcheck.Document, error) {
 		return env.checkDocuments(ctx, o.CheckerID(), o.CheckVersion >= 3)
 	}}
 	if o.Abandon == "" {

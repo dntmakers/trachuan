@@ -15,6 +15,7 @@ import (
 	"strings"
 	"syscall"
 
+	"danny.vn/trachuan/internal/builderurl"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/output"
 	"danny.vn/trachuan/internal/releaseverify"
@@ -96,19 +97,39 @@ func frameworkChildEnv(args, environ []string, work, token string) []string {
 			tmpDir = checkedTmp
 		}
 	}
+	canonicalURL := ""
+	for _, entry := range environ {
+		if raw, ok := strings.CutPrefix(entry, "CORPUS_BUILDER_DATABASE_URL="); ok && raw != "" {
+			if canon, err := builderurl.Canonical(raw); err == nil {
+				canonicalURL = canon
+			}
+			break
+		}
+	}
 	var env []string
 	for _, entry := range environ {
-		if !strings.HasPrefix(entry, output.ChildEnvName()+"=") &&
-			(!substitute || !strings.HasPrefix(entry, "FRAMEWORKS_WORK_DIR=")) &&
-			(tmpDir == "" || !strings.HasPrefix(entry, "TMPDIR=")) {
-			env = append(env, entry)
+		if strings.HasPrefix(entry, output.ChildEnvName()+"=") {
+			continue
 		}
+		if substitute && strings.HasPrefix(entry, "FRAMEWORKS_WORK_DIR=") {
+			continue
+		}
+		if tmpDir != "" && strings.HasPrefix(entry, "TMPDIR=") {
+			continue
+		}
+		if canonicalURL != "" && (strings.HasPrefix(entry, "CORPUS_BUILDER_DATABASE_URL=") || strings.HasPrefix(entry, "PG")) {
+			continue
+		}
+		env = append(env, entry)
 	}
 	if substitute {
 		env = append(env, "FRAMEWORKS_WORK_DIR="+work)
 	}
 	if tmpDir != "" {
 		env = append(env, "TMPDIR="+tmpDir)
+	}
+	if canonicalURL != "" {
+		env = append(env, "CORPUS_BUILDER_DATABASE_URL="+canonicalURL)
 	}
 	return append(env, output.ChildEnvName()+"="+token)
 }

@@ -11,6 +11,7 @@ import (
 
 	"danny.vn/trachuan/apps/corpus/internal/ocrstore"
 	"danny.vn/trachuan/apps/corpus/internal/ocrvision"
+	fwbuild "danny.vn/trachuan/internal/frameworks/build"
 )
 
 func parseVisionFlags(args []string) (ocrvision.Options, string, error) {
@@ -78,6 +79,9 @@ func runOCRVision(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		return 1
 	}
 	runner := ocrvision.Runner{Client: client, Store: ocrstore.Open(env.root, env.db)}
+	if fwCfg, cfgErr := fwbuild.ConfigFromEnv(); cfgErr == nil {
+		runner.Renderer = popplerRendererFor(fwCfg, "")
+	}
 	if _, err = runner.Run(ctx, docs, o, stdout); err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
 		return 1

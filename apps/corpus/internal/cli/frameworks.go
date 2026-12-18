@@ -23,11 +23,11 @@ import (
 )
 
 func newFrameworkBuildOptions(runtime build.PDFRuntime, table parse.Table) build.RunOptions {
-	return newFrameworkBuildOptionsWithTempDir(runtime, table, "")
+	return newFrameworkBuildOptionsWithConfig(runtime, table, build.Config{}, "")
 }
 
-func newFrameworkBuildOptionsWithTempDir(runtime build.PDFRuntime, table parse.Table, tempDir string) build.RunOptions {
-	return build.RunOptions{ParserTable: table, PDFRuntime: runtime, OCRCapture: ocr.CaptureService{Renderer: &ocrcheck.PopplerRenderer{TempDir: tempDir}}, OCRPageCounter: ocrcheck.CountPages}
+func newFrameworkBuildOptionsWithConfig(runtime build.PDFRuntime, table parse.Table, cfg build.Config, tempDir string) build.RunOptions {
+	return build.RunOptions{ParserTable: table, PDFRuntime: runtime, OCRCapture: ocr.CaptureService{Renderer: popplerRendererFor(cfg, tempDir)}, OCRPageCounter: ocrcheck.CountPages}
 }
 
 func resolvedTempDir(work, explicit string) string {
@@ -44,7 +44,7 @@ func resolvedTempDir(work, explicit string) string {
 	return checked
 }
 
-func runIDCommand(args []string) func(context.Context, []string, io.Writer, io.Writer, parse.Table) int {
+func runIDCommand(args []string) func(context.Context, []string, io.Writer, io.Writer, parse.Table, build.Config, error) int {
 	if len(args) < 2 || args[0] != "ocr" {
 		return nil
 	}
@@ -122,7 +122,7 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 		return runFrameworkIsolated(ctx, args, out, errout)
 	}
 	cfg, cfgErr := deps.config, deps.configErr
-	if cfg == (build.Config{}) && cfgErr == nil {
+	if cfg.IsZero() && cfgErr == nil {
 		cfg, cfgErr = build.ConfigFromEnv()
 	}
 	childErrout := errout
@@ -150,22 +150,22 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 	}
 	if isOCR {
 		if args[0] == "ocr-activate" {
-			return runFrameworkOCRActivate(ctx, args[1:], out, errout, deps.table)
+			return runFrameworkOCRActivate(ctx, args[1:], out, errout, deps.table, cfg, cfgErr)
 		}
 		if run := runIDCommand(args); run != nil {
-			status := run(ctx, args[2:], out, errout, deps.table)
+			status := run(ctx, args[2:], out, errout, deps.table, cfg, cfgErr)
 			if status == 0 {
 				gate.Classify(false)
 			}
 			return status
 		}
 		if len(args) > 1 && args[1] == "agent-import" {
-			return runAgentImport(ctx, args[2:], out, errout, deps.table)
+			return runAgentImport(ctx, args[2:], out, errout, deps.table, cfg, cfgErr)
 		}
 		if len(args) > 1 && args[1] == "correction-import" {
-			return runCorrectionImport(ctx, args[2:], out, errout, deps.table)
+			return runCorrectionImport(ctx, args[2:], out, errout, deps.table, cfg, cfgErr)
 		}
-		return runFrameworksOCR(ctx, args[1:], errout, deps.table)
+		return runFrameworksOCR(ctx, args[1:], errout, deps.table, cfg, cfgErr)
 	}
 	if len(args) > 0 && args[0] == "export" {
 		runExport := deps.runExport
@@ -184,7 +184,7 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 		if prepErr != nil {
 			return nil, prepErr
 		}
-		service := ocr.CaptureService{Renderer: &ocrcheck.PopplerRenderer{TempDir: prepared.TempDir}}
+		service := ocr.CaptureService{Renderer: popplerRendererFor(prepared, prepared.TempDir)}
 		return service.LocalGate(ctx, prepared, reg, ocrcheck.CountPages, runtime)
 	}
 	if len(args) == 1 && args[0] == "check-titles" || len(args) == 3 && args[0] == "import-titles" && args[1] == "--input" {
@@ -203,10 +203,10 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 		return 0
 	}
 	if len(args) == 2 && args[0] == "release-row" {
-		return runFrameworksReleaseRow(ctx, args[1], errout)
+		return runFrameworksReleaseRow(ctx, args[1], errout, cfg, cfgErr)
 	}
 	if len(args) > 0 && args[0] == "check-links" {
-		opts := newFrameworkBuildOptionsWithTempDir(runtime, deps.table, tempDir)
+		opts := newFrameworkBuildOptionsWithConfig(runtime, deps.table, cfg, tempDir)
 		opts.Config = cfg
 		return runFrameworksCheckLinksWith(ctx, args[1:], out, errout, opts, func(ctx context.Context, out io.Writer, options build.RunOptions) error {
 			if cfgErr != nil {
@@ -221,7 +221,7 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 		})
 	}
 	if len(args) > 0 && args[0] == "draft-links" {
-		opts := newFrameworkBuildOptionsWithTempDir(runtime, deps.table, tempDir)
+		opts := newFrameworkBuildOptionsWithConfig(runtime, deps.table, cfg, tempDir)
 		opts.Config = cfg
 		return runFrameworksDraftLinksWith(ctx, args[1:], out, errout, opts, func(ctx context.Context, path string, out, errOut io.Writer, options build.RunOptions) error {
 			if cfgErr != nil {
@@ -249,7 +249,7 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 		_, _ = fmt.Fprintln(errout, frameworksUsage)
 		return 2
 	}
-	opts := newFrameworkBuildOptionsWithTempDir(runtime, deps.table, tempDir)
+	opts := newFrameworkBuildOptionsWithConfig(runtime, deps.table, cfg, tempDir)
 	opts.Config = cfg
 	return runFrameworksBuildWith(ctx, args[1:], out, errout, opts, func(ctx context.Context, rel string, options build.RunOptions) error {
 		if cfgErr != nil {

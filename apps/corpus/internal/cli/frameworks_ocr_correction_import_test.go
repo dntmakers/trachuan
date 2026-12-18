@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/parse"
 
 	"github.com/stretchr/testify/require"
@@ -15,7 +16,7 @@ import (
 
 func TestCorrectionImport_Usage(t *testing.T) {
 	var out, errout bytes.Buffer
-	status := runCorrectionImport(context.Background(), nil, &out, &errout, parse.Default())
+	status := runCorrectionImport(context.Background(), nil, &out, &errout, parse.Default(), build.Config{}, nil)
 	require.Equal(t, 2, status)
 	require.Contains(t, errout.String(), "correction-import")
 }

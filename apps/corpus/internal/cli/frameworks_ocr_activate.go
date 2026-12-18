@@ -14,13 +14,12 @@ import (
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
-func runFrameworkOCRActivate(ctx context.Context, args []string, out, errout io.Writer, table parse.Table) int {
+func runFrameworkOCRActivate(ctx context.Context, args []string, out, errout io.Writer, table parse.Table, cfg build.Config, cfgErr error) int {
 	if len(args) != 2 {
 		_, _ = fmt.Fprintln(errout, "usage: corpus frameworks ocr-activate <code> <version>")
 		return 2
 	}
-	cfg, err := build.ConfigFromEnv()
-	if err != nil {
+	if cfgErr != nil {
 		_, _ = fmt.Fprintln(errout, "OCR activation failed")
 		return 1
 	}

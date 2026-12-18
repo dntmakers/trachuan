@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/builderurl"
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/parse"
@@ -141,7 +142,10 @@ func frameworksRecipeDatabase(t *testing.T) (*pgx.Conn, string, string, testfixt
 	if _, err = admin.Exec(ctx, "COMMENT ON DATABASE "+pgx.Identifier{name}.Sanitize()+" IS '{\"run_key\":\""+key+"\"}'"); err != nil {
 		t.Fatal(err)
 	}
-	builder := base.String()
+	builder, err := builderurl.Canonical(base.String())
+	if err != nil {
+		t.Fatal("canonical fixture builder URL")
+	}
 	base.Path = "/" + name
 	conn, err := pgx.Connect(ctx, base.String())
 	if err != nil {

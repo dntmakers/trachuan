@@ -15,13 +15,12 @@ import (
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
-func runAgentImport(ctx context.Context, args []string, out, errout io.Writer, table parse.Table) int {
+func runAgentImport(ctx context.Context, args []string, out, errout io.Writer, table parse.Table, cfg build.Config, cfgErr error) int {
 	if len(args) != 4 || args[2] != "--run-id" {
 		_, _ = fmt.Fprintln(errout, "usage: corpus frameworks ocr agent-import <code> <version> --run-id <id>")
 		return 2
 	}
-	cfg, err := build.ConfigFromEnv()
-	if err != nil {
+	if cfgErr != nil {
 		_, _ = fmt.Fprintln(errout, "agent import failed")
 		return 1
 	}
@@ -40,7 +39,7 @@ func runAgentImport(ctx context.Context, args []string, out, errout io.Writer, t
 		_, _ = fmt.Fprintln(errout, "agent import failed")
 		return 1
 	}
-	return executeAgentImport(ctx, prepared.WorkDir, reg, args[0], args[1], args[3], agentOptions(prepared.SourceDir, prepared.TempDir, reg), out, errout, ocr.ImportAgentBatches)
+	return executeAgentImport(ctx, prepared.WorkDir, reg, args[0], args[1], args[3], agentOptions(prepared, reg), out, errout, ocr.ImportAgentBatches)
 }
 
 func executeAgentImport(ctx context.Context, work string, reg *registry.Registry, code, version, run string, options ocr.AgentExportOptions, out, errout io.Writer, importer func(context.Context, string, *registry.Registry, string, string, string, ocr.AgentExportOptions) (ocr.AgentImportResult, error)) int {

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"fmt"
 
+	"danny.vn/trachuan/internal/builderurl"
 	"danny.vn/trachuan/internal/frameworks/parse"
 
 	"danny.vn/trachuan/internal/embedding"
@@ -40,11 +41,10 @@ func openFrameworkCalibration(ctx context.Context, conn *pgx.Conn, table parse.T
 	if err != nil {
 		return nil, nil, err
 	}
-	config, err := pgxpool.ParseConfig(conn.Config().ConnString())
+	config, err := builderurl.PoolConfigFromConn(conn.Config())
 	if err != nil {
 		return nil, nil, fmt.Errorf("configure calibration database: %w", &frameworkEmbedError{cause: err})
 	}
-	config.ConnConfig = conn.Config().Copy()
 	config.MaxConns = 1
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {

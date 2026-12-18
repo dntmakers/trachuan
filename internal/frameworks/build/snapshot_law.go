@@ -79,36 +79,6 @@ func resolveLawSignatureVerifier(verify predecessorVerifier) predecessorVerifier
 	return releaseverify.Verify
 }
 
-func lawRestoreConfig(cfg Config) (lawinput.RestoreConfig, error) {
-	if cfg.WorkDir == "" {
-		return lawinput.RestoreConfig{}, fmt.Errorf("work directory is required")
-	}
-	checkedWork, err := checkedDir(cfg.WorkDir)
-	if err != nil {
-		return lawinput.RestoreConfig{}, err
-	}
-	tmpInput := cfg.TempDir
-	if tmpInput == "" {
-		tmpInput = filepath.Join(checkedWork, "tmp")
-	}
-	tmp, err := checkedDir(tmpInput)
-	if err != nil {
-		return lawinput.RestoreConfig{}, err
-	}
-	if !contained(tmp, checkedWork) {
-		return lawinput.RestoreConfig{}, unsafePathError{fmt.Errorf("temporary directory outside work directory")}
-	}
-	if err = makeDirectory(tmp); err != nil {
-		return lawinput.RestoreConfig{}, err
-	}
-	return lawinput.NewRestoreConfig(
-		cfg.BuilderDatabaseURL,
-		cfg.BuilderTemplate,
-		cfg.PgRestorePath,
-		tmp,
-	), nil
-}
-
 func lawKnowledgeInput(country string) string {
 	return "sources/" + country + "-knowledge.yaml"
 }
@@ -284,7 +254,7 @@ func prepareLawInputs(ctx context.Context, cfg Config, selections []lawinput.Sel
 		return nil, err
 	}
 	verify := resolveLawInputVerifier(opts.verify)
-	restore := resolveLawInputRestorer(opts.restore)
+	restore := restoreAfterToolCheck(resolveLawInputRestorer(opts.restore), lawRestoreToolError(cfg))
 	frozen := make([]frozenLawCountry, 0, len(needed))
 	for _, need := range needed {
 		item, itemErr := prepareOneLawCountry(ctx, need, selByCountry[need.country], restoreCfg, verify, restore)

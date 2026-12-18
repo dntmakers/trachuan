@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 
+	"danny.vn/trachuan/internal/builderurl"
 	"danny.vn/trachuan/internal/frameworks/parse"
 
 	lawbuild "danny.vn/trachuan/apps/corpus/internal/stage/build"
@@ -36,8 +37,14 @@ func (d *frameworkDatabase) restore(ctx context.Context, req build.DatabaseReque
 	if !regexp.MustCompile(`^[0-9]{8}(_[0-9]{1,2})?$`).MatchString(req.Rel) || req.WorkDir == "" || req.RunID == "" || !regexp.MustCompile(`^_eval(_mut_[0-9]+)?$`).MatchString(suffix) || temporary != (suffix != "_eval") {
 		return fmt.Errorf("invalid evaluation database identity")
 	}
+	if d.builderErr != nil {
+		return d.builderErr
+	}
 	if err := localFrameworkDatabase(d.cfg.BuilderURL); err != nil {
 		return err
+	}
+	if d.restoreErr != nil {
+		return d.restoreErr
 	}
 	cfg := d.cfg
 	if req.TempDir != "" {
@@ -47,7 +54,7 @@ func (d *frameworkDatabase) restore(ctx context.Context, req build.DatabaseReque
 		return fmt.Errorf("frameworks temporary directory is required")
 	}
 	if cfg.PgRestore == "" {
-		cfg.PgRestore = "pg_restore"
+		return fmt.Errorf("pg_restore path is required")
 	}
 	marker := frameworkDatabaseMarker{req.WorkDir, req.Rel, req.RunID}
 	raw, err := json.Marshal(marker)
@@ -72,11 +79,10 @@ func (d *frameworkDatabase) restore(ctx context.Context, req build.DatabaseReque
 }
 
 func openFrameworkEvaluation(ctx context.Context, conn *pgx.Conn, key []byte, query retrieval.Embedder, table parse.Table) (evaluate.Engine, func(), error) {
-	config, err := pgxpool.ParseConfig(conn.Config().ConnString())
+	config, err := builderurl.PoolConfigFromConn(conn.Config())
 	if err != nil {
 		return nil, nil, fmt.Errorf("configure evaluation database: %w", &frameworkEmbedError{cause: err})
 	}
-	config.ConnConfig = conn.Config().Copy()
 	config.MaxConns = int32(evaluate.InvariantConcurrency())
 	config.ConnConfig.Tracer = evaluate.CauseTracer{}
 	pool, err := pgxpool.NewWithConfig(ctx, config)

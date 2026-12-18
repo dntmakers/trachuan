@@ -2,23 +2,22 @@ package build
 
 import (
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
+	"danny.vn/trachuan/internal/builderurl"
 )
 
-func toolEnvironment(connection, tempDir string) ([]string, string, error) {
-	conn, err := pgx.ParseConfig(connection)
+func toolEnvironment(connection, dbName, tempDir string) ([]string, string, error) {
+	canonical, err := builderurl.Canonical(connection)
 	if err != nil {
-		return nil, "", fmt.Errorf("parse builder connection: %w", err)
+		return nil, "", err
 	}
-	u, err := url.Parse(connection)
-	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
-		return nil, "", fmt.Errorf("builder URL must be a PostgreSQL URL")
+	parts, err := builderurl.Parse(canonical)
+	if err != nil {
+		return nil, "", err
 	}
 	if tempDir != "" {
 		if !filepath.IsAbs(tempDir) || filepath.Clean(tempDir) != tempDir {
@@ -42,9 +41,17 @@ func toolEnvironment(connection, tempDir string) ([]string, string, error) {
 	if tempDir != "" {
 		env = append(env, "TMPDIR="+tempDir)
 	}
-	env = append(env, "PGHOST="+conn.Host, "PGPORT="+strconv.Itoa(int(conn.Port)), "PGUSER="+conn.User, "PGPASSWORD="+conn.Password)
-	if ssl := u.Query().Get("sslmode"); ssl != "" {
-		env = append(env, "PGSSLMODE="+ssl)
+	database := dbName
+	if database == "" {
+		database = parts.Database
 	}
-	return env, conn.Password, nil
+	env = append(env,
+		"PGHOST="+parts.Host,
+		"PGPORT="+strconv.Itoa(int(parts.Port)),
+		"PGUSER="+parts.User,
+		"PGDATABASE="+database,
+		"PGPASSWORD="+parts.Password,
+		"PGSSLMODE="+parts.SSLMode,
+	)
+	return env, parts.Password, nil
 }

@@ -8,7 +8,7 @@ import (
 )
 
 func pgDump(ctx context.Context, cfg Config, dbName, out string) error {
-	env, password, err := toolEnvironment(cfg.BuilderURL, cfg.TempDir)
+	env, password, err := toolEnvironment(cfg.BuilderURL, dbName, cfg.TempDir)
 	if err != nil {
 		return err
 	}

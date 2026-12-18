@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"io"
 	"net/netip"
-	"net/url"
 	"path/filepath"
 	"regexp"
 
+	"danny.vn/trachuan/internal/builderurl"
 	"danny.vn/trachuan/internal/frameworks/parse"
 
 	lawbuild "danny.vn/trachuan/apps/corpus/internal/stage/build"
@@ -19,30 +19,30 @@ import (
 )
 
 type frameworkDatabase struct {
-	cfg      lawbuild.Config
-	table    parse.Table
-	queryURL string
+	cfg        lawbuild.Config
+	table      parse.Table
+	queryURL   string
+	builderErr error
+	dumpErr    error
+	restoreErr error
 }
 
 func newFrameworkDatabaseWithConfig(table parse.Table, cfg build.Config) *frameworkDatabase {
-	template, dump, restore := cfg.BuilderTemplate, cfg.PgDumpPath, cfg.PgRestorePath
+	template := cfg.BuilderTemplate
 	if template == "" {
 		template = "corpus_template"
 	}
-	if dump == "" {
-		dump = "pg_dump"
-	}
-	if restore == "" {
-		restore = "pg_restore"
-	}
 	return &frameworkDatabase{
-		table:    table,
-		queryURL: cfg.QueryEmbedderURL,
+		table:      table,
+		queryURL:   cfg.QueryEmbedderURL,
+		builderErr: cfg.BuilderDatabaseErr,
+		dumpErr:    cfg.PgDumpErr,
+		restoreErr: cfg.PgRestoreErr,
 		cfg: lawbuild.Config{
 			BuilderURL: cfg.BuilderDatabaseURL,
 			Template:   template,
-			PgDump:     dump,
-			PgRestore:  restore,
+			PgDump:     cfg.PgDumpPath,
+			PgRestore:  cfg.PgRestorePath,
 			TempDir:    cfg.TempDir,
 		},
 	}
@@ -69,8 +69,17 @@ func (d *frameworkDatabase) Build(ctx context.Context, req build.DatabaseRequest
 	if !regexp.MustCompile(`^[0-9]{8}(_[0-9]{1,2})?$`).MatchString(req.Rel) || req.WorkDir == "" || req.RunID == "" {
 		return fmt.Errorf("invalid frameworks database identity")
 	}
+	if d.builderErr != nil {
+		return d.builderErr
+	}
 	if d.cfg.BuilderURL == "" {
 		return fmt.Errorf("CORPUS_BUILDER_DATABASE_URL is required")
+	}
+	if d.dumpErr != nil {
+		return d.dumpErr
+	}
+	if d.cfg.PgDump == "" {
+		return fmt.Errorf("pg_dump path is required")
 	}
 	if req.Runtime["go"] == "" || req.Runtime["golang.org/x/text"] == "" {
 		return fmt.Errorf("missing lexical runtime provenance")
@@ -106,26 +115,17 @@ func (d *frameworkDatabase) Build(ctx context.Context, req build.DatabaseRequest
 }
 
 func localFrameworkDatabase(raw string) error {
-	u, parseErr := url.Parse(raw)
-	if parseErr != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
-		return fmt.Errorf("invalid builder database URL")
-	}
-	config, err := pgx.ParseConfig(raw)
+	parts, err := builderurl.Parse(raw)
 	if err != nil {
 		return fmt.Errorf("invalid builder database URL")
 	}
-	hosts := []string{config.Host}
-	for _, fallback := range config.Fallbacks {
-		hosts = append(hosts, fallback.Host)
+	host := parts.Host
+	if host == "localhost" || filepath.IsAbs(host) {
+		return nil
 	}
-	for _, host := range hosts {
-		if host == "localhost" || filepath.IsAbs(host) {
-			continue
-		}
-		ip, err := netip.ParseAddr(host)
-		if err != nil || !ip.IsLoopback() {
-			return fmt.Errorf("builder database must use loopback or a local socket")
-		}
+	ip, parseErr := netip.ParseAddr(host)
+	if parseErr != nil || !ip.IsLoopback() {
+		return fmt.Errorf("builder database must use loopback or a local socket")
 	}
 	return nil
 }

@@ -14,14 +14,13 @@ import (
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
-func runCorrectionExport(ctx context.Context, args []string, out, errout io.Writer, table parse.Table) int {
+func runCorrectionExport(ctx context.Context, args []string, out, errout io.Writer, table parse.Table, cfg build.Config, cfgErr error) int {
 	if len(args) != 4 || args[2] != "--handoff" {
 		_, _ = fmt.Fprintln(errout, "invalid correction export arguments")
 		return 2
 	}
-	cfg, err := build.ConfigFromEnv()
-	if err != nil {
-		_, _ = fmt.Fprintln(errout, err)
+	if cfgErr != nil {
+		_, _ = fmt.Fprintln(errout, cfgErr)
 		return 1
 	}
 	prepared, err := build.PrepareConfig(cfg)
@@ -39,7 +38,7 @@ func runCorrectionExport(ctx context.Context, args []string, out, errout io.Writ
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
-	run, _, err := ocr.ExportCorrectionBatches(ctx, prepared.WorkDir, reg, args[0], args[1], args[3], agentOptions(prepared.SourceDir, prepared.TempDir, reg))
+	run, _, err := ocr.ExportCorrectionBatches(ctx, prepared.WorkDir, reg, args[0], args[1], args[3], agentOptions(prepared, reg))
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 1

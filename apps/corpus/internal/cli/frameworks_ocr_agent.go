@@ -16,13 +16,12 @@ import (
 	"danny.vn/trachuan/internal/pdftext"
 )
 
-func runAgentExport(ctx context.Context, args []string, out, errout io.Writer, table parse.Table) int {
+func runAgentExport(ctx context.Context, args []string, out, errout io.Writer, table parse.Table, cfg build.Config, cfgErr error) int {
 	if len(args) != 2 && (len(args) != 4 || args[2] != "--handoff") {
 		_, _ = fmt.Fprintln(errout, "usage: corpus frameworks ocr agent-export <code> <version> [--handoff <id>]")
 		return 2
 	}
-	cfg, err := build.ConfigFromEnv()
-	if err != nil {
+	if cfgErr != nil {
 		_, _ = fmt.Fprintln(errout, "agent export failed")
 		return 1
 	}
@@ -48,17 +47,17 @@ func runAgentExport(ctx context.Context, args []string, out, errout io.Writer, t
 			return ocr.ExportCorrectedCheckBatches(ctx, work, reg, code, version, handoff, options)
 		}
 	}
-	return executeAgentExport(ctx, prepared.WorkDir, reg, args[0], args[1], agentOptions(prepared.SourceDir, prepared.TempDir, reg), out, errout, export)
+	return executeAgentExport(ctx, prepared.WorkDir, reg, args[0], args[1], agentOptions(prepared, reg), out, errout, export)
 }
 
-func agentOptions(source, tempDir string, reg *registry.Registry) ocr.AgentExportOptions {
-	options := ocr.AgentExportOptions{Count: ocrcheck.CountPages, Renderer: &ocrcheck.PopplerRenderer{TempDir: tempDir}}
+func agentOptions(cfg build.Config, reg *registry.Registry) ocr.AgentExportOptions {
+	options := ocr.AgentExportOptions{Count: ocrcheck.CountPages, Renderer: popplerRendererFor(cfg, cfg.TempDir)}
 	options.ReadPDF = func(file registry.File) ([]byte, error) {
-		name, e := build.CheckedSourceFile(source, file.Path)
+		name, e := build.CheckedSourceFile(cfg.SourceDir, file.Path)
 		if e != nil {
 			return nil, e
 		}
-		return reg.ReadResolvedAt(source, file, name, reg.ParserTable)
+		return reg.ReadResolvedAt(cfg.SourceDir, file, name, reg.ParserTable)
 	}
 	options.Layout = func(ctx context.Context, data []byte) ([]string, error) {
 		extractor, e := pdftext.NewExtractor(ctx, pdftext.NewLimiter())

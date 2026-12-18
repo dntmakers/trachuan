@@ -50,7 +50,7 @@ func explicitFixture(t *testing.T, code, title, floorReviewer string) Config {
 		RegistryPath:       regPath,
 		FloorsPath:         floorsPath,
 		TempDir:            tmpDir,
-		BuilderDatabaseURL: "postgres://builder@127.0.0.1:5432/postgres",
+		BuilderDatabaseURL: "postgres://builder:@127.0.0.1:5432/postgres?sslmode=disable",
 		BuilderTemplate:    "invented_template",
 		PgRestorePath:      "/invented/bin/pg_restore",
 	}
@@ -239,4 +239,78 @@ func TestRunStep_RequiresExplicitConfig(t *testing.T) {
 	require.NoError(t, os.MkdirAll(base, 0700))
 	err := runStep(t.Context(), base, "snapshot", DatabaseRequest{WorkDir: work, Rel: "20990101", RunID: "invented"}, os.Getenv("FRAMEWORKS_SOURCE_DIR"), &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}})
 	require.Error(t, err)
+}
+
+func TestConfigFromEnv_SymlinkThenDotDotFollowsKernelOrder(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	realParent := filepath.Join(root, "real")
+	realSub := filepath.Join(realParent, "sub")
+	require.NoError(t, os.MkdirAll(realSub, 0700))
+	kernelBin := filepath.Join(realParent, "pg_restore")
+	lexicalBin := filepath.Join(root, "pg_restore")
+	require.NoError(t, os.WriteFile(kernelBin, []byte("#!/bin/sh\nexit 0\n"), 0700))
+	require.NoError(t, os.WriteFile(lexicalBin, []byte("#!/bin/sh\nexit 1\n"), 0700))
+	require.NoError(t, os.Symlink(realSub, filepath.Join(root, "link")))
+
+	t.Chdir(root)
+	for _, value := range []string{"link/../pg_restore", filepath.Join(root, "link") + "/../pg_restore"} {
+		t.Setenv("CORPUS_PG_RESTORE", value)
+		cfg, cfgErr := ConfigFromEnv()
+		require.NoError(t, cfgErr)
+		require.NoError(t, cfg.PgRestoreErr)
+		require.Equal(t, kernelBin, cfg.PgRestorePath, value)
+	}
+}
+
+func TestConfigFromEnv_MissingToolFailsOnlyCommandThatNeedsIt(t *testing.T) {
+	cfg := explicitFixture(t, "fw-missing", "Missing safeguard", "")
+	t.Setenv("PATH", "")
+	t.Setenv("CORPUS_PG_DUMP", "")
+	t.Setenv("CORPUS_PG_RESTORE", "")
+	t.Setenv("FRAMEWORKS_SOURCE_DIR", cfg.SourceDir)
+	t.Setenv("FRAMEWORKS_WORK_DIR", cfg.WorkDir)
+	t.Setenv("CORPUS_BUILDER_DATABASE_URL", "")
+	t.Chdir(filepath.Dir(filepath.Dir(cfg.RegistryPath)))
+
+	edgeCfg, err := ConfigFromEnv()
+	require.NoError(t, err)
+	require.Empty(t, edgeCfg.PgDumpPath)
+	require.Error(t, edgeCfg.PgDumpErr)
+	require.Empty(t, edgeCfg.PgRestorePath)
+	require.Error(t, edgeCfg.PgRestoreErr)
+	require.Empty(t, edgeCfg.PDFInfoPath)
+	require.Error(t, edgeCfg.PDFInfoErr)
+	require.Empty(t, edgeCfg.PDFToPPMPath)
+	require.Error(t, edgeCfg.PDFToPPMErr)
+
+	prepared, err := PrepareConfig(edgeCfg)
+	require.NoError(t, err)
+
+	var out bytes.Buffer
+	require.NoError(t, CheckLinks(t.Context(), &out, RunOptions{Config: prepared, ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}))
+
+	_, err = lawRestoreConfig(prepared)
+	require.NoError(t, err)
+	_, err = restoreAfterToolCheck(nil, lawRestoreToolError(prepared))(t.Context(), nil, nil, lawinput.RestoreConfig{})
+	require.ErrorIs(t, err, edgeCfg.PgRestoreErr)
+}
+
+func TestPrepareConfig_RefusesNonCanonicalBuilderURL(t *testing.T) {
+	cfg := explicitFixture(t, "fw-url", "URL safeguard", "")
+	for _, nonCanon := range []string{
+		"postgres://builder@127.0.0.1/postgres",
+		"postgres://builder@127.0.0.1:5432/postgres",
+		"postgres://builder:@127.0.0.1:5432/postgres",
+		"postgres://builder:@127.0.0.1:5432/postgres?service=x",
+	} {
+		bad := cfg
+		bad.BuilderDatabaseURL = nonCanon
+		_, err := PrepareConfig(bad)
+		require.Error(t, err, nonCanon)
+	}
+	good := cfg
+	good.BuilderDatabaseURL = "postgres://builder:@127.0.0.1:5432/postgres?sslmode=disable"
+	_, err := PrepareConfig(good)
+	require.NoError(t, err)
 }

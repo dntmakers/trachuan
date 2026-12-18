@@ -54,7 +54,7 @@ func ProofBuildFixture(ctx context.Context, rel string, cfg Config, conn *pgx.Co
 	if conn == nil {
 		return fmt.Errorf("database connection is required")
 	}
-	if cfg.isZero() {
+	if cfg.IsZero() {
 		return fmt.Errorf("build configuration is required")
 	}
 	if embedder == nil {

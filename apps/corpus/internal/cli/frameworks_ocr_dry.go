@@ -21,7 +21,7 @@ import (
 	"danny.vn/trachuan/internal/pdftext"
 )
 
-func runFrameworkOCRDry(ctx context.Context, args []string, table parse.Table) error {
+func runFrameworkOCRDry(ctx context.Context, args []string, table parse.Table, cfg build.Config, cfgErr error) error {
 	flags := flag.NewFlagSet("ocr", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	pages := flags.String("max-pages", "", "")
@@ -54,9 +54,8 @@ func runFrameworkOCRDry(ctx context.Context, args []string, table parse.Table) e
 		}
 	}
 	maxUSD := whole*1_000_000 + fraction
-	cfg, err := build.ConfigFromEnv()
-	if err != nil {
-		return fmt.Errorf("prepare OCR: %w", err)
+	if cfgErr != nil {
+		return fmt.Errorf("prepare OCR: %w", cfgErr)
 	}
 	prepared, err := build.PrepareConfig(cfg)
 	if err != nil {
@@ -75,7 +74,7 @@ func runFrameworkOCRDry(ctx context.Context, args []string, table parse.Table) e
 		defer cancel()
 		return doc.Layout()
 	}
-	return executeFrameworkOCRWithLimits(ctx, prepared.SourceDir, prepared.WorkDir, args[0], args[1], raw, ocrcheck.CountPages, layout, *dry, &ocrcheck.PopplerRenderer{TempDir: prepared.TempDir}, n, maxUSD, *retry, table)
+	return executeFrameworkOCRWithLimits(ctx, prepared.SourceDir, prepared.WorkDir, args[0], args[1], raw, ocrcheck.CountPages, layout, *dry, popplerRendererFor(prepared, prepared.TempDir), n, maxUSD, *retry, table)
 }
 
 func executeFrameworkOCRDry(ctx context.Context, source, work, code, version string, raw []byte, count func(context.Context, []byte) (int, error), layout func(context.Context, []byte) ([]string, error), table parse.Table) error {

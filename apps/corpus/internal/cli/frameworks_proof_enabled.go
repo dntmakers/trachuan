@@ -52,7 +52,7 @@ func runProofSnapshot(ctx context.Context, args []string, run func(context.Conte
 		return 1, build.ProofFailureCode(err)
 	}
 	work := resolvedWorkRoot(cfg.WorkDir)
-	options := newFrameworkBuildOptionsWithTempDir(build.NewLazyPDFRuntime(ctx), parse.Default(), resolvedTempDir(work, cfg.TempDir))
+	options := newFrameworkBuildOptionsWithConfig(build.NewLazyPDFRuntime(ctx), parse.Default(), cfg, resolvedTempDir(work, cfg.TempDir))
 	options.Config = cfg
 	options.TrialRetrieval4 = trial
 	options.LawReleases = selections

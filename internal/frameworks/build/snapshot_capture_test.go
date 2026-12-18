@@ -247,7 +247,7 @@ func testEnvConfig(sourceDir, work string) (Config, error) {
 }
 
 func withTestConfig(opts RunOptions) RunOptions {
-	if opts.Config.isZero() {
+	if opts.Config.IsZero() {
 		if cfg, err := ConfigFromEnv(); err == nil {
 			opts.Config = cfg
 		}
@@ -256,7 +256,7 @@ func withTestConfig(opts RunOptions) RunOptions {
 }
 
 func testRunStep(ctx context.Context, base, step string, request DatabaseRequest, source string, out io.Writer, embedder Embedder, database Database, options RunOptions, calibration ...CalibrationOpener) error {
-	if options.Config.isZero() {
+	if options.Config.IsZero() {
 		cfg, err := testEnvConfig(source, request.WorkDir)
 		if err != nil {
 			return err
