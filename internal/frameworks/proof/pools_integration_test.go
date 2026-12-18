@@ -67,11 +67,24 @@ func TestPoolProjectionIgnoresOrderingOnlyColumns(t *testing.T) {
 	}
 }
 
+func TestPoolProjectionDetectsMissingOrdinaryGapColumn(t *testing.T) {
+	if !poolReaderProjections(t, "")["ordinary-gap"]["quality_gap.blocks"] {
+		t.Fatal("gap projection missing")
+	}
+	mutated := poolReaderProjections(t, "ordinary-gap")
+	if !mutated["unresolved-gap"]["quality_gap.blocks"] {
+		t.Fatal("unresolved gap projection missing")
+	}
+	if mutated["ordinary-gap"]["quality_gap.blocks"] {
+		t.Fatal("removed ordinary gap column remains classified")
+	}
+}
+
 func TestPoolProjectionDetectsMissingColumn(t *testing.T) {
-	if !poolReaderProjections(t, false)["source_file.text_complete"] {
+	if !poolReaderProjections(t, "")["source"]["source_file.text_complete"] {
 		t.Fatal("original projection missing")
 	}
-	if poolReaderProjections(t, true)["source_file.text_complete"] {
+	if poolReaderProjections(t, "source")["source"]["source_file.text_complete"] {
 		t.Fatal("removed projection remains classified")
 	}
 }
@@ -186,7 +199,7 @@ func poolOnlyProjectedExpressions(projection string) string {
 	return string(out)
 }
 
-func poolReaderProjections(t *testing.T, mutate bool) map[string]bool {
+func poolReaderProjections(t *testing.T, mutate string) map[string]map[string]bool {
 	t.Helper()
 	_, file, _, ok := runtime.Caller(0)
 	if !ok {
@@ -196,7 +209,7 @@ func poolReaderProjections(t *testing.T, mutate bool) map[string]bool {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := map[string]bool{}
+	out := map[string]map[string]bool{}
 	mutations := 0
 	ast.Inspect(node, func(n ast.Node) bool {
 		literal, ok := n.(*ast.BasicLit)
@@ -207,28 +220,82 @@ func poolReaderProjections(t *testing.T, mutate bool) map[string]bool {
 		if err != nil || !strings.HasPrefix(query, "SELECT ") {
 			return true
 		}
-		if mutate && strings.Contains(query, "FROM source_file s") && strings.Contains(query, ",s.text_complete") {
+		if mutate == "source" && strings.Contains(query, "FROM source_file s") && strings.Contains(query, ",s.text_complete") {
 			query = strings.Replace(query, ",s.text_complete", "", 1)
 			mutations++
 		}
-		for column := range poolProjectionColumns(query) {
-			out[column] = true
+		if mutate == "ordinary-gap" && strings.Contains(query, "WHERE g.kind <> 'mapping_unresolved'") {
+			query = strings.Replace(query, ",g.blocks", "", 1)
+			mutations++
+		}
+		for _, branch := range strings.Split(query, " UNION ALL ") {
+			kind := poolProjectionKind(branch)
+			if kind == "" {
+				continue
+			}
+			if out[kind] == nil {
+				out[kind] = map[string]bool{}
+			}
+			for column := range poolProjectionColumns(branch) {
+				out[kind][column] = true
+			}
 		}
 		return true
 	})
-	if mutate && mutations != 1 {
+	if mutate != "" && mutations != 1 {
 		t.Fatalf("mutated %d source queries", mutations)
 	}
 	return out
 }
 
+func poolProjectionKind(query string) string {
+	switch {
+	case strings.Contains(query, "FROM body_chunk b"):
+		return "body"
+	case strings.Contains(query, "FROM public_chunk b"):
+		return "public"
+	case strings.Contains(query, "jsonb_build_array('source_file'"):
+		return "source"
+	case strings.Contains(query, "jsonb_build_array('quality_gap'"):
+		return "ordinary-gap"
+	case strings.Contains(query, "WHERE g.kind='mapping_unresolved'"):
+		return "unresolved-gap"
+	case strings.Contains(query, "FROM framework_version v JOIN framework f"):
+		return "version"
+	case strings.Contains(query, "FROM framework f"):
+		return "framework"
+	case strings.Contains(query, "FROM mapping_law_basis lb"):
+		return "law-basis"
+	case strings.Contains(query, "FROM control c JOIN framework_version v"):
+		return "control"
+	case strings.Contains(query, "FROM control_mapping m LEFT JOIN mapping_evidence e"):
+		return "mapping"
+	default:
+		return ""
+	}
+}
+
 func TestPoolSnapshot_SchemaCoverage(t *testing.T) {
 	ctx := context.Background()
 	db := poolFixture(t)
-	classified := poolReaderProjections(t, false)
+	projections := poolReaderProjections(t, "")
+	classified := map[string]bool{}
+	for _, columns := range projections {
+		for name := range columns {
+			classified[name] = true
+		}
+	}
+	kindTables := map[string][]string{
+		"framework": {"framework"}, "version": {"framework_version"}, "source": {"source_file"},
+		"ordinary-gap": {"quality_gap"}, "unresolved-gap": {"quality_gap"}, "control": {"control", "control_text"},
+		"body": {"body_chunk", "body_posting"}, "public": {"public_chunk", "public_posting"},
+		"law-basis": {"mapping_law_basis"}, "mapping": {"control_mapping", "mapping_evidence"},
+	}
 	identity := strings.Fields(`framework.id framework_version.id framework_version.supersedes_id framework_version.amends_id source_file.id source_file.version_id quality_gap.version_id control.id control.version_id control.parent_id control.supersedes_id control.amends_id control_text.control_id body_chunk.id body_chunk.version_id body_chunk.control_id public_chunk.id public_chunk.version_id public_chunk.control_id body_posting.version_id body_posting.chunk_id public_posting.version_id public_posting.chunk_id control_mapping.id control_mapping.from_version_id control_mapping.to_version_id mapping_evidence.mapping_id mapping_evidence.licensed_version_ids`)
 	binding := strings.Fields(`release.singleton release.kind release.rel release.schema_version release.dense_recipe release.chunk_recipe release.lexical_recipe release.retrieval_recipe release.snapshot_recipe release.parse_recipe release.relate_recipe release.embed_recipe release.snapshot_input_hash release.parse_input_hash release.relate_input_hash release.chunk_input_hash release.embed_input_hash release.framework_count release.version_count release.control_count release.built_at release.versions_sealed`)
+	identitySet := map[string]bool{}
 	for _, name := range identity {
+		identitySet[name] = true
 		delete(classified, name)
 	}
 	for _, group := range [][]string{identity, binding} {
@@ -250,6 +317,13 @@ func TestPoolSnapshot_SchemaCoverage(t *testing.T) {
 			t.Fatal(err)
 		}
 		name := table + "." + column
+		for kind, tables := range kindTables {
+			for _, owned := range tables {
+				if table == owned && !identitySet[name] && !projections[kind][name] {
+					t.Errorf("%s projection missing %s", kind, name)
+				}
+			}
+		}
 		if !classified[name] {
 			t.Errorf("unclassified column %s", name)
 		}
@@ -287,7 +361,7 @@ func TestPoolSnapshot_DateStyle(t *testing.T) {
 	ctx := context.Background()
 	db := poolFixture(t)
 	//nolint:misspell // Match the schema column.
-	if _, err := db.Exec(ctx, `INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,released,ordinal) VALUES (2,'alpha','2','en','free','invented','2098-12-01',1),(3,'alpha','3','en','free','invented','-infinity',1)`); err != nil {
+	if _, err := db.Exec(ctx, `INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,released,ordinal) VALUES (2,'alpha','2','en','free','invented','2098-12-01',1),(3,'alpha','3','en','free','invented','-infinity',1),(4,'alpha','4','en','free','invented','0001-01-01 BC',1)`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(ctx, `SET DateStyle = 'ISO, YMD'`); err != nil {
@@ -308,6 +382,9 @@ func TestPoolSnapshot_DateStyle(t *testing.T) {
 		if version.Key.Version == "3" && version.Released != "-infinity" {
 			t.Fatalf("undated key: %q", version.Released)
 		}
+		if version.Key.Version == "4" && version.Released != "-0001-01-01" {
+			t.Fatalf("BC date key: %q", version.Released)
+		}
 		if version.Key.Version != "3" && !poolDateLess("-infinity", version.Released) {
 			t.Fatalf("undated key sorted after %q", version.Released)
 		}
@@ -315,8 +392,42 @@ func TestPoolSnapshot_DateStyle(t *testing.T) {
 	if old.Versions[0].Released != next.Versions[0].Released {
 		t.Fatalf("date changed with DateStyle: %q != %q", old.Versions[0].Released, next.Versions[0].Released)
 	}
+	config := db.Config().Copy()
+	config.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+	simple, err := pgx.ConnectConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if closeErr := simple.Close(ctx); closeErr != nil {
+			t.Error(closeErr)
+		}
+	})
+	if _, err = simple.Exec(ctx, `SET DateStyle = 'SQL, MDY'`); err != nil {
+		t.Fatal(err)
+	}
+	simpleSnapshot, err := ReadPoolSnapshot(ctx, simple)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ComparePools(old, simpleSnapshot, nil); got != "" {
+		t.Fatalf("simple protocol changed snapshot: %q", got)
+	}
 	if got := ComparePools(old, next, nil); got != "" {
 		t.Fatalf("DateStyle changed snapshot: %q", got)
+	}
+}
+
+func TestPoolSnapshot_OrphanOwnerOutsideRoster(t *testing.T) {
+	ctx := context.Background()
+	db := poolFixture(t)
+	_, err := db.Exec(ctx, `INSERT INTO control_mapping(id,kind,from_code,from_version,from_citation,to_code,to_version,to_citation,relation,source,from_version_id,resolved) VALUES (1,'cross_version','alpha','1','A','beta','1','B','related','invented',1,false); ALTER TABLE framework_version DROP CONSTRAINT framework_version_framework_fkey; DELETE FROM framework WHERE code='alpha'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = ReadPoolSnapshot(ctx, db)
+	if !errors.Is(err, PoolMembership) {
+		t.Fatalf("owner outside roster: %v", err)
 	}
 }
 
