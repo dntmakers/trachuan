@@ -33,7 +33,7 @@ func TestPgDump_UsesZstdCustomArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 	output := filepath.Join(dir, "corpus.dump")
-	cfg := Config{BuilderURL: "postgres://localhost/postgres", PgDump: script}
+	cfg := Config{BuilderURL: "postgres://builder:secret@localhost:5432/postgres?sslmode=disable", PgDump: script}
 	if err := pgDump(context.Background(), cfg, "corpus_test", output); err != nil {
 		t.Fatal(err)
 	}

@@ -50,7 +50,7 @@ func explicitFixture(t *testing.T, code, title, floorReviewer string) Config {
 		RegistryPath:       regPath,
 		FloorsPath:         floorsPath,
 		TempDir:            tmpDir,
-		BuilderDatabaseURL: "postgres://builder:@127.0.0.1:5432/postgres?sslmode=disable",
+		BuilderDatabaseURL: "postgres://builder:secret@127.0.0.1:5432/postgres?sslmode=disable",
 		BuilderTemplate:    "invented_template",
 		PgRestorePath:      "/invented/bin/pg_restore",
 	}
@@ -233,6 +233,30 @@ func TestConfigFromEnv_ResolvesRelativeExecutablesAndURLs(t *testing.T) {
 	require.FileExists(t, cfg.PgRestorePath)
 }
 
+func TestConfigFromEnv_PopplerToolsKeepThePathHitAsFound(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	realDir := filepath.Join(root, "cellar")
+	pathDir := filepath.Join(root, "bin")
+	require.NoError(t, os.MkdirAll(realDir, 0700))
+	require.NoError(t, os.MkdirAll(pathDir, 0700))
+	for _, name := range []string{"pdfinfo", "pdftoppm", "pg_dump"} {
+		require.NoError(t, os.WriteFile(filepath.Join(realDir, name), []byte("#!/bin/sh\nexit 0\n"), 0700))
+		require.NoError(t, os.Symlink(filepath.Join(realDir, name), filepath.Join(pathDir, name)))
+	}
+	t.Setenv("PATH", pathDir)
+	t.Setenv("CORPUS_PG_DUMP", "")
+	t.Chdir(root)
+
+	cfg, err := ConfigFromEnv()
+	require.NoError(t, err)
+	require.NoError(t, cfg.PDFInfoErr)
+	require.NoError(t, cfg.PDFToPPMErr)
+	require.Equal(t, filepath.Join(pathDir, "pdfinfo"), cfg.PDFInfoPath)
+	require.Equal(t, filepath.Join(pathDir, "pdftoppm"), cfg.PDFToPPMPath)
+	require.Equal(t, filepath.Join(realDir, "pg_dump"), cfg.PgDumpPath)
+}
+
 func TestRunStep_RequiresExplicitConfig(t *testing.T) {
 	work := fixture(t)
 	base := filepath.Join(work, "20990101")
@@ -300,9 +324,10 @@ func TestPrepareConfig_RefusesNonCanonicalBuilderURL(t *testing.T) {
 	cfg := explicitFixture(t, "fw-url", "URL safeguard", "")
 	for _, nonCanon := range []string{
 		"postgres://builder@127.0.0.1/postgres",
+		"postgres://builder:@127.0.0.1:5432/postgres?sslmode=disable",
 		"postgres://builder@127.0.0.1:5432/postgres",
-		"postgres://builder:@127.0.0.1:5432/postgres",
-		"postgres://builder:@127.0.0.1:5432/postgres?service=x",
+		"postgres://builder:secret@127.0.0.1:5432/postgres",
+		"postgres://builder:secret@127.0.0.1:5432/postgres?service=x",
 	} {
 		bad := cfg
 		bad.BuilderDatabaseURL = nonCanon
@@ -310,7 +335,7 @@ func TestPrepareConfig_RefusesNonCanonicalBuilderURL(t *testing.T) {
 		require.Error(t, err, nonCanon)
 	}
 	good := cfg
-	good.BuilderDatabaseURL = "postgres://builder:@127.0.0.1:5432/postgres?sslmode=disable"
+	good.BuilderDatabaseURL = "postgres://builder:secret@127.0.0.1:5432/postgres?sslmode=disable"
 	_, err := PrepareConfig(good)
 	require.NoError(t, err)
 }

@@ -189,12 +189,12 @@ func (r *Runner) run(ctx context.Context, docs []Document, o Options) (Summary, 
 		var preflightErr error
 		if v, _ := o.version(); v.directOnly {
 			if r.JPEGRenderer == nil {
-				r.JPEGRenderer = &PopplerRenderer{}
+				return summary, ErrRendererUnset
 			}
 			preflightErr = r.JPEGRenderer.Preflight(ctx)
 		} else {
 			if r.Renderer == nil {
-				r.Renderer = &PopplerRenderer{}
+				return summary, ErrRendererUnset
 			}
 			preflightErr = r.Renderer.Preflight(ctx)
 		}

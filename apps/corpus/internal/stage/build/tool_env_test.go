@@ -40,7 +40,7 @@ func TestTools_SetChildTMPDIRFromConfig(t *testing.T) {
 	dumpHash := fmt.Sprintf("%x", sha256.Sum256(dumpContent))
 
 	cfg := Config{
-		BuilderURL: "postgres://builder@127.0.0.1/postgres?sslmode=disable",
+		BuilderURL: "postgres://builder:secret@127.0.0.1:5432/postgres?sslmode=disable",
 		PgDump:     dumpScript,
 		PgRestore:  restoreScript,
 		TempDir:    childTmp,
@@ -75,7 +75,6 @@ func TestToolEnvironment_MatchesPgxUnderConflictingParentPGVars(t *testing.T) {
 	t.Setenv("PGPASSWORD", "conflictpass")
 	t.Setenv("PGSSLMODE", "require")
 	t.Setenv("PGDATABASE", "conflictdb")
-	t.Setenv("PGAPPNAME", "leaked_app")
 
 	parsed, err := builderurl.ConnConfig(canon)
 	require.NoError(t, err)
@@ -125,5 +124,16 @@ func TestToolEnvironment_MatchesPgxUnderConflictingParentPGVars(t *testing.T) {
 			"PGPASSWORD": "edgesec",
 			"PGSSLMODE":  "disable",
 		}, got, filepath.Base(tc.file))
+	}
+}
+
+func TestToolEnvironment_RefusesPGSettingsPgxAndLibpqReadOutsideTheURL(t *testing.T) {
+	canon := "postgres://edgeuser:edgesec@127.0.0.1:5439/postgres?sslmode=disable"
+	for _, name := range []string{"PGSERVICE", "PGPASSFILE", "PGSSLROOTCERT", "PGAPPNAME"} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(name, "/nonexistent/value")
+			_, _, err := toolEnvironment(canon, "", "")
+			require.Error(t, err)
+		})
 	}
 }

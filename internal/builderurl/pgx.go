@@ -8,6 +8,9 @@ import (
 )
 
 func ConnConfig(raw string) (*pgx.ConnConfig, error) {
+	if _, err := readEnv(); err != nil {
+		return nil, err
+	}
 	if _, err := Parse(raw); err != nil {
 		return nil, err
 	}
@@ -19,6 +22,9 @@ func ConnConfig(raw string) (*pgx.ConnConfig, error) {
 }
 
 func PoolConfig(raw string) (*pgxpool.Config, error) {
+	if _, err := readEnv(); err != nil {
+		return nil, err
+	}
 	if _, err := Parse(raw); err != nil {
 		return nil, err
 	}

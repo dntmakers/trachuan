@@ -1,22 +1,30 @@
 package builderurl
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
 
-func isolatePGEnv(t *testing.T) {
+var pgEnvNames = []string{
+	"PGHOST", "PGPORT", "PGDATABASE", "PGUSER", "PGPASSWORD", "PGPASSFILE", "PGAPPNAME", "PGCONNECT_TIMEOUT", "PGSSLMODE",
+	"PGSSLKEY", "PGSSLCERT", "PGSSLCERTMODE", "PGSSLSNI", "PGSSLROOTCERT", "PGSSLPASSWORD", "PGSSLNEGOTIATION",
+	"PGTARGETSESSIONATTRS", "PGSERVICE", "PGSERVICEFILE", "PGTZ", "PGOPTIONS", "PGMINPROTOCOLVERSION", "PGMAXPROTOCOLVERSION",
+	"PGCHANNELBINDING", "PGREQUIREAUTH",
+}
+
+func clearPGEnv(t *testing.T) {
 	t.Helper()
-	for _, name := range []string{"PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGDATABASE", "PGSSLMODE", "PGSERVICE", "PGSERVICEFILE", "PGAPPNAME"} {
+	for _, name := range pgEnvNames {
 		t.Setenv(name, "")
+		require.NoError(t, os.Unsetenv(name))
 	}
-	t.Setenv("PGPASSFILE", filepath.Join(t.TempDir(), "absent"))
 }
 
 func TestCanonical_FillsEdgeDefaultsOnceAndIsIdempotent(t *testing.T) {
-	isolatePGEnv(t)
+	clearPGEnv(t)
 	t.Setenv("PGPORT", "5439")
 	t.Setenv("PGUSER", "edgeuser")
 	t.Setenv("PGPASSWORD", "edgesec")
@@ -35,14 +43,13 @@ func TestCanonical_FillsEdgeDefaultsOnceAndIsIdempotent(t *testing.T) {
 	require.Equal(t, canon, again)
 
 	t.Setenv("PGSSLMODE", "")
-	t.Setenv("PGPASSWORD", "")
 	defaultSSL, err := Canonical("postgres://127.0.0.1/postgres")
 	require.NoError(t, err)
-	require.Equal(t, "postgres://otheruser:@127.0.0.1:6543/postgres?sslmode=prefer", defaultSSL)
+	require.Equal(t, "postgres://otheruser:othersec@127.0.0.1:6543/postgres?sslmode=prefer", defaultSSL)
 }
 
 func TestCanonical_Forms(t *testing.T) {
-	isolatePGEnv(t)
+	clearPGEnv(t)
 	for _, tc := range []struct{ raw, want string }{
 		{"postgresql://u:p@localhost:5432/db?sslmode=disable", "postgres://u:p@localhost:5432/db?sslmode=disable"},
 		{"postgres://u:p@[::1]:5433/db?sslmode=disable", "postgres://u:p@[::1]:5433/db?sslmode=disable"},
@@ -60,7 +67,7 @@ func TestCanonical_Forms(t *testing.T) {
 }
 
 func TestCanonical_Refusals(t *testing.T) {
-	isolatePGEnv(t)
+	clearPGEnv(t)
 	for _, bad := range []string{
 		"",
 		"mysql://u:p@127.0.0.1:3306/db",
@@ -70,8 +77,31 @@ func TestCanonical_Refusals(t *testing.T) {
 		"postgres://u:p@127.0.0.1:5432/postgres?servicefile=/tmp/svc",
 		"postgres://u:p@127.0.0.1:5432/postgres?passfile=/tmp/pgpass",
 		"postgres://u:p@127.0.0.1:5432/postgres?sslmode=bogus",
+		"postgres://u:p@127.0.0.1:5432/postgres?sslmode=",
+		"postgres://u:p@127.0.0.1:5432/postgres?SSLMode=require",
+		"postgres://u:p@127.0.0.1:5432/postgres?SSLMODE=require",
+		"postgres://u:p@127.0.0.1:5432/postgres?Application_Name=x&sslmode=disable",
+		"postgres://u:@127.0.0.1:5432/postgres?sslmode=disable",
+		"postgres://u@127.0.0.1:5432/postgres?sslmode=disable",
+		"postgres://u:p@127.0.0.1:5432/a/b?sslmode=disable",
+		"postgres://u:p@127.0.0.1:5432/a%2Fb?sslmode=disable",
 	} {
 		_, err := Canonical(bad)
 		require.Error(t, err, bad)
 	}
+}
+
+func TestCanonical_RefusesMissingPasswordWithoutReadingPasswordFiles(t *testing.T) {
+	clearPGEnv(t)
+	home := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".pgpass"), []byte("*:*:*:*:filesecret\n"), 0o600))
+	t.Setenv("HOME", home)
+	_, err := Canonical("postgres://u@127.0.0.1:5432/db?sslmode=disable")
+	require.Error(t, err)
+	_, err = Canonical("postgres://u:@127.0.0.1:5432/db?sslmode=disable")
+	require.Error(t, err)
+	t.Setenv("PGPASSWORD", "envsec")
+	got, err := Canonical("postgres://u@127.0.0.1:5432/db?sslmode=disable")
+	require.NoError(t, err)
+	require.Equal(t, "postgres://u:envsec@127.0.0.1:5432/db?sslmode=disable", got)
 }

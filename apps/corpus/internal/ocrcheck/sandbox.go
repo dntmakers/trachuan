@@ -24,12 +24,14 @@ func rendererConfiguration() error {
 	return fmt.Errorf("OCR renderer configuration requires trusted Poppler tools and an enforceable macOS sandbox")
 }
 
+var ErrRendererUnset = fmt.Errorf("OCR renderer is not configured: %w", rendererConfiguration())
+
 func trustedPopplerInput(path string) bool {
 	switch filepath.Dir(path) {
 	case "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin":
 		return true
 	}
-	return strings.HasPrefix(path, "/opt/homebrew/Cellar/") || strings.HasPrefix(path, "/usr/local/Cellar/")
+	return false
 }
 
 func discoverTools(goos string, lookPath func(string) (string, error), stat func(string) (os.FileInfo, error)) (*popplerTools, error) {
@@ -61,27 +63,28 @@ func discoverTools(goos string, lookPath func(string) (string, error), stat func
 	return tools, nil
 }
 
+func (p *PopplerRenderer) lookupTool(name string) (string, error) {
+	switch name {
+	case "pdfinfo":
+		if p.PDFInfoErr != nil {
+			return "", p.PDFInfoErr
+		}
+		return p.PDFInfoPath, nil
+	case "pdftoppm":
+		if p.PDFToPPMErr != nil {
+			return "", p.PDFToPPMErr
+		}
+		return p.PDFToPPMPath, nil
+	default:
+		return "", rendererConfiguration()
+	}
+}
+
 func (p *PopplerRenderer) Preflight(ctx context.Context) error {
 	if p.tools != nil {
 		return nil
 	}
-	lookup := func(name string) (string, error) {
-		switch name {
-		case "pdfinfo":
-			if p.PDFInfoErr != nil {
-				return "", p.PDFInfoErr
-			}
-			return p.PDFInfoPath, nil
-		case "pdftoppm":
-			if p.PDFToPPMErr != nil {
-				return "", p.PDFToPPMErr
-			}
-			return p.PDFToPPMPath, nil
-		default:
-			return "", rendererConfiguration()
-		}
-	}
-	tools, err := discoverTools(runtime.GOOS, lookup, os.Stat)
+	tools, err := discoverTools(runtime.GOOS, p.lookupTool, os.Stat)
 	if err != nil {
 		return err
 	}

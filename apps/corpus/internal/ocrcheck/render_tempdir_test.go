@@ -61,8 +61,12 @@ func TestPopplerRenderer_UsesExplicitTempDir(t *testing.T) {
 func TestPopplerRenderer_PreflightAndVersionsUseExplicitTempDirAndEmptyPATH(t *testing.T) {
 	sentinel := errors.New("edge pdfinfo lookup failed")
 	rErr := &PopplerRenderer{PDFInfoErr: sentinel, TempDir: t.TempDir()}
-	if err := rErr.Preflight(context.Background()); !errors.Is(err, sentinel) {
-		t.Fatalf("Preflight with PDFInfoErr = %v, want %v", err, sentinel)
+	sandbox, err := os.Stat(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = discoverTools("darwin", rErr.lookupTool, func(string) (os.FileInfo, error) { return executableInfo{sandbox}, nil }); !errors.Is(err, sentinel) {
+		t.Fatalf("discoverTools with PDFInfoErr = %v, want %v", err, sentinel)
 	}
 
 	if runtime.GOOS != "darwin" {
@@ -75,14 +79,6 @@ func TestPopplerRenderer_PreflightAndVersionsUseExplicitTempDirAndEmptyPATH(t *t
 	ppmPath, err := exec.LookPath("pdftoppm")
 	if err != nil {
 		t.Skip("pdftoppm unavailable")
-	}
-	infoPath, err = filepath.EvalSymlinks(infoPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ppmPath, err = filepath.EvalSymlinks(ppmPath)
-	if err != nil {
-		t.Fatal(err)
 	}
 
 	base, err := filepath.EvalSymlinks(t.TempDir())

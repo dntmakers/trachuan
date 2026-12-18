@@ -60,7 +60,7 @@ func Parse(raw string) (Parts, error) {
 		return Parts{}, errors.New("builder URL missing user")
 	}
 	password, hasPassword := u.User.Password()
-	if !hasPassword {
+	if !hasPassword || password == "" {
 		return Parts{}, errors.New("builder URL missing password")
 	}
 	database := strings.TrimPrefix(u.Path, "/")
@@ -69,7 +69,10 @@ func Parse(raw string) (Parts, error) {
 	}
 	query := u.Query()
 	for k := range query {
-		switch strings.ToLower(k) {
+		if k != strings.ToLower(k) {
+			return Parts{}, fmt.Errorf("builder URL parameter %s must be lowercase", k)
+		}
+		switch k {
 		case "service", "servicefile", "passfile", "user", "password", "dbname", "database":
 			return Parts{}, fmt.Errorf("builder URL parameter %s not allowed", k)
 		}

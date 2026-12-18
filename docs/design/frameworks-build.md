@@ -259,13 +259,17 @@ Every per-build path and setting is read once at the CLI edge, and nothing
 changes the process environment; only process-wide read-only values such as the
 account home, `CORPUS_COSIGN`, API keys and the `pdftotext` found on `PATH` are
 read where used. The edge resolves each PostgreSQL and Poppler tool to an
-absolute path, and makes the builder URL canonical: one host with explicit port,
-user, password, database and `sslmode`, so every later parse and child agrees
-whatever its environment. Each child process gets `TMPDIR` under
-`FRAMEWORKS_WORK_DIR` and its connection settings through its own environment,
-never inherited `PG*` variables. The command disables core dumps for itself and
-its children and sets the process umask to `0077` before any work, so private
-files and directories are created `0600` and `0700` whatever the caller's umask.
+absolute path; a Poppler tool must be found in a Homebrew or system `bin`
+directory before its link is followed. The edge makes the builder URL canonical:
+one host with explicit port, user, non-empty password, database and `sslmode`,
+with lowercase parameters only. Every builder connection refuses an environment
+that sets any other `PG*` setting the driver reads, such as a service, password
+file or TLS file, so every later parse and child agrees. Each child process gets
+`TMPDIR` under `FRAMEWORKS_WORK_DIR` and its connection settings through its own
+environment, never inherited `PG*` variables. The command disables core dumps
+for itself and its children and sets the process umask to `0077` before any
+work, so private files and directories are created `0600` and `0700` whatever
+the caller's umask.
 
 Gaps and the signing evidence are in
 [gaps and signing](frameworks-build-signing.md).

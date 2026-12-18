@@ -69,10 +69,10 @@ func TestLocalCommands_RealGateRefusesMalformedApprovals(t *testing.T) {
 	}
 	commands := map[string]func() error{
 		"edition": func() error {
-			return RunWithLocalGate(context.Background(), []string{"alpha", "1"}, &bytes.Buffer{}, nil, table, gate)
+			return RunWithLocalGate(context.Background(), testConfig(t), []string{"alpha", "1"}, &bytes.Buffer{}, nil, table, gate)
 		},
 		"edges": func() error {
-			return RunWithLocalGate(context.Background(), []string{"edges"}, &bytes.Buffer{}, nil, table, gate)
+			return RunWithLocalGate(context.Background(), testConfig(t), []string{"edges"}, &bytes.Buffer{}, nil, table, gate)
 		},
 		"import-titles": func() error {
 			cfg, err := build.ConfigFromEnv()

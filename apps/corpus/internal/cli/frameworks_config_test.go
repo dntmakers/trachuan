@@ -36,7 +36,7 @@ func TestFrameworkChildEnv_SetsTempDirWithoutMutatingParent(t *testing.T) {
 
 func TestFrameworkDatabase_UsesConfigPgRestoreNotEnv(t *testing.T) {
 	cfg := build.Config{
-		BuilderDatabaseURL: "postgres://builder:@127.0.0.1:5432/postgres?sslmode=disable",
+		BuilderDatabaseURL: "postgres://builder:secret@127.0.0.1:5432/postgres?sslmode=disable",
 		BuilderTemplate:    "invented_template",
 		PgDumpPath:         "/explicit/pg_dump",
 		PgRestorePath:      "/explicit/pg_restore",
@@ -98,7 +98,7 @@ func TestFrameworkDatabase_MissingToolReturnsConfigError(t *testing.T) {
 	dumpErr := errors.New("edge pg_dump lookup failed")
 	restoreErr := errors.New("edge pg_restore lookup failed")
 	cfg := build.Config{
-		BuilderDatabaseURL: "postgres://builder:@127.0.0.1:5432/postgres?sslmode=disable",
+		BuilderDatabaseURL: "postgres://builder:secret@127.0.0.1:5432/postgres?sslmode=disable",
 		PgDumpErr:          dumpErr,
 		PgRestoreErr:       restoreErr,
 		TempDir:            t.TempDir(),

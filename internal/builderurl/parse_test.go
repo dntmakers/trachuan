@@ -12,7 +12,6 @@ func TestParse_AcceptsCanonical(t *testing.T) {
 		want Parts
 	}{
 		{"postgres://u:p@127.0.0.1:5432/db?sslmode=disable", Parts{"127.0.0.1", 5432, "u", "p", "db", "disable"}},
-		{"postgres://u:@localhost:5433/db?sslmode=prefer", Parts{"localhost", 5433, "u", "", "db", "prefer"}},
 		{"postgres://u:p@[::1]:5432/db?sslmode=verify-full", Parts{"::1", 5432, "u", "p", "db", "verify-full"}},
 		{"postgres://u:p@/db?host=%2Fprivate%2Ftmp&port=5432&sslmode=disable", Parts{"/private/tmp", 5432, "u", "p", "db", "disable"}},
 	} {
@@ -43,6 +42,7 @@ func TestParse_RefusesNonCanonical(t *testing.T) {
 		"postgres://u:p@127.0.0.1:5432/db?sslmode=disable&user=other",
 		"postgres://u:p@127.0.0.1:5432/db?sslmode=disable&application_name=x",
 		"postgres://u:p@127.0.0.1:05432/db?sslmode=disable",
+		"postgres://u:@127.0.0.1:5432/db?sslmode=disable",
 	} {
 		_, err := Parse(raw)
 		require.Error(t, err, raw)

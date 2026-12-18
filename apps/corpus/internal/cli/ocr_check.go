@@ -100,6 +100,7 @@ type checkGuard interface {
 type checkDependencies struct {
 	renderer ocrcheck.Renderer
 	jpeg     ocrcheck.JPEGRenderer
+	config   func() (fwbuild.Config, error)
 }
 
 func runOCRCheck(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -159,14 +160,16 @@ func (deps checkDependencies) run(ctx context.Context, args []string, stdout, st
 	}
 	renderer, jpegRenderer := deps.renderer, deps.jpeg
 	if renderer == nil || jpegRenderer == nil {
-		if fwCfg, cfgErr := fwbuild.ConfigFromEnv(); cfgErr == nil {
-			poppler := popplerRendererFor(fwCfg, "")
-			if renderer == nil {
-				renderer = poppler
-			}
-			if jpegRenderer == nil {
-				jpegRenderer = poppler
-			}
+		poppler, rendererErr := edgePoppler(deps.config)
+		if rendererErr != nil {
+			_, _ = fmt.Fprintln(stderr, rendererErr)
+			return 1
+		}
+		if renderer == nil {
+			renderer = poppler
+		}
+		if jpegRenderer == nil {
+			jpegRenderer = poppler
 		}
 	}
 	runner := ocrcheck.Runner{Contract: inv, Renderer: renderer, JPEGRenderer: jpegRenderer, Repository: ocrcheck.NewGuardedDatabase(env.db, env.root, guard), LoadDocuments: func(ctx context.Context) ([]ocrcheck.Document, error) {

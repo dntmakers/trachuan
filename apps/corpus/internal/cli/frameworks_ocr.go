@@ -21,6 +21,24 @@ func popplerRendererFor(cfg build.Config, tempDir string) *ocrcheck.PopplerRende
 	}
 }
 
+func (deps frameworkBuildDeps) edgeConfig() (build.Config, error) {
+	if deps.config.IsZero() && deps.configErr == nil {
+		return build.ConfigFromEnv()
+	}
+	return deps.config, deps.configErr
+}
+
+func edgePoppler(load func() (build.Config, error)) (*ocrcheck.PopplerRenderer, error) {
+	if load == nil {
+		load = build.ConfigFromEnv
+	}
+	cfg, err := load()
+	if err != nil {
+		return nil, fmt.Errorf("OCR renderer configuration: %w", err)
+	}
+	return popplerRendererFor(cfg, ""), nil
+}
+
 func runFrameworksOCR(ctx context.Context, args []string, errout io.Writer, table parse.Table, cfg build.Config, cfgErr error) int {
 	var err error
 	switch {

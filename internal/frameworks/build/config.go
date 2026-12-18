@@ -74,10 +74,10 @@ func ConfigFromEnv() (Config, error) {
 	if rawBuilder := os.Getenv("CORPUS_BUILDER_DATABASE_URL"); rawBuilder != "" {
 		builderURL, builderErr = builderurl.Canonical(rawBuilder)
 	}
-	pgDumpPath, pgDumpErr := resolveExecutable(realCwd, os.Getenv("CORPUS_PG_DUMP"), "pg_dump")
-	pgRestorePath, pgRestoreErr := resolveExecutable(realCwd, os.Getenv("CORPUS_PG_RESTORE"), "pg_restore")
-	pdfInfoPath, pdfInfoErr := resolveExecutable(realCwd, "", "pdfinfo")
-	pdfToPPMPath, pdfToPPMErr := resolveExecutable(realCwd, "", "pdftoppm")
+	pgDumpPath, pgDumpErr := resolveExecutable(realCwd, os.Getenv("CORPUS_PG_DUMP"), "pg_dump", true)
+	pgRestorePath, pgRestoreErr := resolveExecutable(realCwd, os.Getenv("CORPUS_PG_RESTORE"), "pg_restore", true)
+	pdfInfoPath, pdfInfoErr := resolveExecutable(realCwd, "", "pdfinfo", false)
+	pdfToPPMPath, pdfToPPMErr := resolveExecutable(realCwd, "", "pdftoppm", false)
 	return Config{
 		SourceDir:          resolvePathFromDir(realCwd, os.Getenv("FRAMEWORKS_SOURCE_DIR")),
 		WorkDir:            resolvePathFromDir(realCwd, os.Getenv("FRAMEWORKS_WORK_DIR")),
@@ -99,7 +99,7 @@ func ConfigFromEnv() (Config, error) {
 	}, nil
 }
 
-func resolveExecutable(cwd, value, fallback string) (string, error) {
+func resolveExecutable(cwd, value, fallback string, followLinks bool) (string, error) {
 	if value == "" {
 		value = fallback
 	}
@@ -122,13 +122,17 @@ func resolveExecutable(cwd, value, fallback string) (string, error) {
 			candidate = resolvePathFromDir(cwd, candidate)
 		}
 	}
-	resolved, err := filepath.EvalSymlinks(candidate)
-	if err != nil {
-		return "", fmt.Errorf("resolve executable %s: %w", value, err)
-	}
-	resolved, err = filepath.Abs(resolved)
-	if err != nil {
-		return "", fmt.Errorf("resolve executable %s: %w", value, err)
+	resolved := filepath.Clean(candidate)
+	if followLinks {
+		var err error
+		resolved, err = filepath.EvalSymlinks(candidate)
+		if err != nil {
+			return "", fmt.Errorf("resolve executable %s: %w", value, err)
+		}
+		resolved, err = filepath.Abs(resolved)
+		if err != nil {
+			return "", fmt.Errorf("resolve executable %s: %w", value, err)
+		}
 	}
 	info, err := os.Stat(resolved)
 	if err != nil || info.IsDir() || info.Mode().Perm()&0111 == 0 {

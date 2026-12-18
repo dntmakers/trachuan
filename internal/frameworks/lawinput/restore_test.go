@@ -197,3 +197,20 @@ func TestBuildProjection_ErrorsExcludeLawText(t *testing.T) {
 		t.Fatalf("error leaked law text: %v", err)
 	}
 }
+
+func TestRestore_RefusesMissingPgRestoreWithoutDefaultingToPATH(t *testing.T) {
+	ctx := context.Background()
+	v := syntheticVerifiedInMemory(t)
+	target := []Target{{DocumentKey: "vn:vbpl:1", Anchor: "dieu-5"}}
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := NewRestoreConfig("postgres://192.0.2.1/postgres", "", "", dir)
+	if cfg.PgRestore != "" {
+		t.Fatalf("NewRestoreConfig defaulted PgRestore to %q", cfg.PgRestore)
+	}
+	if _, err = Restore(ctx, v, target, cfg); !errors.Is(err, errMissingPgRestore) {
+		t.Fatalf("Restore without pg_restore: got %v, want %v", err, errMissingPgRestore)
+	}
+}

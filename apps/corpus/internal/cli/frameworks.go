@@ -105,7 +105,8 @@ func IsFrameworksProof(args []string) bool {
 
 func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Writer, deps frameworkBuildDeps) int {
 	if IsFrameworksProof(args) {
-		return runFrameworkProof(ctx, args, out, errout)
+		cfg, cfgErr := deps.edgeConfig()
+		return runFrameworkProof(ctx, args, cfg, cfgErr)
 	}
 	isBuild := len(args) > 0 && args[0] == "build"
 	if isBuild {
@@ -121,10 +122,7 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 	if (isBuild || isOCR) && !isChild {
 		return runFrameworkIsolated(ctx, args, out, errout)
 	}
-	cfg, cfgErr := deps.config, deps.configErr
-	if cfg.IsZero() && cfgErr == nil {
-		cfg, cfgErr = build.ConfigFromEnv()
-	}
+	cfg, cfgErr := deps.edgeConfig()
 	childErrout := errout
 	work := resolvedWorkRoot(cfg.WorkDir)
 	if isChild {
@@ -172,7 +170,7 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 		if runExport == nil {
 			runExport = frameworkexport.Export
 		}
-		return runFrameworksExportWith(ctx, args[1:], errout, runExport)
+		return runFrameworksExportWith(ctx, args[1:], errout, cfg, cfgErr, runExport)
 	}
 	runtime := build.NewLazyPDFRuntime(ctx)
 	tempDir := resolvedTempDir(work, cfg.TempDir)
@@ -236,7 +234,11 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 		})
 	}
 	if len(args) == 1 && args[0] == "edges" || len(args) == 2 && args[0] != "build" && args[0] != "release-row" && args[0] != "embed" {
-		if err := frameworkcommand.RunWithLocalGate(ctx, args, out, runtime, deps.table, localGate); err != nil {
+		if cfgErr != nil {
+			_, _ = fmt.Fprintln(errout, cfgErr)
+			return 1
+		}
+		if err := frameworkcommand.RunWithLocalGate(ctx, cfg, args, out, runtime, deps.table, localGate); err != nil {
 			if diagnostic, ok := err.(interface{ PrivateDiagnostic() string }); ok {
 				_ = writeFrameworkDiagnostics(work, []byte(diagnostic.PrivateDiagnostic()+"\n"))
 			}
