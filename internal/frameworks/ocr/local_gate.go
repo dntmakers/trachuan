@@ -12,11 +12,12 @@ import (
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
-func (s CaptureService) LocalGate(ctx context.Context, reg *registry.Registry, count func(context.Context, []byte) (int, error), extractor build.PDFExtractor) (map[EditionKey]GateDecision, error) {
-	source, work, err := build.PrepareSafety()
+func (s CaptureService) LocalGate(ctx context.Context, cfg build.Config, reg *registry.Registry, count func(context.Context, []byte) (int, error), extractor build.PDFExtractor) (map[EditionKey]GateDecision, error) {
+	prepared, err := build.PrepareConfig(cfg)
 	if err != nil {
 		return nil, err
 	}
+	source, work := prepared.SourceDir, prepared.WorkDir
 	home, err := accountHome()
 	if err != nil {
 		return nil, err

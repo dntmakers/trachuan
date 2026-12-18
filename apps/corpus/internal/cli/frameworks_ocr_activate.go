@@ -14,17 +14,21 @@ import (
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
-func runFrameworkOCRActivate(ctx context.Context, args []string, out, errout io.Writer, table parse.Table) int {
+func runFrameworkOCRActivate(ctx context.Context, args []string, out, errout io.Writer, table parse.Table, cfg build.Config, cfgErr error) int {
 	if len(args) != 2 {
 		_, _ = fmt.Fprintln(errout, "usage: corpus frameworks ocr-activate <code> <version>")
 		return 2
 	}
-	_, work, err := build.PrepareSafety()
+	if cfgErr != nil {
+		_, _ = fmt.Fprintln(errout, "OCR activation failed")
+		return 1
+	}
+	prepared, err := build.PrepareConfig(cfg)
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, "OCR activation failed")
 		return 1
 	}
-	raw, err := os.ReadFile("sources/frameworks.yaml")
+	raw, err := os.ReadFile(prepared.RegistryPath)
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, "OCR activation failed")
 		return 1
@@ -34,7 +38,7 @@ func runFrameworkOCRActivate(ctx context.Context, args []string, out, errout io.
 		_, _ = fmt.Fprintln(errout, "OCR activation failed")
 		return 1
 	}
-	return executeFrameworkOCRActivate(ctx, work, reg, args, os.Getenv("OPENAI_API_KEY"), out, errout, ocr.ActivateOpenAIEdition)
+	return executeFrameworkOCRActivate(ctx, prepared.WorkDir, reg, args, os.Getenv("OPENAI_API_KEY"), out, errout, ocr.ActivateOpenAIEdition)
 }
 
 func executeFrameworkOCRActivate(ctx context.Context, work string, reg *registry.Registry, args []string, key string, out, errout io.Writer, activate func(context.Context, string, *registry.Registry, string, string, string) (ocr.OpenAIActivationResult, error)) int {

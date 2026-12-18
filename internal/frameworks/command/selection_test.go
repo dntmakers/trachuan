@@ -90,7 +90,7 @@ func TestEntryPointsUseSelectedSource(t *testing.T) {
 	for _, args := range [][]string{{"alpha", "1.0"}, {"edges"}} {
 		t.Run(strings.Join(args, "-"), func(t *testing.T) {
 			var out bytes.Buffer
-			if err := RunWithOptions(context.Background(), args, &out, nil, table); err != nil {
+			if err := RunWithOptions(context.Background(), testConfig(t), args, &out, nil, table); err != nil {
 				t.Fatalf("selected source failed: %v", err)
 			}
 			want := ""

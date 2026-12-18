@@ -80,7 +80,7 @@ func TestLocalOCRBlockedDiagnostic(t *testing.T) {
 		return map[build.OCREditionKey]build.OCRGateDecision{}, nil
 	}
 	var out bytes.Buffer
-	if err := RunWithLocalGate(context.Background(), []string{"alpha", "1"}, &out, nil, table, gate); err != nil {
+	if err := RunWithLocalGate(context.Background(), testConfig(t), []string{"alpha", "1"}, &out, nil, table, gate); err != nil {
 		t.Fatal(err)
 	}
 	if out.String() != "ocr_blocked\n" {
@@ -91,7 +91,7 @@ func TestLocalOCRBlockedDiagnostic(t *testing.T) {
 		t.Fatal(err)
 	}
 	out.Reset()
-	licensedErr := RunWithLocalGate(context.Background(), []string{"alpha", "1"}, &out, nil, table, gate)
+	licensedErr := RunWithLocalGate(context.Background(), testConfig(t), []string{"alpha", "1"}, &out, nil, table, gate)
 	if licensedErr == nil || licensedErr.Error() != "frameworks command failed" || out.Len() != 0 {
 		t.Fatalf("licensed blocked diagnostic: output %q, error %v", out.String(), licensedErr)
 	}
@@ -118,18 +118,18 @@ func TestLocalOCRBlockedDiagnostic(t *testing.T) {
 		return nil, nil
 	}
 	out.Reset()
-	if err := RunWithLocalGate(context.Background(), []string{"alpha", "1"}, &out, nil, table, selectedGate); err != nil || out.String() != "ocr_blocked\n" {
+	if err := RunWithLocalGate(context.Background(), testConfig(t), []string{"alpha", "1"}, &out, nil, table, selectedGate); err != nil || out.String() != "ocr_blocked\n" {
 		t.Fatalf("selected diagnostic: output %q, error %v", out.String(), err)
 	}
 	if err := os.WriteFile("sources/frameworks.yaml", []byte(terms+reg), 0600); err != nil {
 		t.Fatal(err)
 	}
 	out.Reset()
-	if err := RunWithLocalGate(context.Background(), []string{"alpha", "1"}, &out, nil, table, gate); err != nil || out.String() != "ocr_blocked\n" {
+	if err := RunWithLocalGate(context.Background(), testConfig(t), []string{"alpha", "1"}, &out, nil, table, gate); err != nil || out.String() != "ocr_blocked\n" {
 		t.Fatalf("unapproved terms: output %q, error %v", out.String(), err)
 	}
 	out.Reset()
-	if err := RunWithLocalGate(context.Background(), []string{"edges"}, &out, nil, table, gate); err != nil {
+	if err := RunWithLocalGate(context.Background(), testConfig(t), []string{"edges"}, &out, nil, table, gate); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -176,7 +176,7 @@ func TestLocalOCREdgesRemainUnresolved(t *testing.T) {
 		return nil, nil
 	}}
 	var out bytes.Buffer
-	if err := edgeStatsWithGate(context.Background(), reg, &out, nil, table, nil); err != nil {
+	if err := edgeStatsWithGate(context.Background(), testConfig(t), reg, &out, nil, table, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "unresolved: 1\n") || !strings.Contains(out.String(), "resolved: 0\n") {

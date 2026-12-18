@@ -4,8 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
-	"os"
 
+	"danny.vn/trachuan/internal/builderurl"
 	"danny.vn/trachuan/internal/frameworks/parse"
 
 	"danny.vn/trachuan/internal/embedding"
@@ -18,7 +18,14 @@ import (
 )
 
 func newFrameworkQueryEmbedder() (retrieval.Embedder, error) {
-	address := os.Getenv("CORPUS_QUERY_EMBEDDER_URL")
+	cfg, err := build.ConfigFromEnv()
+	if err != nil {
+		return nil, err
+	}
+	return newFrameworkQueryEmbedderWithURL(cfg.QueryEmbedderURL)
+}
+
+func newFrameworkQueryEmbedderWithURL(address string) (retrieval.Embedder, error) {
 	if address == "" {
 		address = "http://127.0.0.1:8091"
 	}
@@ -30,8 +37,8 @@ func newFrameworkQueryEmbedder() (retrieval.Embedder, error) {
 	return embedding.Query{Client: client, RecipeHash: r.Hash(), ExpectedRecipe: &r}, nil
 }
 
-func openFrameworkCalibration(ctx context.Context, conn *pgx.Conn, table parse.Table) (build.CalibrationEngine, func(), error) {
-	query, err := newFrameworkQueryEmbedder()
+func openFrameworkCalibration(ctx context.Context, conn *pgx.Conn, table parse.Table, queryURL string) (build.CalibrationEngine, func(), error) {
+	query, err := newFrameworkQueryEmbedderWithURL(queryURL)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -39,11 +46,10 @@ func openFrameworkCalibration(ctx context.Context, conn *pgx.Conn, table parse.T
 }
 
 func openFrameworkCalibrationWithQuery(ctx context.Context, conn *pgx.Conn, table parse.Table, query retrieval.Embedder) (build.CalibrationEngine, func(), error) {
-	config, err := pgxpool.ParseConfig(conn.Config().ConnString())
+	config, err := builderurl.PoolConfigFromConn(conn.Config())
 	if err != nil {
 		return nil, nil, fmt.Errorf("configure calibration database: %w", &frameworkEmbedError{cause: err})
 	}
-	config.ConnConfig = conn.Config().Copy()
 	config.MaxConns = 1
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {

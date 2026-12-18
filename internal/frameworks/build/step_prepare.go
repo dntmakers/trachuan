@@ -108,7 +108,7 @@ func prepareStep(ctx context.Context, base, step string, embedder Embedder, opti
 	}
 	var registryData []byte
 	if step == "snapshot" && !exists {
-		if registryData, err = readFile("sources/frameworks.yaml"); err != nil {
+		if registryData, err = readFile(options.Config.RegistryPath); err != nil {
 			return stepPlan{}, err
 		}
 	}

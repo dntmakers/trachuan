@@ -45,7 +45,7 @@ func TestProofMode_RecordBindings(t *testing.T) {
 		rel  string
 		opts RunOptions
 	}{{"20990101", ordinary}, {"20990102", proof}} {
-		require.NoError(t, RunWithOptions(t.Context(), item.rel, io.Discard, fakeEmbedder{}, fakeDatabase{}, item.opts))
+		require.NoError(t, testRunWithOptions(t.Context(), item.rel, io.Discard, fakeEmbedder{}, fakeDatabase{}, item.opts))
 	}
 	ordinaryBase := filepath.Join(work, "20990101")
 	proofBase := filepath.Join(work, "20990102")
@@ -95,7 +95,7 @@ func TestProofMode_RecordBindings(t *testing.T) {
 				if tc.base == proofBase {
 					rel, opts = "20990102", proof
 				}
-				require.ErrorContains(t, RunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, fakeDatabase{}, opts), "build run mode mismatch")
+				require.ErrorContains(t, testRunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, fakeDatabase{}, opts), "build run mode mismatch")
 			}
 			require.NoError(t, os.WriteFile(manifestPath, original, 0600))
 			data := ordinaryData
@@ -125,7 +125,7 @@ func TestProofMode_RecordBindings(t *testing.T) {
 func TestProofMode_BuildRecordIsBound(t *testing.T) {
 	work := fixture(t)
 	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, modeOverride: "proof-retrieval-2\n", projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector}
-	require.NoError(t, RunWithOptions(t.Context(), "20990101", io.Discard, fakeEmbedder{}, fakeDatabase{}, opts))
+	require.NoError(t, testRunWithOptions(t.Context(), "20990101", io.Discard, fakeEmbedder{}, fakeDatabase{}, opts))
 	data, err := os.ReadFile(filepath.Join(work, "20990101", "build", "build.json"))
 	require.NoError(t, err)
 	var record map[string]any

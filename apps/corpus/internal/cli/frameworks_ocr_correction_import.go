@@ -16,17 +16,21 @@ import (
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
-func runCorrectionImport(ctx context.Context, args []string, out, errout io.Writer, table parse.Table) int {
+func runCorrectionImport(ctx context.Context, args []string, out, errout io.Writer, table parse.Table, cfg build.Config, cfgErr error) int {
 	if len(args) != 4 || args[2] != "--run-id" {
 		_, _ = fmt.Fprintln(errout, "usage: corpus frameworks ocr correction-import <code> <version> --run-id <id>")
 		return 2
 	}
-	source, work, err := build.PrepareSafety()
+	if cfgErr != nil {
+		failCorrectionImport(errout, "safety", cfgErr)
+		return 1
+	}
+	prepared, err := build.PrepareConfig(cfg)
 	if err != nil {
 		failCorrectionImport(errout, "safety", err)
 		return 1
 	}
-	raw, err := os.ReadFile("sources/frameworks.yaml")
+	raw, err := os.ReadFile(prepared.RegistryPath)
 	if err != nil {
 		failCorrectionImport(errout, "registry-read", err)
 		return 1
@@ -36,7 +40,7 @@ func runCorrectionImport(ctx context.Context, args []string, out, errout io.Writ
 		failCorrectionImport(errout, "registry-parse", err)
 		return 1
 	}
-	_, err = ocr.ImportCorrectionBatches(ctx, work, reg, args[0], args[1], args[3], agentOptions(source, reg))
+	_, err = ocr.ImportCorrectionBatches(ctx, prepared.WorkDir, reg, args[0], args[1], args[3], agentOptions(prepared, reg))
 	if err != nil {
 		failCorrectionImport(errout, ocr.CorrectionImportPhase(err), err)
 		return 1

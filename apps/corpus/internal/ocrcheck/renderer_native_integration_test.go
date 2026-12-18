@@ -19,18 +19,21 @@ import (
 // These regressions must fail, rather than skip, if an installed sandbox fails.
 func requiredNativeRenderer(t *testing.T) *PopplerRenderer {
 	t.Helper()
+	paths := map[string]string{}
 	for _, tool := range []string{"pdfinfo", "pdftoppm"} {
-		if _, err := exec.LookPath(tool); err != nil {
+		found, err := exec.LookPath(tool)
+		if err != nil {
 			if os.IsNotExist(err) || err == exec.ErrNotFound {
 				t.Skip("required Poppler tool absent: " + tool)
 			}
 			t.Fatal("tool resolution failed")
 		}
+		paths[tool] = found
 	}
 	if _, err := os.Stat(sandboxExecutable); os.IsNotExist(err) {
 		t.Skip("sandbox-exec absent")
 	}
-	r := &PopplerRenderer{}
+	r := &PopplerRenderer{TempDir: nativeScratch(t), PDFInfoPath: paths["pdfinfo"], PDFToPPMPath: paths["pdftoppm"]}
 	if err := r.Preflight(context.Background()); err != nil {
 		t.Fatal(err)
 	}

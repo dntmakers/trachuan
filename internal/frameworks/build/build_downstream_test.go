@@ -25,7 +25,7 @@ func TestDefaultDownstreamProjector_IsProjectLoadedDatabase(t *testing.T) {
 func TestBuildStep_RefusesDatabaseSkippingLoadWithoutTestSeam(t *testing.T) {
 	work := fixture(t)
 	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
-	err := RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
+	err := testRunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
 	require.ErrorContains(t, err, "build")
 	require.ErrorContains(t, err, "downstream identity was not projected")
 	require.NoDirExists(t, filepath.Join(work, "20990101", "build"))
@@ -525,7 +525,7 @@ func TestBuild_NonBootstrapRunStepReadsBothPredecessorFiles(t *testing.T) {
 	require.NoError(t, os.MkdirAll(base, 0700))
 	request := DatabaseRequest{RunID: "invented", WorkDir: checkedWork, Rel: "20990102"}
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed", "build"} {
-		require.NoError(t, runStep(ctx, base, step, request, source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts), step)
+		require.NoError(t, testRunStep(ctx, base, step, request, source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts), step)
 	}
 	require.Equal(t, 1, calls)
 

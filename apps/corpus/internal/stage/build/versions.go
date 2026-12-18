@@ -8,12 +8,13 @@ import (
 	"strings"
 	"time"
 
+	"danny.vn/trachuan/internal/builderurl"
 	"github.com/jackc/pgx/v5"
 )
 
 // InspectVersions reads the versions that must be frozen into the recipe.
 func InspectVersions(ctx context.Context, cfg Config) (Versions, error) {
-	c, err := pgx.ParseConfig(cfg.BuilderURL)
+	c, err := builderurl.ConnConfig(cfg.BuilderURL)
 	if err != nil {
 		return Versions{}, fmt.Errorf("parse builder configuration: %w", err)
 	}

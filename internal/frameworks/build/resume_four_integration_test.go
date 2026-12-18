@@ -71,7 +71,7 @@ func TestRetrievalFour_EvaluateAndResume(t *testing.T) {
 	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
 	rel := "20990101"
 	run := func(d Database) error {
-		return RunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, d, opts, opener)
+		return testRunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, d, opts, opener)
 	}
 	require.NoError(t, run(fourDatabase{db}))
 	require.NoError(t, run(db))
@@ -261,7 +261,7 @@ func TestRetrievalTwo_ResumePassingReport(t *testing.T) {
 	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
 	const rel = "20990101"
 	run := func(d Database) error {
-		return RunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, d, opts, opener)
+		return testRunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, d, opts, opener)
 	}
 	require.NoError(t, run(fourDatabase{db}))
 	file := filepath.Join(work, rel, "evaluate", "report.json")

@@ -144,7 +144,7 @@ func TestDraftLinks_RoundTripAndDeterministic(t *testing.T) {
 			law:         lawOpts,
 		}
 		var out, errout bytes.Buffer
-		err := DraftLinks(context.Background(), draftsPath, &out, &errout, opts)
+		err := testDraftLinks(context.Background(), draftsPath, &out, &errout, opts)
 		require.NoError(t, err, errout.String())
 		require.Empty(t, errout.String())
 		require.Equal(t, 1, counts.verify)
@@ -187,7 +187,7 @@ func TestDraftLinks_RoundTripAndDeterministic(t *testing.T) {
 	require.NoError(t, os.WriteFile("sources/vn-knowledge.yaml", []byte(mergedReal), 0600))
 	checkLawOpts, _, _ := draftLawSeams(t, projected, wantTargets)
 	var checkOut bytes.Buffer
-	err = CheckLinks(context.Background(), &checkOut, RunOptions{
+	err = testCheckLinks(context.Background(), &checkOut, RunOptions{
 		ParserTable: parse.Default(),
 		OCRCapture:  &fakeCapture{},
 		LawReleases: []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}},
@@ -259,7 +259,7 @@ func TestDraftLinks_GoldenYAMLAndIndependentHashes(t *testing.T) {
 		{DocumentKey: "vn:vbpl:2", Anchor: "dieu-7"},
 	})
 	var out, errout bytes.Buffer
-	err = DraftLinks(context.Background(), draftsPath, &out, &errout, RunOptions{
+	err = testDraftLinks(context.Background(), draftsPath, &out, &errout, RunOptions{
 		ParserTable: parse.Default(),
 		OCRCapture:  &fakeCapture{},
 		LawReleases: []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}},
@@ -364,7 +364,7 @@ func TestDraftLinks_OneValidPlusOneFailing(t *testing.T) {
 
 			lawOpts, _, fake := draftLawSeams(t, []lawinput.ProjectedTarget{pt1, pt2}, nil)
 			var out, errout bytes.Buffer
-			err := DraftLinks(context.Background(), draftsPath, &out, &errout, RunOptions{
+			err := testDraftLinks(context.Background(), draftsPath, &out, &errout, RunOptions{
 				ParserTable: parse.Default(),
 				OCRCapture:  &fakeCapture{},
 				LawReleases: []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}},
@@ -671,7 +671,7 @@ func TestDraftLinks_FailureClasses(t *testing.T) {
 			}
 
 			var out, errout bytes.Buffer
-			err := DraftLinks(context.Background(), draftsPath, &out, &errout, opts)
+			err := testDraftLinks(context.Background(), draftsPath, &out, &errout, opts)
 			require.ErrorIs(t, err, ErrDraftLinksFailed)
 			require.Empty(t, out.String())
 			require.Equal(t, tc.wantExactLine+"\n", errout.String())
@@ -704,7 +704,7 @@ func TestDraftLinks_MultipleFailingDraftsOneLineEach(t *testing.T) {
 
 	lawOpts, _, fake := draftLawSeams(t, []lawinput.ProjectedTarget{pt}, nil)
 	var out, errout bytes.Buffer
-	err := DraftLinks(context.Background(), draftsPath, &out, &errout, RunOptions{
+	err := testDraftLinks(context.Background(), draftsPath, &out, &errout, RunOptions{
 		ParserTable: parse.Default(),
 		OCRCapture:  &fakeCapture{},
 		LawReleases: []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}},
@@ -736,7 +736,7 @@ func TestDraftLinks_EmptyFileBeforeStaging(t *testing.T) {
 
 			var counts lawSeamCounters
 			var out, errout bytes.Buffer
-			err := DraftLinks(context.Background(), draftsPath, &out, &errout, RunOptions{
+			err := testDraftLinks(context.Background(), draftsPath, &out, &errout, RunOptions{
 				ParserTable: parse.Default(),
 				OCRCapture:  &fakeCapture{},
 				law:         refusingLawSeams(&counts),
@@ -862,7 +862,7 @@ func TestDraftLinks_ScratchRemovalFailureLeavesStdoutEmpty(t *testing.T) {
 
 	lawOpts, _, fake := draftLawSeams(t, []lawinput.ProjectedTarget{pt}, nil)
 	var out, errout bytes.Buffer
-	err := DraftLinks(context.Background(), draftsPath, &out, &errout, RunOptions{
+	err := testDraftLinks(context.Background(), draftsPath, &out, &errout, RunOptions{
 		ParserTable: parse.Default(),
 		OCRCapture:  &fakeCapture{},
 		LawReleases: []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}},
@@ -889,7 +889,7 @@ func TestDraftLinks_NoExistingKnowledgeFileAndMissingSelection(t *testing.T) {
 
 		lawOpts, counts, fake := draftLawSeams(t, []lawinput.ProjectedTarget{pt}, []lawinput.Target{{DocumentKey: "vn:vbpl:1", Anchor: "dieu-5"}})
 		var out, errout bytes.Buffer
-		err := DraftLinks(context.Background(), draftsPath, &out, &errout, RunOptions{
+		err := testDraftLinks(context.Background(), draftsPath, &out, &errout, RunOptions{
 			ParserTable: parse.Default(),
 			OCRCapture:  &fakeCapture{},
 			LawReleases: []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}},
@@ -919,7 +919,7 @@ func TestDraftLinks_NoExistingKnowledgeFileAndMissingSelection(t *testing.T) {
 
 		var counts lawSeamCounters
 		var out, errout bytes.Buffer
-		err := DraftLinks(context.Background(), draftsPath, &out, &errout, RunOptions{
+		err := testDraftLinks(context.Background(), draftsPath, &out, &errout, RunOptions{
 			ParserTable: parse.Default(),
 			OCRCapture:  &fakeCapture{},
 			law:         refusingLawSeams(&counts),
@@ -957,7 +957,7 @@ func TestDraftLinks_CancellationCleansScratch(t *testing.T) {
 	}
 
 	var out, errout bytes.Buffer
-	err := DraftLinks(ctx, draftsPath, &out, &errout, RunOptions{
+	err := testDraftLinks(ctx, draftsPath, &out, &errout, RunOptions{
 		ParserTable: parse.Default(),
 		OCRCapture:  &fakeCapture{},
 		LawReleases: []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}},

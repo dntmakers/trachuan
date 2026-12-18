@@ -80,6 +80,7 @@ func PolicyRules() Rules {
 }
 
 type Env struct {
+	Config     build.Config
 	Work       string
 	ID         string
 	Executable string
@@ -92,13 +93,14 @@ type Env struct {
 	rulesFn    func() Rules
 }
 
-func DefaultEnv(ctx context.Context, work, id string) (Env, error) {
+func DefaultEnv(ctx context.Context, cfg build.Config, id string) (Env, error) {
 	exe, err := resolveExecutable()
 	if err != nil {
 		return Env{}, err
 	}
 	return Env{
-		Work:       work,
+		Config:     cfg,
+		Work:       cfg.WorkDir,
 		ID:         id,
 		Executable: exe,
 		Table:      parse.Default(),
@@ -136,6 +138,7 @@ func (e Env) buildOptions(ctx context.Context) build.RunOptions {
 		pdfRuntime = build.NewLazyPDFRuntime(ctx)
 	}
 	return build.RunOptions{
+		Config:      e.Config,
 		ParserTable: e.table(),
 		PDFRuntime:  pdfRuntime,
 		OCRCapture:  e.ocrCapture(),

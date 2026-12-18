@@ -23,7 +23,7 @@ func readEvalRecipeVersion(ctx context.Context, cc, rel string) (int, error) {
 	if cfg.BuilderDatabaseURL == "" {
 		return 0, fmt.Errorf("CORPUS_BUILDER_DATABASE_URL is required")
 	}
-	poolConfig, err := pgxpool.ParseConfig(cfg.BuilderDatabaseURL)
+	poolConfig, err := builderPoolParser(cfg.BuilderDatabaseURL)
 	if err != nil {
 		return 0, fmt.Errorf("invalid evaluation database configuration")
 	}

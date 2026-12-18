@@ -36,7 +36,7 @@ func TestRunStepVisionOCRSelectsSnapshotFour(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			base, source, capture, opts, _ := ocrRegistryRun(t, tc.block, OCRGateDecision{})
 			request := DatabaseRequest{RunID: "invented", WorkDir: os.Getenv("FRAMEWORKS_WORK_DIR")}
-			require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+			require.NoError(t, testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 			require.Equal(t, 2, capture.request.Selection)
 			require.Nil(t, capture.request.Approvals)
 			m := snapshotManifestMap(t, base)
@@ -47,9 +47,9 @@ func TestRunStepVisionOCRSelectsSnapshotFour(t *testing.T) {
 			require.Nil(t, value)
 			require.NotContains(t, m["outputs"].(map[string]any), ocrApprovalsInput)
 			var out bytes.Buffer
-			require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &out, nil, nil, opts))
+			require.NoError(t, testRunStep(context.Background(), base, "snapshot", request, source, &out, nil, nil, opts))
 			require.Contains(t, out.String(), "snapshot skipped")
-			require.NoError(t, runStep(context.Background(), base, "parse", request, source, &bytes.Buffer{}, nil, nil, opts))
+			require.NoError(t, testRunStep(context.Background(), base, "parse", request, source, &bytes.Buffer{}, nil, nil, opts))
 			require.Equal(t, 2, capture.gateSelection)
 			require.Nil(t, capture.gateApprovals)
 			parsed := readRows[catalog](t, filepath.Join(base, "parse", "catalogs.jsonl"))
@@ -70,7 +70,7 @@ func TestSnapshotFourFreezesApprovals(t *testing.T) {
 	base, source, capture, opts, _ := ocrRegistryRun(t, legacyOCRRegistry, OCRGateDecision{Admitted: true, Pages: []string{"vision", ""}})
 	sealed := writeOCRApprovals(t, "approvals: []\n")
 	request := DatabaseRequest{RunID: "invented", WorkDir: os.Getenv("FRAMEWORKS_WORK_DIR")}
-	require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+	require.NoError(t, testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 	require.Equal(t, sealed, capture.request.Approvals)
 	m := snapshotManifestMap(t, base)
 	require.Equal(t, digest(sealed), m["inputs"].(map[string]any)[ocrApprovalsInput])
@@ -80,7 +80,7 @@ func TestSnapshotFourFreezesApprovals(t *testing.T) {
 	require.Equal(t, sealed, frozen)
 	live := writeOCRApprovals(t, "approvals: []\n# replaced\n")
 	capture.approvedBy = sealed
-	require.NoError(t, runStep(context.Background(), base, "parse", request, source, &bytes.Buffer{}, nil, nil, opts))
+	require.NoError(t, testRunStep(context.Background(), base, "parse", request, source, &bytes.Buffer{}, nil, nil, opts))
 	require.Equal(t, sealed, capture.gateApprovals)
 	parsed := readRows[catalog](t, filepath.Join(base, "parse", "catalogs.jsonl"))
 	require.Equal(t, "fw-alpha", parsed[0].Code)
@@ -97,21 +97,21 @@ func TestSnapshotFourFreezesApprovals(t *testing.T) {
 	require.NoError(t, os.MkdirAll(next, 0700))
 	next, err = checkedDir(next)
 	require.NoError(t, err)
-	require.NoError(t, runStep(context.Background(), next, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+	require.NoError(t, testRunStep(context.Background(), next, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 	require.Equal(t, live, capture.request.Approvals)
 }
 
 func TestSnapshotFourRequiresApprovalKey(t *testing.T) {
 	base, source, _, opts, _ := ocrRegistryRun(t, legacyOCRRegistry, OCRGateDecision{})
 	request := DatabaseRequest{RunID: "invented", WorkDir: os.Getenv("FRAMEWORKS_WORK_DIR")}
-	require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+	require.NoError(t, testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 	m := snapshotManifestMap(t, base)
 	delete(m["inputs"].(map[string]any), ocrApprovalsInput)
 	raw, err := json.Marshal(m)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(base, "snapshot", "manifest.json"), raw, 0600))
 	for _, step := range []string{"snapshot", "parse"} {
-		require.ErrorContains(t, runStep(context.Background(), base, step, request, source, &bytes.Buffer{}, nil, nil, opts), "approval input", step)
+		require.ErrorContains(t, testRunStep(context.Background(), base, step, request, source, &bytes.Buffer{}, nil, nil, opts), "approval input", step)
 	}
 }
 
@@ -130,13 +130,13 @@ func TestLegacyPairsIgnoreApprovals(t *testing.T) {
 			opts.recipePair = pair
 			writeOCRApprovals(t, "approvals: []\n")
 			request := DatabaseRequest{RunID: "invented", WorkDir: os.Getenv("FRAMEWORKS_WORK_DIR")}
-			require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+			require.NoError(t, testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 			m := snapshotManifestMap(t, base)
 			require.NotContains(t, m["inputs"].(map[string]any), ocrApprovalsInput)
 			require.NotContains(t, m["outputs"].(map[string]any), ocrApprovalsInput)
 			require.NoFileExists(t, filepath.Join(base, "snapshot", ocrApprovalsInput))
 			require.Nil(t, capture.request.Approvals)
-			require.NoError(t, runStep(context.Background(), base, "parse", request, source, &bytes.Buffer{}, nil, nil, opts))
+			require.NoError(t, testRunStep(context.Background(), base, "parse", request, source, &bytes.Buffer{}, nil, nil, opts))
 			require.Nil(t, capture.gateApprovals)
 			if pair.snapshot == 3 {
 				require.Equal(t, 1, capture.gateSelection)
@@ -184,7 +184,7 @@ func TestSnapshotResume_RefusesOversizedFrozenApprovals(t *testing.T) {
 	base, source, _, opts, _ := ocrRegistryRun(t, legacyOCRRegistry, OCRGateDecision{})
 	writeOCRApprovals(t, "approvals: []\n")
 	request := DatabaseRequest{RunID: "invented", WorkDir: os.Getenv("FRAMEWORKS_WORK_DIR")}
-	require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+	require.NoError(t, testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 	oversized := bytes.Repeat([]byte(" "), MaxOCRApprovalBytes+1)
 	require.NoError(t, os.WriteFile(filepath.Join(base, "snapshot", ocrApprovalsInput), oversized, 0600))
 	m := snapshotManifestMap(t, base)
@@ -194,7 +194,7 @@ func TestSnapshotResume_RefusesOversizedFrozenApprovals(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(base, "snapshot", "manifest.json"), raw, 0600))
 	for _, step := range []string{"snapshot", "parse"} {
-		require.ErrorContains(t, runStep(context.Background(), base, step, request, source, &bytes.Buffer{}, nil, nil, opts), "exceeds size limit", step)
+		require.ErrorContains(t, testRunStep(context.Background(), base, step, request, source, &bytes.Buffer{}, nil, nil, opts), "exceeds size limit", step)
 	}
 	_, err = outputHashes(filepath.Join(base, "snapshot"))
 	require.ErrorContains(t, err, "exceeds size limit")

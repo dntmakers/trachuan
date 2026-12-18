@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"time"
 
+	"danny.vn/trachuan/internal/builderurl"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -20,7 +21,11 @@ func withOfflineDatabase(ctx context.Context, cfg Config, name, marker string, o
 	if !regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`).MatchString(name) || cfg.BuilderURL == "" || cfg.Template == "" || marker == "" || owns == nil || !owns(marker) || use == nil {
 		return fmt.Errorf("invalid offline database configuration")
 	}
-	adminCfg, err := pgx.ParseConfig(cfg.BuilderURL)
+	builderURL, err := builderurl.Canonical(cfg.BuilderURL)
+	if err != nil {
+		return fmt.Errorf("parse builder connection: %w", err)
+	}
+	adminCfg, err := builderurl.ConnConfig(builderURL)
 	if err != nil {
 		return fmt.Errorf("parse builder connection: %w", err)
 	}

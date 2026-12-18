@@ -102,7 +102,7 @@ func newFreezeFixture(t *testing.T) *freezeFixture {
 	writePrivate(t, filepath.Join(f.work, "release-inputs", "frameworks-"+activeRel, "manifest.sigstore.json"), []byte(`{"invented":"bundle"}`))
 	f.signed = signedManifest(t, f.report, f.activeIdentity, dump, buildJSON)
 	f.env = Env{
-		Work: f.work, ID: testID, Executable: filepath.Join(root, "bin", "corpus"),
+		Config: fixtureConfig(t), Work: f.work, ID: testID, Executable: filepath.Join(root, "bin", "corpus"),
 		Table: parse.Default(), OCRCapture: ocr.CaptureService{}, Verify: f.verify,
 		Fixtures: fstest.MapFS{"growth.json": {Data: []byte(`{"invented":true}`)}},
 	}
@@ -133,7 +133,7 @@ func (f *freezeFixture) verify(_ context.Context, kind releaseverify.Kind, count
 func (f *freezeFixture) snapshot(t *testing.T, rel string, codes []string, trial bool) {
 	t.Helper()
 	writePrivate(t, filepath.Join(f.root, "sources", "frameworks.yaml"), registryYAML(codes))
-	options := build.RunOptions{ParserTable: parse.Default(), PDFRuntime: build.NewLazyPDFRuntime(t.Context()), OCRCapture: ocr.CaptureService{}, TrialRetrieval4: trial}
+	options := build.RunOptions{Config: fixtureConfig(t), ParserTable: parse.Default(), PDFRuntime: build.NewLazyPDFRuntime(t.Context()), OCRCapture: ocr.CaptureService{}, TrialRetrieval4: trial}
 	err := build.ProofSnapshot(t.Context(), rel, options.WithPairVerifier(f.verify))
 	require.NoError(t, err, "%v", errors.Unwrap(err))
 }
@@ -142,7 +142,7 @@ func (f *freezeFixture) buildOriginal(t *testing.T, rel string, codes []string, 
 	t.Helper()
 	_ = os.RemoveAll(filepath.Join(f.work, rel))
 	writePrivate(t, filepath.Join(f.root, "sources", "frameworks.yaml"), registryYAML(codes))
-	opts := build.RunOptions{ParserTable: parse.Default(), PDFRuntime: build.NewLazyPDFRuntime(t.Context()), OCRCapture: ocr.CaptureService{}}
+	opts := build.RunOptions{Config: fixtureConfig(t), ParserTable: parse.Default(), PDFRuntime: build.NewLazyPDFRuntime(t.Context()), OCRCapture: ocr.CaptureService{}}
 	if !bootstrap {
 		opts = opts.WithPairVerifier(f.verify)
 	}
@@ -365,4 +365,11 @@ func (syntheticCalEngine) CalibrationSearch(_ context.Context, q string) (*float
 		score = 0.2
 	}
 	return &score, false, nil
+}
+
+func fixtureConfig(t *testing.T) build.Config {
+	t.Helper()
+	cfg, err := build.ConfigFromEnv()
+	require.NoError(t, err)
+	return cfg
 }

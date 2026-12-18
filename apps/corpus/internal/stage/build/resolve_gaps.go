@@ -6,11 +6,12 @@ import (
 	"fmt"
 
 	"danny.vn/trachuan/apps/corpus/internal/stage"
+	"danny.vn/trachuan/internal/builderurl"
 	"github.com/jackc/pgx/v5"
 )
 
 func buildGaps(ctx context.Context, cfg Config, name string) ([]stage.Gap, error) {
-	c, err := pgx.ParseConfig(cfg.BuilderURL)
+	c, err := builderurl.ConnConfig(cfg.BuilderURL)
 	if err != nil {
 		return nil, fmt.Errorf("parse builder configuration: %w", err)
 	}

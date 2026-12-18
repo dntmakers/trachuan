@@ -60,11 +60,11 @@ func runReleaseRowWith(ctx context.Context, args []string, stderr io.Writer, loa
 	return 0
 }
 
-func releaseRowPoolConfig(url, database string) (*pgxpool.Config, error) {
+func releaseRowPoolConfig(parse poolParser, url, database string) (*pgxpool.Config, error) {
 	if url == "" {
 		return nil, fmt.Errorf("release-row requires CORPUS_BUILDER_DATABASE_URL and CORPUS_DATABASE_URL")
 	}
-	cfg, err := pgxpool.ParseConfig(url)
+	cfg, err := parse(url)
 	if err != nil {
 		return nil, fmt.Errorf("invalid release-row database configuration")
 	}
@@ -80,7 +80,7 @@ func readReleaseRow(ctx context.Context, cc, rel, builderURL, workshopURL string
 	if err != nil {
 		return nil, err
 	}
-	cfg, err := releaseRowPoolConfig(builderURL, name)
+	cfg, err := releaseRowPoolConfig(builderPoolParser, builderURL, name)
 	if err != nil {
 		return nil, err
 	}

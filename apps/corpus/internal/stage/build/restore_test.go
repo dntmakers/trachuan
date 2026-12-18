@@ -35,7 +35,7 @@ func TestFrameworkRestore_RejectsDumpChangedByEitherToolCall(t *testing.T) {
 			script := filepath.Join(dir, "pg_restore")
 			body := "#!/bin/sh\nfor last do :; done\nif [ \"$1\" = '-l' ]; then phase=list; printf '%s\\n' '1; 0 0 TABLE public invented builder'; else phase=restore; cat >/dev/null; fi\nif [ \"$phase\" = \"" + phase + "\" ]; then printf changed > \"$last\"; fi\n"
 			require.NoError(t, os.WriteFile(script, []byte(body), 0700))
-			cfg := Config{BuilderURL: "postgres://builder@127.0.0.1/postgres?sslmode=disable", PgRestore: script}
+			cfg := Config{BuilderURL: "postgres://builder:secret@127.0.0.1:5432/postgres?sslmode=disable", PgRestore: script}
 			sum := sha256.Sum256([]byte("invented dump"))
 			err := RestoreFrameworksChecked(context.Background(), cfg, "frameworks_20990101_eval", dump, fmt.Sprintf("%x", sum))
 			require.ErrorContains(t, err, "dump changed")
@@ -51,7 +51,7 @@ func TestFrameworkRestore_ChecksAgainAfterFilteringBeforeRestore(t *testing.T) {
 	script := filepath.Join(dir, "pg_restore")
 	body := "#!/bin/sh\nfor last do :; done\nif [ \"$1\" = '-l' ]; then printf '%s\\n' '1; 0 0 TABLE public invented builder'; else printf invoked > \"$last.marker\"; fi\n"
 	require.NoError(t, os.WriteFile(script, []byte(body), 0700))
-	cfg := Config{BuilderURL: "postgres://builder@127.0.0.1/postgres?sslmode=disable", PgRestore: script}
+	cfg := Config{BuilderURL: "postgres://builder:secret@127.0.0.1:5432/postgres?sslmode=disable", PgRestore: script}
 	check := func() error {
 		data, err := os.ReadFile(dump)
 		if err != nil {
@@ -80,7 +80,7 @@ func TestFrameworkRestore_ChecksBeforeAndAfterEachInvocation(t *testing.T) {
 	script := filepath.Join(dir, "pg_restore")
 	body := "#!/bin/sh\nfor last do :; done\nif [ \"$1\" = '-l' ]; then printf L >> \"$last.trace\"; printf '%s\\n' '1; 0 0 TABLE public invented builder'; else printf R >> \"$last.trace\"; fi\n"
 	require.NoError(t, os.WriteFile(script, []byte(body), 0700))
-	cfg := Config{BuilderURL: "postgres://builder@127.0.0.1/postgres?sslmode=disable", PgRestore: script}
+	cfg := Config{BuilderURL: "postgres://builder:secret@127.0.0.1:5432/postgres?sslmode=disable", PgRestore: script}
 	var observed []string
 	check := func() error {
 		data, err := os.ReadFile(dump + ".trace")

@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"danny.vn/trachuan/internal/builderurl"
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/build"
@@ -58,18 +59,16 @@ func TestFrameworkCalibration_OrdinaryEvidence(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"recipe_hash": r.Hash(), "dimensions": r.Dimensions, "data": []any{map[string]any{"index": 0, "token_count": 1, "embedding": values}}})
 	}))
 	defer server.Close()
-	t.Setenv("CORPUS_QUERY_EMBEDDER_URL", server.URL)
-	ordinary, closeOrdinary, err := openFrameworkCalibration(ctx, conn, parse.Default())
+	ordinary, closeOrdinary, err := openFrameworkCalibration(ctx, conn, parse.Default(), server.URL)
 	require.NoError(t, err)
 	defer closeOrdinary()
-	config, err := pgxpool.ParseConfig(conn.Config().ConnString())
+	config, err := builderurl.PoolConfigFromConn(conn.Config())
 	require.NoError(t, err)
-	config.ConnConfig = conn.Config().Copy()
 	config.MaxConns = 1
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	require.NoError(t, err)
 	defer pool.Close()
-	query, err := newFrameworkQueryEmbedder()
+	query, err := newFrameworkQueryEmbedderWithURL(server.URL)
 	require.NoError(t, err)
 	reference, err := serve.Open(ctx, pool, query, serve.Options{CursorKey: make([]byte, 32), ParserTable: parse.Default()})
 	require.NoError(t, err)

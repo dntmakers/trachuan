@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -37,10 +38,16 @@ func (p *PopplerRenderer) Versions(ctx context.Context) (string, string, error) 
 	if err := p.Preflight(ctx); err != nil {
 		return "", "", err
 	}
-	dir, err := os.MkdirTemp("", "trachuan-ocr-version-")
+	dir, err := os.MkdirTemp(p.TempDir, "trachuan-ocr-version-")
 	if err != nil {
 		return "", "", rendererConfiguration()
 	}
+	realDir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		_ = os.RemoveAll(dir)
+		return "", "", rendererConfiguration()
+	}
+	dir = realDir
 	defer func() { _ = os.RemoveAll(dir) }()
 	probe, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()

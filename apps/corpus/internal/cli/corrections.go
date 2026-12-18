@@ -38,7 +38,7 @@ func runCorrections(ctx context.Context, args []string, stdout, stderr io.Writer
 		_, _ = fmt.Fprintln(stderr, "CORPUS_BUILDER_DATABASE_URL is required")
 		return 1
 	}
-	cfg, err := pgxpool.ParseConfig(url)
+	cfg, err := builderPoolParser(url)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "invalid CORPUS_BUILDER_DATABASE_URL")
 		return 1
