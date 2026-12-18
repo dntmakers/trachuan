@@ -129,7 +129,7 @@ func liveApprovalReader(work string) approvalReader {
 func sealedApprovalReader(sealed sealedFileReader) approvalReader {
 	return func(name string) (overrunApproval, []byte, error) {
 		return readOverrunApprovalWith(name, func(member string) ([]byte, error) {
-			return sealed.read(filepath.ToSlash(filepath.Join("ocr", "overrun-approvals", name, member)), 16384)
+			return sealed.read(filepath.ToSlash(filepath.Join("ocr", "overrun-approvals", name, member)), maxApprovalMemberBytes)
 		})
 	}
 }

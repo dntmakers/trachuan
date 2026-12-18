@@ -112,7 +112,7 @@ func ReadProofRelease(ctx context.Context, base string, options RunOptions, mark
 		return ProofRelease{}, proofFailure("freeze", err)
 	}
 	options.ParserTable = table
-	frozen, err := loadCustodySnapshot(base, table, snapshotManifest, true)
+	frozen, err := loadCustodySnapshot(base, table, snapshotManifest, true, options.OCRCapture)
 	if err != nil {
 		return ProofRelease{}, proofSnapshotFailure(err)
 	}

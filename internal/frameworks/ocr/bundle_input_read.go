@@ -34,7 +34,7 @@ func readCheckerInputWith(path string, liveLayout bool, sealed *sealedFileReader
 		return result, errors.New("too many images")
 	}
 	var pages []bundlePage
-	if err = verifySourceMember(sealed, dir, path, "pages.jsonl", v.Pages, int64(maxPages)*maxPageRowBytes, func(r io.Reader) error {
+	if err = verifySourceMember(sealed, dir, path, "pages.jsonl", v.Pages, maxBundlePagesBytes, func(r io.Reader) error {
 		e := scanBundlePages(r, func(row bundlePage) error {
 			if row.Page > len(v.Images) || row.ImageSHA256 != v.Images[row.Page-1].SHA256 {
 				return errors.New("invalid bundle page")

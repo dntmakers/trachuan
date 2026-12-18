@@ -94,7 +94,7 @@ func (s sealedChainSource) sealedCheckManifest(digest string) (checkManifest, er
 	if err != nil {
 		return checkManifest{}, err
 	}
-	data, err := s.source.sealed.readPath(filepath.Join(path, "manifest.json"), 1024*1024)
+	data, err := s.source.sealed.readPath(filepath.Join(path, "manifest.json"), maxBundleManifestBytes)
 	if err != nil {
 		return checkManifest{}, err
 	}

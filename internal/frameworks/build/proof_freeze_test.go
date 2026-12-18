@@ -378,7 +378,7 @@ func TestProofFreeze_RejectsOversizedHashOnlyAndConsumedMembers(t *testing.T) {
 		require.ErrorContains(t, errors.Unwrap(runErr), "size")
 	})
 	t.Run("hash-only members are not buffered", func(t *testing.T) {
-		frozen, loadErr := loadCustodySnapshot(base, parse.Default(), manifests["snapshot"], false)
+		frozen, loadErr := loadCustodySnapshot(base, parse.Default(), manifests["snapshot"], false, opts.OCRCapture)
 		require.NoError(t, loadErr)
 		_, bufferedTitles := frozen.files["trachuan/titles.csv"]
 		require.False(t, bufferedTitles)

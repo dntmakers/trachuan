@@ -28,14 +28,14 @@ func ReadRecord(ctx context.Context, locks *Locks, id, stage string, fields []st
 	if err != nil {
 		return nil, err
 	}
-	if err = checkStageUnsettled(checked, id, stage); err != nil {
-		return nil, err
-	}
 	raw, manifestMember, err := ReadBounded(checked, stagePrefix(id, stage)+"manifest.json", limit)
 	if errors.Is(err, errTooLarge) {
 		return nil, fail(CodeInputChanged, err)
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err = locks.verifyCommitted(checked, id, stage, raw); err != nil {
 		return nil, err
 	}
 	r, err := DecodeRecord(raw, id, stage, fields, roots)

@@ -375,5 +375,12 @@ func (f failingOCRCapture) Verify(root string, reg *registry.Registry, bound map
 func (f failingOCRCapture) Gate(root string, reg *registry.Registry, bound map[string]string, waivers, approvals []byte, selection int) (map[build.OCREditionKey]build.OCRGateDecision, error) {
 	return f.base.Gate(root, reg, bound, waivers, approvals, selection)
 }
+func (f failingOCRCapture) MemberLimit(path string) (int64, bool) {
+	limiter, ok := f.base.(interface{ MemberLimit(string) (int64, bool) })
+	if !ok {
+		return 0, false
+	}
+	return limiter.MemberLimit(path)
+}
 
 var _ parse.Table

@@ -4,7 +4,6 @@ package proof
 
 import (
 	"encoding/json"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -12,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"golang.org/x/sys/unix"
 )
 
 func TestProofRecord_RejectsOpenJSON(t *testing.T) {
@@ -150,7 +148,7 @@ func TestProofRecord_VerifiesInputsAndStreamsMembers(t *testing.T) {
 	require.Equal(t, CodeInputChanged, Code(err))
 }
 
-func TestProofPublish_RequiresLockAndWithdrawsOnSyncFailure(t *testing.T) {
+func TestProofPublish_RequiresHeldProofLock(t *testing.T) {
 	work := proofWork(t)
 	roots := testRoots()
 	r := Record{ID: testID, Stage: "check", Inputs: map[string]Member{}}
@@ -164,154 +162,9 @@ func TestProofPublish_RequiresLockAndWithdrawsOnSyncFailure(t *testing.T) {
 	otherLock.Close()
 	locks, err := LockProof(work, testID)
 	require.NoError(t, err)
-	locks.syncParent = func(int) error { return unix.EIO }
-	err = Publish(t.Context(), locks, r, roots, files)
-	require.Equal(t, CodeIO, Code(err))
-	_, err = ReadRecord(t.Context(), locks, testID, "check", nil, fixedRoots(roots), 1<<20)
-	require.Error(t, err)
-	locks.withdrawStage = func(int, string) error { return unix.EIO }
-	err = Publish(t.Context(), locks, r, roots, files)
-	require.Equal(t, CodeIO, Code(err))
-	require.FileExists(t, filepath.Join(work, "proof", testID, "check", "manifest.json"))
-	_, err = ReadRecord(t.Context(), locks, testID, "check", nil, fixedRoots(roots), 1<<20)
-	require.Equal(t, CodeInputChanged, Code(err))
-	locks.syncParent = nil
-	err = Publish(t.Context(), locks, r, roots, files)
-	require.Equal(t, CodeIO, Code(err))
-	_, err = ReadRecord(t.Context(), locks, testID, "check", nil, fixedRoots(roots), 1<<20)
-	require.Equal(t, CodeInputChanged, Code(err))
-	locks.withdrawStage = nil
-	require.NoError(t, Publish(t.Context(), locks, r, roots, files))
-	vr, err := ReadRecord(t.Context(), locks, testID, "check", nil, fixedRoots(roots), 1<<20)
-	require.NoError(t, err)
-	got, err := vr.ReadOutput("proof/"+testID+"/check/verdict.json", 1024)
-	require.NoError(t, err)
-	require.Equal(t, files["verdict.json"], got)
 	locks.Close()
-	require.Equal(t, CodeLocked, Code(Publish(t.Context(), locks, Record{ID: testID, Stage: "run", Inputs: map[string]Member{}}, roots, nil)))
-	work2 := proofWork(t)
-	locks2, err := LockProof(work2, testID)
-	require.NoError(t, err)
-	defer locks2.Close()
-	syncCalls := 0
-	locks2.syncParent = func(fd int) error {
-		syncCalls++
-		if syncCalls == 1 {
-			return unix.EIO
-		}
-		return unix.Fsync(fd)
-	}
-	locks2.withdrawStage = func(int, string) error { return unix.EIO }
-	err = Publish(t.Context(), locks2, r, roots, files)
-	require.Equal(t, CodeIO, Code(err))
-	_, err = ReadRecord(t.Context(), locks2, testID, "check", nil, fixedRoots(roots), 1<<20)
-	require.Equal(t, CodeInputChanged, Code(err))
-	locks2.withdrawStage = nil
-	require.NoError(t, Publish(t.Context(), locks2, r, roots, files))
-	vr2, err := ReadRecord(t.Context(), locks2, testID, "check", nil, fixedRoots(roots), 1<<20)
-	require.NoError(t, err)
-	got2, err := vr2.ReadOutput("proof/"+testID+"/check/verdict.json", 1024)
-	require.NoError(t, err)
-	require.Equal(t, files["verdict.json"], got2)
-}
-
-func TestProofPublish_CommitPointFailureKeepsUnsettledMarker(t *testing.T) {
-	roots := testRoots()
-	r := Record{ID: testID, Stage: "check", Inputs: map[string]Member{}}
-	files := map[string][]byte{"verdict.json": []byte(`{"pass":true}`)}
-
-	t.Run("commit sync fails then marker restored", func(t *testing.T) {
-		work := proofWork(t)
-		locks, err := LockProof(work, testID)
-		require.NoError(t, err)
-		defer locks.Close()
-		errCommit := errors.New("commit sync failed")
-		syncCalls := 0
-		locks.syncParent = func(fd int) error {
-			syncCalls++
-			if syncCalls == 2 {
-				return errCommit
-			}
-			return unix.Fsync(fd)
-		}
-		err = Publish(t.Context(), locks, r, roots, files)
-		require.Equal(t, CodeIO, Code(err))
-		require.ErrorIs(t, err, errCommit)
-		require.FileExists(t, filepath.Join(work, "proof", testID, unsettledMarker("check")))
-		_, err = ReadRecord(t.Context(), locks, testID, "check", nil, fixedRoots(roots), 1<<20)
-		require.Equal(t, CodeInputChanged, Code(err))
-		locks.syncParent = nil
-		require.NoError(t, Publish(t.Context(), locks, r, roots, files))
-	})
-
-	t.Run("commit sync fails and marker recreation fails", func(t *testing.T) {
-		work := proofWork(t)
-		locks, err := LockProof(work, testID)
-		require.NoError(t, err)
-		defer locks.Close()
-		errCommit := errors.New("commit sync failed")
-		errRestore := errors.New("marker recreate failed")
-		syncCalls := 0
-		locks.syncParent = func(fd int) error {
-			syncCalls++
-			if syncCalls == 2 {
-				return errCommit
-			}
-			return unix.Fsync(fd)
-		}
-		createCalls := 0
-		locks.createMarker = func(fd int, name string, data []byte) error {
-			createCalls++
-			if createCalls == 2 {
-				return errRestore
-			}
-			return writeSynced(fd, name, data)
-		}
-		err = Publish(t.Context(), locks, r, roots, files)
-		require.Equal(t, CodeIO, Code(err))
-		require.ErrorIs(t, err, errCommit)
-		require.ErrorIs(t, err, errRestore)
-		_, readErr := ReadRecord(t.Context(), locks, testID, "check", nil, fixedRoots(roots), 1<<20)
-		require.Error(t, readErr)
-	})
-
-	t.Run("unlink fails then marker kept", func(t *testing.T) {
-		work := proofWork(t)
-		locks, err := LockProof(work, testID)
-		require.NoError(t, err)
-		defer locks.Close()
-		errUnlink := errors.New("unlink failed")
-		locks.unlinkMarker = func(int, string) error { return errUnlink }
-		err = Publish(t.Context(), locks, r, roots, files)
-		require.Equal(t, CodeIO, Code(err))
-		require.ErrorIs(t, err, errUnlink)
-		_, err = ReadRecord(t.Context(), locks, testID, "check", nil, fixedRoots(roots), 1<<20)
-		require.Equal(t, CodeInputChanged, Code(err))
-		locks.unlinkMarker = nil
-		require.NoError(t, Publish(t.Context(), locks, r, roots, files))
-	})
-
-	t.Run("unlink fails and restore sync fails", func(t *testing.T) {
-		work := proofWork(t)
-		locks, err := LockProof(work, testID)
-		require.NoError(t, err)
-		defer locks.Close()
-		errUnlink := errors.New("unlink failed")
-		errRestore := errors.New("restore sync failed")
-		locks.unlinkMarker = func(int, string) error { return errUnlink }
-		syncCalls := 0
-		locks.syncParent = func(fd int) error {
-			syncCalls++
-			if syncCalls == 2 {
-				return errRestore
-			}
-			return unix.Fsync(fd)
-		}
-		err = Publish(t.Context(), locks, r, roots, files)
-		require.Equal(t, CodeIO, Code(err))
-		require.ErrorIs(t, err, errUnlink)
-		require.ErrorIs(t, err, errRestore)
-	})
+	require.Equal(t, CodeLocked, Code(Publish(t.Context(), locks, r, roots, files)))
+	require.NoDirExists(t, filepath.Join(work, "proof", testID, "check"))
 }
 
 func TestProofReadRecord_RequiresHeldProofLock(t *testing.T) {

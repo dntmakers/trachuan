@@ -94,7 +94,7 @@ func verifyReplay(root string, reg *registry.Registry, sealed sealedFileReader, 
 			if e != nil {
 				return nil, e
 			}
-			b, e := sealed.readPath(filepath.Join(path, "manifest.json"), 1024*1024)
+			b, e := sealed.readPath(filepath.Join(path, "manifest.json"), maxBundleManifestBytes)
 			if e != nil {
 				return nil, e
 			}
@@ -126,7 +126,7 @@ func verifyReplay(root string, reg *registry.Registry, sealed sealedFileReader, 
 		if e != nil {
 			return nil, e
 		}
-		b, e := sealed.readPath(filepath.Join(path, "manifest.json"), 1024*1024)
+		b, e := sealed.readPath(filepath.Join(path, "manifest.json"), maxBundleManifestBytes)
 		if e != nil {
 			return nil, e
 		}

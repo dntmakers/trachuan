@@ -13,14 +13,12 @@ import (
 )
 
 type Locks struct {
-	work          string
-	id            string
-	files         []*os.File
-	held          map[string]*os.File
-	syncParent    func(int) error
-	withdrawStage func(int, string) error
-	unlinkMarker  func(int, string) error
-	createMarker  func(int, string, []byte) error
+	work     string
+	id       string
+	files    []*os.File
+	held     map[string]*os.File
+	syncDir  func(int) error
+	syncFile func(*os.File) error
 }
 
 func LockProof(work, id string) (*Locks, error) {

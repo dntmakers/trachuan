@@ -29,7 +29,7 @@ func sealActivation(source, output *os.File, record ledgerRecord, refs map[strin
 		return errors.New("invalid OpenAI activation digest")
 	}
 	name := record.ActivationSHA256 + ".json"
-	data, err := readPrivateAt(parent, name, 1024*1024)
+	data, err := readPrivateAt(parent, name, maxActivationBytes)
 	if err != nil {
 		return err
 	}

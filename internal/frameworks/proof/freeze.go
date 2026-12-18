@@ -72,16 +72,16 @@ func OpenFrozen(ctx context.Context, env Env, opts VerifyOptions) (*Frozen, *Loc
 	if err != nil {
 		return nil, nil, err
 	}
-	if err = checkStageUnsettled(work, env.ID, "freeze"); err != nil {
-		locks.Close()
-		return nil, nil, err
-	}
 	raw, _, err := ReadBounded(work, stagePrefix(env.ID, "freeze")+"manifest.json", maxFreezeManifestBytes)
 	if err != nil {
 		locks.Close()
 		if errors.Is(err, errTooLarge) {
 			return nil, nil, fail(CodeInputChanged, err)
 		}
+		return nil, nil, err
+	}
+	if err = locks.verifyCommitted(work, env.ID, "freeze", raw); err != nil {
+		locks.Close()
 		return nil, nil, err
 	}
 	rec, stored, err := decodeFreezeRecord(raw, env.ID)

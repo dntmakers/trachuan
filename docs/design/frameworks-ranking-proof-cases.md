@@ -17,6 +17,24 @@ there without falling through. Return exit status only. Suppress usage, logs,
 child output and metrics. No private values in arguments, Git, test names,
 errors or logs.
 
+## Stage commit
+
+A positive record commits a stage; nothing is committed by the absence of a
+file. Write and sync every member and `manifest.json` in a temporary directory,
+sync it, rename it to the stage name and sync `proof/<id>/`. Then write
+`.committed-<stage>` holding the SHA-256 of the stage's `manifest.json`, and
+sync the record and the directory. That record is the commit point. A reader
+holding the proof lock accepts a stage only when the record is a private regular
+file naming that hash, and syncs the record and the directory before using the
+stage. A stage directory without a valid record is uncommitted: readers refuse
+it, and the next publisher, under the same lock, withdraws it with a checked
+sync before publishing. A failure at any step leaves the stage uncommitted and
+returns the error.
+
+Freeze bounds every custody member before its first byte with the consuming
+reader's own limit, such as the OCR reader's per-artifact limits, and sets a
+limit of its own only where no reader has one; a member with neither is refused.
+
 ## Trace boundary
 
 Put the trace adapter in package `serve` under `internal/frameworks/serve/` with

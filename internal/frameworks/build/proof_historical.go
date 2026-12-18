@@ -93,7 +93,7 @@ func ReadProofRecordedRun(ctx context.Context, base, rel string, options RunOpti
 	if !ok {
 		return ProofRecordedInfo{}, proofFailure("binding", fmt.Errorf("recorded snapshot manifest missing"))
 	}
-	frozen, err := loadCustodySnapshot(base, table, snapRaw, false)
+	frozen, err := loadCustodySnapshot(base, table, snapRaw, false, options.OCRCapture)
 	if err != nil {
 		return ProofRecordedInfo{}, proofRecordedFailure(err)
 	}

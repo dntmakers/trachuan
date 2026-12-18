@@ -204,7 +204,7 @@ func sealBundle(source, output *os.File, kind, key, digest string, input bool, r
 
 func sealBundleDirectory(dir, output *os.File, kind, digest string, input bool, refs map[string]fileReference) (checkManifest, error) {
 	var check checkManifest
-	manifest, err := readPrivateAt(dir, "manifest.json", 1024*1024)
+	manifest, err := readPrivateAt(dir, "manifest.json", maxBundleManifestBytes)
 	if err != nil {
 		return check, err
 	}
@@ -253,12 +253,9 @@ func sealBundleDirectory(dir, output *os.File, kind, digest string, input bool, 
 	defer func() { _ = target.Close() }()
 	prefix := "ocr/" + targetKind + "/" + digest + "/"
 	for name, ref := range members {
-		limit := int64(1024 * 1024)
-		if name == "check.json" {
-			limit = 16 * 1024 * 1024
-		}
-		if name == "pages.jsonl" {
-			limit = int64(maxPages) * 6_001_024
+		limit, ok := bundleFileLimit(targetKind, name)
+		if !ok {
+			return check, errors.New("unbounded sealed member")
 		}
 		if err = sealMember(dir, target, name, prefix+name, ref, limit, refs); err != nil {
 			return check, err

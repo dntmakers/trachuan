@@ -22,7 +22,7 @@ func sealedVisionPrefix(ocr *os.File, digest string) (ledgerPrefix, error) {
 		return ledgerPrefix{}, err
 	}
 	defer func() { _ = dir.Close() }()
-	data, err := readPrivateAt(dir, "manifest.json", 1024*1024)
+	data, err := readPrivateAt(dir, "manifest.json", maxBundleManifestBytes)
 	if err != nil {
 		return ledgerPrefix{}, err
 	}
@@ -126,7 +126,7 @@ func sealApproval(source, output *os.File, digest string, read approvalReader, r
 		return err
 	}
 	defer func() { _ = src.Close() }()
-	approvalData, err := readPrivateAt(src, "approval.json", 16384)
+	approvalData, err := readPrivateAt(src, "approval.json", maxApprovalMemberBytes)
 	if err != nil {
 		return err
 	}
@@ -134,7 +134,7 @@ func sealApproval(source, output *os.File, digest string, read approvalReader, r
 	if err != nil || !bytes.Equal(approvalData, canonical) || hashLine(approvalData) != digest {
 		return errors.New("approval changed while sealing")
 	}
-	actualCap, err := readPrivateAt(src, "cap.json", 16384)
+	actualCap, err := readPrivateAt(src, "cap.json", maxApprovalMemberBytes)
 	if err != nil {
 		return err
 	}

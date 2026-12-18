@@ -4,6 +4,7 @@ func ImplementationFiles() []string {
 	return []string{
 		"apps/corpus/internal/cli/frameworks_proof_enabled.go",
 		"internal/frameworks/build/proof_custody.go",
+		"internal/frameworks/build/proof_custody_limits.go",
 		"internal/frameworks/build/proof_custody_load.go",
 		"internal/frameworks/build/proof_entry.go",
 		"internal/frameworks/build/proof_freeze.go",
@@ -11,6 +12,7 @@ func ImplementationFiles() []string {
 		"internal/frameworks/build/proof_historical_build.go",
 		"internal/frameworks/proof/baseline.go",
 		"internal/frameworks/proof/baseline_decode.go",
+		"internal/frameworks/proof/commit.go",
 		"internal/frameworks/proof/dispatch.go",
 		"internal/frameworks/proof/failure.go",
 		"internal/frameworks/proof/freeze.go",

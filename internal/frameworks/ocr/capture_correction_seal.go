@@ -56,7 +56,7 @@ func sealCorrection(source, output *os.File, row captureRow, refs map[string]fil
 }
 
 func sealCorrectedDirectory(dir, output *os.File, digest string, refs map[string]fileReference) (correctionManifest, error) {
-	data, err := readPrivateAt(dir, "manifest.json", 1024*1024)
+	data, err := readPrivateAt(dir, "manifest.json", maxBundleManifestBytes)
 	if err != nil {
 		return correctionManifest{}, err
 	}
@@ -83,10 +83,10 @@ func sealCorrectedDirectory(dir, output *os.File, digest string, refs map[string
 		ref   fileReference
 		limit int64
 	}{
-		{"manifest.json", fileReference{SHA256: digest, Size: int64(len(data))}, 1024 * 1024},
-		{"recipe.json", m.Recipe, 1024 * 1024},
+		{"manifest.json", fileReference{SHA256: digest, Size: int64(len(data))}, maxBundleManifestBytes},
+		{"recipe.json", m.Recipe, maxBundleRecipeBytes},
 		{"correction.json", m.Evidence, maxCheckEvidenceBytes},
-		{"batches.json", m.Batches, 1024 * 1024},
+		{"batches.json", m.Batches, maxBundleBatchesBytes},
 		{"edits.jsonl", m.Edits, maxCorrectionEditBytes},
 	}
 	for _, member := range members {

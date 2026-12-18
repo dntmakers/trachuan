@@ -124,7 +124,7 @@ func loadCustodyTree(base, step string, manifestRaw []byte, outputs map[string]s
 	return files, hashes, loaded, sizes, nil
 }
 
-func loadCustodySnapshot(base string, table parse.Table, manifestRaw []byte, parseSources bool) (*snapshotParseInputs, error) {
+func loadCustodySnapshot(base string, table parse.Table, manifestRaw []byte, parseSources bool, capture OCRCapture) (*snapshotParseInputs, error) {
 	const step = "snapshot"
 	m, err := decodeSnapshotManifest(manifestRaw)
 	if err != nil {
@@ -159,7 +159,7 @@ func loadCustodySnapshot(base string, table parse.Table, manifestRaw []byte, par
 		manifestRaw,
 		m.Outputs,
 		func(name string, loadedFiles map[string][]byte) (custodyMemberSpec, error) {
-			return proofCustodyMemberSpec(step, name, declaredSizes, consumed, loadedFiles)
+			return proofCustodyMemberSpec(step, name, declaredSizes, consumed, loadedFiles, ocrMemberLimit(capture))
 		},
 	)
 	if err != nil {
@@ -240,13 +240,13 @@ func snapshotCustodyPolicy(reg *registry.Registry, table parse.Table, m manifest
 	return declaredSizes, consumed, nil
 }
 
-func proofCustodyMemberSpec(step, name string, declaredSizes map[string]int64, consumed map[string]bool, loadedFiles map[string][]byte) (custodyMemberSpec, error) {
+func proofCustodyMemberSpec(step, name string, declaredSizes map[string]int64, consumed map[string]bool, loadedFiles map[string][]byte, ocrLimit func(string) (int64, bool)) (custodyMemberSpec, error) {
 	if step == "snapshot" {
 		exact := int64(-1)
 		if sz, ok := declaredSizes[name]; ok {
 			exact = sz
 		}
-		maxSize := snapshotMemberLimit(name)
+		maxSize := snapshotMemberLimit(name, ocrLimit)
 		if exact < 0 && maxSize < 0 {
 			return custodyMemberSpec{}, fmt.Errorf("artifact size bound missing")
 		}
@@ -312,29 +312,6 @@ func proofCustodyMemberSpec(step, name string, declaredSizes map[string]int64, c
 	return custodyMemberSpec{}, fmt.Errorf("artifact size bound missing")
 }
 
-func snapshotMemberLimit(name string) int64 {
-	if limit := privateInputLimit(name); limit >= 0 {
-		return limit
-	}
-	if name == runModeFile {
-		return 64
-	}
-	if strings.HasPrefix(name, "files/") {
-		return maxProofSourceBytes
-	}
-	if strings.HasPrefix(name, "ocr/") {
-		return maxProofConsumedBytes
-	}
-	switch name {
-	case "sources/frameworks.yaml", "sources/frameworks-floors.yaml", "trachuan/floors.yaml", "trachuan/golden-review.yaml", "gap-kinds.json":
-		return maxProofRegistryBytes
-	case "trachuan/golden.csv", "trachuan/titles.csv", "gaps.jsonl":
-		return maxProofConsumedBytes
-	default:
-		return -1
-	}
-}
-
 func cloneSnapshotInputs(src *snapshotParseInputs) *snapshotParseInputs {
 	cp := *src
 	cp.files = make(map[string][]byte, len(src.files))
@@ -366,7 +343,7 @@ func loadCustodyStep(base, step string, state *runState, manifestRaw []byte) (ma
 		manifestRaw,
 		f.manifest.Outputs,
 		func(name string, loadedFiles map[string][]byte) (custodyMemberSpec, error) {
-			return proofCustodyMemberSpec(step, name, nil, nil, loadedFiles)
+			return proofCustodyMemberSpec(step, name, nil, nil, loadedFiles, nil)
 		},
 	)
 	if err != nil {
