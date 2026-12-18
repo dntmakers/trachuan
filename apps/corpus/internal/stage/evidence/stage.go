@@ -16,6 +16,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/stage/build"
 	"danny.vn/trachuan/apps/corpus/internal/stage/releasechange"
 	"danny.vn/trachuan/apps/corpus/internal/store"
+	"danny.vn/trachuan/internal/builderurl"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -233,7 +234,7 @@ func (s *Stage) openRelease(ctx context.Context, env stage.Env, run stage.Run) (
 	if err != nil {
 		return nil, nil, err
 	}
-	cfg, err := pgxpool.ParseConfig(db.URL)
+	cfg, err := builderurl.PoolConfig(db.URL)
 	if err != nil {
 		return nil, nil, errors.New("invalid release database URL")
 	}

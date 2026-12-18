@@ -105,3 +105,17 @@ func TestCanonical_RefusesMissingPasswordWithoutReadingPasswordFiles(t *testing.
 	require.NoError(t, err)
 	require.Equal(t, "postgres://u:envsec@127.0.0.1:5432/db?sslmode=disable", got)
 }
+
+func TestCanonical_RefusesExplicitEmptyPasswordEvenWhenEnvironmentSuppliesOne(t *testing.T) {
+	clearPGEnv(t)
+	t.Setenv("PGPASSWORD", "envsec")
+	for _, raw := range []string{
+		"postgres://u:@127.0.0.1:5432/db?sslmode=disable",
+		"postgres://u@127.0.0.1:5432/db?sslmode=disable&password=",
+		"postgres://u:p@127.0.0.1:5432/db?sslmode=disable&password=",
+		"postgres://u:@127.0.0.1/db",
+	} {
+		_, err := Canonical(raw)
+		require.Error(t, err, raw)
+	}
+}

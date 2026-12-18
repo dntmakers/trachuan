@@ -314,10 +314,9 @@ func TestConfigFromEnv_MissingToolFailsOnlyCommandThatNeedsIt(t *testing.T) {
 	var out bytes.Buffer
 	require.NoError(t, CheckLinks(t.Context(), &out, RunOptions{Config: prepared, ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}))
 
-	_, err = lawRestoreConfig(prepared)
+	restoreCfg, err := lawRestoreConfig(prepared)
 	require.NoError(t, err)
-	_, err = restoreAfterToolCheck(nil, lawRestoreToolError(prepared))(t.Context(), nil, nil, lawinput.RestoreConfig{})
-	require.ErrorIs(t, err, edgeCfg.PgRestoreErr)
+	require.ErrorIs(t, restoreCfg.ConfigErr, edgeCfg.PgRestoreErr)
 }
 
 func TestPrepareConfig_RefusesNonCanonicalBuilderURL(t *testing.T) {

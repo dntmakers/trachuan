@@ -22,6 +22,7 @@ type RestoreConfig struct {
 	Template    string
 	PgRestore   string
 	TempDir     string
+	ConfigErr   error
 }
 
 func NewRestoreConfig(builderURL, template, pgRestore, tempDir string) RestoreConfig {
@@ -66,6 +67,9 @@ func Restore(ctx context.Context, verified *Verified, targets []Target, cfg Rest
 	}
 	if err = checkNoSymlinkDirectory(cfg.TempDir); err != nil {
 		return Result{}, err
+	}
+	if cfg.ConfigErr != nil {
+		return Result{}, fmt.Errorf("restore law input: %w", cfg.ConfigErr)
 	}
 	if cfg.PgRestore == "" {
 		return Result{}, errMissingPgRestore

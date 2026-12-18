@@ -1,7 +1,6 @@
 package build
 
 import (
-	"context"
 	"fmt"
 	"path/filepath"
 
@@ -13,15 +12,6 @@ func lawRestoreToolError(cfg Config) error {
 		return cfg.BuilderDatabaseErr
 	}
 	return cfg.PgRestoreErr
-}
-
-func restoreAfterToolCheck(restore lawInputRestorer, toolErr error) lawInputRestorer {
-	if toolErr == nil {
-		return restore
-	}
-	return func(context.Context, verifiedLawInput, []lawinput.Target, lawinput.RestoreConfig) (lawinput.Result, error) {
-		return lawinput.Result{}, toolErr
-	}
 }
 
 func lawRestoreConfig(cfg Config) (lawinput.RestoreConfig, error) {
@@ -46,5 +36,7 @@ func lawRestoreConfig(cfg Config) (lawinput.RestoreConfig, error) {
 	if err = makeDirectory(tmp); err != nil {
 		return lawinput.RestoreConfig{}, err
 	}
-	return lawinput.NewRestoreConfig(cfg.BuilderDatabaseURL, cfg.BuilderTemplate, cfg.PgRestorePath, tmp), nil
+	restoreCfg := lawinput.NewRestoreConfig(cfg.BuilderDatabaseURL, cfg.BuilderTemplate, cfg.PgRestorePath, tmp)
+	restoreCfg.ConfigErr = lawRestoreToolError(cfg)
+	return restoreCfg, nil
 }

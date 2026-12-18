@@ -11,6 +11,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/store"
+	"danny.vn/trachuan/internal/builderurl"
 	"danny.vn/trachuan/internal/pgdrop"
 	"github.com/jackc/pgx/v5"
 )
@@ -29,7 +30,7 @@ func EnsureDatabase(ctx context.Context, cfg Config, artifacts artifact.Store, a
 	if err != nil {
 		return Database{}, err
 	}
-	adminCfg, err := pgx.ParseConfig(cfg.BuilderURL)
+	adminCfg, err := builderurl.ConnConfig(cfg.BuilderURL)
 	if err != nil {
 		return Database{}, fmt.Errorf("parse builder connection: %w", err)
 	}

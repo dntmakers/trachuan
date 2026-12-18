@@ -44,8 +44,8 @@ func TestFrameworkEvaluation_FreshCachePerCall(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"recipe_hash": r.Hash(), "dimensions": r.Dimensions, "data": []any{map[string]any{"index": 0, "token_count": 1, "embedding": values}}})
 	}))
 	defer server.Close()
-	t.Setenv("CORPUS_QUERY_EMBEDDER_URL", server.URL)
-	db := &frameworkDatabase{}
+	t.Setenv("CORPUS_QUERY_EMBEDDER_URL", "http://127.0.0.1:19999")
+	db := &frameworkDatabase{queryURL: server.URL}
 	req := build.EvaluationRequest{Cases: []build.GoldenCase{{Question: "invented"}, {Question: "invented"}}}
 	for range 2 {
 		_, err := db.Evaluate(t.Context(), req)

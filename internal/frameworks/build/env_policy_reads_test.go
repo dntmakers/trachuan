@@ -200,3 +200,88 @@ func TestRepoEnvPolicy_EveryBuilderConnectionParseReadsEnvironmentFirst(t *testi
 		t.Fatalf("expected Canonical, ConnConfig and PoolConfig to parse connections, found %d functions", checked)
 	}
 }
+
+func TestRepoEnvPolicy_BuilderConnectionsParseThroughBuilderURL(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowed := map[string]bool{
+		"apps/corpus/internal/cli/builder_pool.go":   true,
+		"apps/corpus/internal/cli/ocr_check_scan.go": true,
+	}
+	scopes := []string{
+		"internal/frameworks",
+		"internal/lawreview",
+		"apps/corpus/internal/stage/build",
+		"apps/corpus/internal/stage/eval",
+		"apps/corpus/internal/stage/evidence",
+		"apps/corpus/internal/proofdb",
+		"apps/corpus/internal/worker",
+		"apps/corpus/internal/cli",
+	}
+	fset := token.NewFileSet()
+	for _, scope := range scopes {
+		dir := filepath.Join(root, filepath.FromSlash(scope))
+		err = filepath.WalkDir(dir, func(path string, entry fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			name := entry.Name()
+			if entry.IsDir() {
+				if path != dir && scope != "internal/frameworks" {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+				return nil
+			}
+			rel, relErr := filepath.Rel(root, path)
+			if relErr != nil {
+				return relErr
+			}
+			rel = filepath.ToSlash(rel)
+			file, parseErr := parser.ParseFile(fset, path, nil, 0)
+			if parseErr != nil {
+				t.Fatalf("parse %s: %v", rel, parseErr)
+			}
+			imports := importAliases(file)
+			ast.Inspect(file, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				sel, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				ident, ok := sel.X.(*ast.Ident)
+				if !ok || !strings.HasPrefix(imports[ident.Name], "github.com/jackc/pgx/v5") {
+					return true
+				}
+				line := fset.Position(call.Pos()).Line
+				switch sel.Sel.Name {
+				case "ParseConfig":
+					if !allowed[rel] {
+						t.Errorf("direct %s.ParseConfig at %s:%d: parse the builder URL through builderurl", ident.Name, rel, line)
+					}
+				case "Connect", "New":
+					for _, arg := range call.Args {
+						ast.Inspect(arg, func(inner ast.Node) bool {
+							if field, isField := inner.(*ast.SelectorExpr); isField && (field.Sel.Name == "BuilderURL" || field.Sel.Name == "BuilderDatabaseURL") {
+								t.Errorf("direct %s.%s of the builder URL at %s:%d", ident.Name, sel.Sel.Name, rel, line)
+							}
+							return true
+						})
+					}
+				}
+				return true
+			})
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}

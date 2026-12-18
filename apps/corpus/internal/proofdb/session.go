@@ -14,6 +14,7 @@ import (
 	"time"
 
 	stagebuild "danny.vn/trachuan/apps/corpus/internal/stage/build"
+	"danny.vn/trachuan/internal/builderurl"
 	"danny.vn/trachuan/internal/releaseverify"
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/sys/unix"
@@ -54,7 +55,7 @@ func localDatabase(raw string) bool {
 	if !hostOK || !portOK || host == "" || port == "" || strings.Contains(host, ",") {
 		return false
 	}
-	cfg, err := pgx.ParseConfig(raw)
+	cfg, err := builderurl.ConnConfig(raw)
 	if err != nil || cfg.Host != host || strconv.Itoa(int(cfg.Port)) != port || cfg.ValidateConnect != nil || len(cfg.Fallbacks) > 1 {
 		return false
 	}

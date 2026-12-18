@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"danny.vn/trachuan/internal/builderurl"
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/build"
@@ -61,9 +62,8 @@ func TestFrameworkCalibration_OrdinaryEvidence(t *testing.T) {
 	ordinary, closeOrdinary, err := openFrameworkCalibration(ctx, conn, parse.Default(), server.URL)
 	require.NoError(t, err)
 	defer closeOrdinary()
-	config, err := pgxpool.ParseConfig(conn.Config().ConnString())
+	config, err := builderurl.PoolConfigFromConn(conn.Config())
 	require.NoError(t, err)
-	config.ConnConfig = conn.Config().Copy()
 	config.MaxConns = 1
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	require.NoError(t, err)

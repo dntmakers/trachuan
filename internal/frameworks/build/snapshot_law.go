@@ -254,7 +254,7 @@ func prepareLawInputs(ctx context.Context, cfg Config, selections []lawinput.Sel
 		return nil, err
 	}
 	verify := resolveLawInputVerifier(opts.verify)
-	restore := restoreAfterToolCheck(resolveLawInputRestorer(opts.restore), lawRestoreToolError(cfg))
+	restore := resolveLawInputRestorer(opts.restore)
 	frozen := make([]frozenLawCountry, 0, len(needed))
 	for _, need := range needed {
 		item, itemErr := prepareOneLawCountry(ctx, need, selByCountry[need.country], restoreCfg, verify, restore)

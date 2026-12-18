@@ -1115,3 +1115,19 @@ func TestSnapshotLaw_SymlinkKnowledgeFileRefused(t *testing.T) {
 	require.Zero(t, counts.sig)
 	require.NoDirExists(t, filepath.Join(base, "snapshot"))
 }
+
+func TestLawRestoreConfig_CarriesToolErrorWithoutReplacingInjectedRestorer(t *testing.T) {
+	work := fixture(t)
+	cause := errors.New("resolve executable pg_restore: not found")
+	restoreCfg, err := lawRestoreConfig(Config{WorkDir: work, PgRestoreErr: cause})
+	require.NoError(t, err)
+	require.ErrorIs(t, restoreCfg.ConfigErr, cause)
+	called := false
+	injected := func(context.Context, verifiedLawInput, []lawinput.Target, lawinput.RestoreConfig) (lawinput.Result, error) {
+		called = true
+		return lawinput.Result{}, nil
+	}
+	_, err = resolveLawInputRestorer(injected)(t.Context(), nil, nil, restoreCfg)
+	require.NoError(t, err)
+	require.True(t, called)
+}

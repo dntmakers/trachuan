@@ -88,7 +88,7 @@ func TestReleaseRow_RecipeHashInputsPreserveHashBytes(t *testing.T) {
 }
 
 func TestReleaseRowPool_ReadOnlyAndNoDatabaseFallback(t *testing.T) {
-	cfg, err := releaseRowPoolConfig("postgres://synthetic@127.0.0.1/workshop", "corpus_vn_20990101_1")
+	cfg, err := releaseRowPoolConfig(workshopPoolParser, "postgres://synthetic@127.0.0.1/workshop", "corpus_vn_20990101_1")
 	if err != nil {
 		t.Fatal(err)
 	}

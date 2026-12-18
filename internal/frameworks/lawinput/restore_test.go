@@ -111,7 +111,7 @@ func TestRestore_RefusesInvalidTempDir(t *testing.T) {
 	}
 
 	baseCfg := RestoreConfig{
-		BuilderURL: "postgres://192.0.2.1/postgres",
+		BuilderURL: "postgres://builder:secret@192.0.2.1:5432/postgres?sslmode=disable",
 		Template:   "corpus_template",
 		PgRestore:  "pg_restore",
 	}
@@ -212,5 +212,24 @@ func TestRestore_RefusesMissingPgRestoreWithoutDefaultingToPATH(t *testing.T) {
 	}
 	if _, err = Restore(ctx, v, target, cfg); !errors.Is(err, errMissingPgRestore) {
 		t.Fatalf("Restore without pg_restore: got %v, want %v", err, errMissingPgRestore)
+	}
+}
+
+func TestRestore_CarriesConfigErrorOnlyWhenATargetNeedsTheTool(t *testing.T) {
+	ctx := context.Background()
+	v := syntheticVerifiedInMemory(t)
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cause := errors.New("resolve executable pg_restore: not found")
+	cfg := NewRestoreConfig("postgres://192.0.2.1/postgres", "", "", dir)
+	cfg.ConfigErr = cause
+	if _, err = Restore(ctx, v, nil, cfg); err != nil {
+		t.Fatalf("Restore without targets needed the tool: %v", err)
+	}
+	target := []Target{{DocumentKey: "vn:vbpl:1", Anchor: "dieu-5"}}
+	if _, err = Restore(ctx, syntheticVerifiedInMemory(t), target, cfg); !errors.Is(err, cause) {
+		t.Fatalf("Restore with a target: got %v, want %v", err, cause)
 	}
 }

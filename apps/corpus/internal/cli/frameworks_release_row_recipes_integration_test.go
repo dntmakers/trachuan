@@ -146,8 +146,12 @@ func frameworksRecipeDatabase(t *testing.T) (*pgx.Conn, string, string, testfixt
 	if err != nil {
 		t.Fatal("canonical fixture builder URL")
 	}
-	base.Path = "/" + name
-	conn, err := pgx.Connect(ctx, base.String())
+	connConfig, err := builderurl.ConnConfig(builder)
+	if err != nil {
+		t.Fatal("canonical fixture connection")
+	}
+	connConfig.Database = name
+	conn, err := pgx.ConnectConfig(ctx, connConfig)
 	if err != nil {
 		t.Fatal("connect invented release")
 	}

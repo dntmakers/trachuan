@@ -77,7 +77,7 @@ func loadSeededArticles(ctx context.Context, cc, rel string) ([]taxonomy.LabelAr
 	if url == "" {
 		return nil, fmt.Errorf("CORPUS_BUILDER_DATABASE_URL is required")
 	}
-	cfg, err := pgxpool.ParseConfig(url)
+	cfg, err := builderPoolParser(url)
 	if err != nil {
 		return nil, fmt.Errorf("invalid database configuration")
 	}

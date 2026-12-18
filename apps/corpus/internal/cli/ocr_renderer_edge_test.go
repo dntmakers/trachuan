@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"danny.vn/trachuan/apps/corpus/internal/ocrcheck"
 	"danny.vn/trachuan/internal/frameworks/build"
 )
 
@@ -23,5 +24,21 @@ func TestEdgePoppler_CarriesToolResolutionCause(t *testing.T) {
 	}
 	if !errors.Is(renderer.PDFInfoErr, cause) {
 		t.Fatalf("PDFInfoErr = %v; want cause %v", renderer.PDFInfoErr, cause)
+	}
+}
+
+func TestCheckDependencies_ResolvesRendererOnlyForRunsThatRender(t *testing.T) {
+	cause := errors.New("resolve working directory")
+	deps := checkDependencies{config: func() (build.Config, error) { return build.Config{}, cause }}
+	for _, o := range []ocrcheck.Options{{Reconcile: true}, {Abandon: "submission"}} {
+		renderer, jpeg, err := deps.renderers(o)
+		if err != nil || renderer != nil || jpeg != nil {
+			t.Fatalf("renderers(%+v) = %v, %v, %v; want no renderer and no error", o, renderer, jpeg, err)
+		}
+	}
+	for _, o := range []ocrcheck.Options{{}, {DryRun: true}, {Batch: true}} {
+		if _, _, err := deps.renderers(o); !errors.Is(err, cause) {
+			t.Fatalf("renderers(%+v) error = %v; want %v", o, err, cause)
+		}
 	}
 }

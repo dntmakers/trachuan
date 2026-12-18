@@ -50,7 +50,11 @@ func Canonical(raw string) (string, error) {
 	if query.Has("sslmode") && query.Get("sslmode") == "" {
 		return "", errors.New("builder URL sslmode must not be empty")
 	}
-	if password, _ := u.User.Password(); password == "" && env.password == "" {
+	password, hasPassword := u.User.Password()
+	if hasPassword && password == "" || query.Has("password") && query.Get("password") == "" {
+		return "", errors.New("builder URL password must not be empty")
+	}
+	if password == "" && env.password == "" {
 		return "", errors.New("builder URL missing password")
 	}
 	sslMode := query.Get("sslmode")

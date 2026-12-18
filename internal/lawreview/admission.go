@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"path/filepath"
 
+	"danny.vn/trachuan/internal/builderurl"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -22,7 +23,7 @@ func localBuilderConfig(ctx context.Context, raw string) (*localEndpoint, error)
 	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
 		return nil, fmt.Errorf("invalid builder database URL")
 	}
-	cfg, err := pgx.ParseConfig(raw)
+	cfg, err := builderurl.ConnConfig(raw)
 	if err != nil {
 		return nil, fmt.Errorf("invalid builder database URL")
 	}
