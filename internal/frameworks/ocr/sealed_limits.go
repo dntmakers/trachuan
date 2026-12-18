@@ -1,7 +1,9 @@
 package ocr
 
 import (
+	"bytes"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 )
@@ -67,10 +69,16 @@ func indexedName(name, ext string) bool {
 	return ok && err == nil && n > 0 && strconv.Itoa(n) == digits
 }
 
-func recordSealedRef(refs map[string]fileReference, path string, data []byte) error {
+func sealBytes(dir *os.File, name, path string, data []byte, refs map[string]fileReference) error {
 	limit, ok := SealedMemberLimit(path)
-	if !ok || int64(len(data)) > limit {
+	if !ok {
 		return fmt.Errorf("unbounded sealed member %s", path)
+	}
+	if int64(len(data)) > limit {
+		return fmt.Errorf("sealed member %s exceeds its limit", path)
+	}
+	if err := sealWrite(dir, name, bytes.NewReader(data)); err != nil {
+		return err
 	}
 	refs[path] = fileReference{SHA256: hashLine(data), Size: int64(len(data))}
 	return nil

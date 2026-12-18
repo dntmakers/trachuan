@@ -1,6 +1,8 @@
 package ocr
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -102,19 +104,26 @@ func TestSealMember_RefusesPathWithoutTableEntry(t *testing.T) {
 	}
 }
 
-func TestRecordSealedRef_ChecksTheTable(t *testing.T) {
+func TestSealBytes_ChecksTheTableBeforeWriting(t *testing.T) {
 	digest := strings.Repeat("c", 64)
 	activation := "ocr/activation/" + digest + ".json"
+	dir, err := os.Open(t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = dir.Close() })
 	refs := map[string]fileReference{}
-	require.NoError(t, recordSealedRef(refs, activation, []byte("{}")))
+	require.NoError(t, sealBytes(dir, "ok.json", activation, []byte("{}"), refs))
 	require.Equal(t, fileReference{SHA256: hashLine([]byte("{}")), Size: 2}, refs[activation])
-	for path, data := range map[string][]byte{
-		"ocr/activation/" + digest + ".txt":             []byte("{}"),
-		"ocr/overrun-approvals/" + digest + "/x.json":   []byte("{}"),
-		"ocr/overrun-approvals/" + digest + "/cap.json": make([]byte, maxApprovalMemberBytes+1),
+	for _, tc := range []struct {
+		name, path, message string
+		data                []byte
+	}{
+		{"txt", "ocr/activation/" + digest + ".txt", "unbounded sealed member", []byte("{}")},
+		{"other", "ocr/overrun-approvals/" + digest + "/x.json", "unbounded sealed member", []byte("{}")},
+		{"oversize", "ocr/overrun-approvals/" + digest + "/cap.json", "exceeds its limit", make([]byte, maxApprovalMemberBytes+1)},
 	} {
 		other := map[string]fileReference{}
-		require.ErrorContains(t, recordSealedRef(other, path, data), "unbounded sealed member", path)
-		require.Empty(t, other, path)
+		require.ErrorContains(t, sealBytes(dir, tc.name, tc.path, tc.data, other), tc.message, tc.path)
+		require.Empty(t, other, tc.path)
+		require.NoFileExists(t, filepath.Join(dir.Name(), tc.name), tc.path)
 	}
 }

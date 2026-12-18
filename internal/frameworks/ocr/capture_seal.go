@@ -1,7 +1,6 @@
 package ocr
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -36,10 +35,7 @@ func sealCapture(rows []captureRow, source, ledgerFile *os.File, approvals appro
 		return nil, err
 	}
 	defer func() { _ = ocr.Close() }()
-	if err = sealWrite(ocr, "selection.jsonl", bytes.NewReader(data)); err != nil {
-		return nil, err
-	}
-	if err = recordSealedRef(refs, "ocr/selection.jsonl", data); err != nil {
+	if err = sealBytes(ocr, "selection.jsonl", "ocr/selection.jsonl", data, refs); err != nil {
 		return nil, err
 	}
 	var prefixes []ledgerPrefix

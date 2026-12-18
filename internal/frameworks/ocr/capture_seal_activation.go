@@ -49,8 +49,5 @@ func sealActivation(source, output *os.File, record ledgerRecord, refs map[strin
 		return err
 	}
 	defer func() { _ = target.Close() }()
-	if err = sealWrite(target, name, bytes.NewReader(data)); err != nil {
-		return err
-	}
-	return recordSealedRef(refs, path, data)
+	return sealBytes(target, name, path, data, refs)
 }
