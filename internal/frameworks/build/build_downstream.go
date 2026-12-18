@@ -180,9 +180,15 @@ func decodeBuildManifest(data []byte) (buildManifest, error) {
 	}
 	for key := range root {
 		switch key {
-		case "dump", "recipe", "retrieval_recipe", "calibration_sha256", "case_counts", "downstream":
+		case "dump", "recipe", "retrieval_recipe", "calibration_sha256", "case_counts", "downstream", "proof_mode":
 		default:
 			return buildManifest{}, fmt.Errorf("unknown build manifest key")
+		}
+	}
+	if raw, present := root["proof_mode"]; present {
+		value, valid := decodeJSONString(raw)
+		if !valid || value != proofModeName {
+			return buildManifest{}, fmt.Errorf("invalid proof mode")
 		}
 	}
 	rawDownstream, ok := root["downstream"]

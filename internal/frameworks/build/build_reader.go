@@ -63,13 +63,39 @@ func buildRecipeFor(version int, reg *registry.Registry) (recipe, error) {
 	}
 }
 
+const proofModeName = "proof-retrieval-2"
+
+func buildMode(frozen *snapshotParseInputs, version int) (bool, error) {
+	mode, bound := frozen.outputs[runModeFile]
+	input, inputBound := frozen.manifest.Inputs[runModeFile]
+	if inputBound != bound || bound && (input == nil || *input != mode) {
+		return false, fmt.Errorf("build run mode mismatch")
+	}
+	if bound {
+		checked, err := frozen.hash(runModeFile, false)
+		if err != nil || checked == nil || *checked != mode {
+			return false, fmt.Errorf("build run mode mismatch")
+		}
+	}
+	switch {
+	case !bound && version == buildRecipe().Version:
+		return false, nil
+	case bound && mode == digest([]byte(trialMode)) && version == 4:
+		return false, nil
+	case bound && mode == digest([]byte(proofModeName+"\n")) && version == buildRecipe().Version:
+		return true, nil
+	default:
+		return false, fmt.Errorf("build run mode mismatch")
+	}
+}
+
 func storedBuildRecipe(base string, frozen *snapshotParseInputs) (recipe, error) {
 	step, err := frozen.artifactState().capture(base, "build")
 	if err != nil {
 		return recipe{}, err
 	}
-	if _, trial := frozen.outputs[runModeFile]; trial != (step.manifest.Recipe.Version == 4) {
-		return recipe{}, fmt.Errorf("build run mode mismatch")
+	if _, err = buildMode(frozen, step.manifest.Recipe.Version); err != nil {
+		return recipe{}, err
 	}
 	expected, err := buildRecipeFor(step.manifest.Recipe.Version, frozen.registry)
 	if err != nil {
