@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"reflect"
 	"sort"
 	"strconv"
@@ -278,9 +279,17 @@ func poolExactShape(v any, t reflect.Type) bool {
 }
 
 func validPoolDate(s string) bool {
-	if s == "-infinity" || s == "infinity" {
-		return true
+	_, ok := poolDateKey(s)
+	return ok
+}
+
+func poolDateKey(s string) (int64, bool) {
+	switch s {
+	case "-infinity":
+		return math.MinInt64, true
+	case "infinity":
+		return math.MaxInt64, true
 	}
 	n, err := strconv.ParseInt(s, 10, 32)
-	return err == nil && strconv.FormatInt(n, 10) == s
+	return n, err == nil && strconv.FormatInt(n, 10) == s
 }

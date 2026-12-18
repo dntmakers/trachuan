@@ -5,7 +5,6 @@ package proof
 import (
 	"encoding/json"
 	"sort"
-	"strconv"
 )
 
 type VersionKey struct {
@@ -268,10 +267,13 @@ func comparePoolRecords(old, next []PoolRecord, versions, newVersions map[Versio
 }
 
 func samePoolVersionOrder(old, next []PoolVersion, keys map[VersionKey]string) bool {
-	filter := func(in []PoolVersion) []PoolVersion {
+	filter := func(in []PoolVersion) ([]PoolVersion, bool) {
 		out := make([]PoolVersion, 0, len(keys))
 		for _, v := range in {
 			if _, ok := keys[v.Key]; ok {
+				if !validPoolDate(v.Released) {
+					return nil, false
+				}
 				out = append(out, v)
 			}
 		}
@@ -288,10 +290,11 @@ func samePoolVersionOrder(old, next []PoolVersion, keys map[VersionKey]string) b
 			}
 			return a.Key.Version < b.Key.Version
 		})
-		return out
+		return out, true
 	}
-	a, b := filter(old), filter(next)
-	if len(a) != len(b) {
+	a, aok := filter(old)
+	b, bok := filter(next)
+	if !aok || !bok || len(a) != len(b) {
 		return false
 	}
 	for i := range a {
@@ -303,18 +306,9 @@ func samePoolVersionOrder(old, next []PoolVersion, keys map[VersionKey]string) b
 }
 
 func poolDateLess(a, b string) bool {
-	if a == "-infinity" || b == "infinity" {
-		return true
-	}
-	if b == "-infinity" || a == "infinity" {
-		return false
-	}
-	ai, aerr := strconv.ParseInt(a, 10, 64)
-	bi, berr := strconv.ParseInt(b, 10, 64)
-	if aerr != nil || berr != nil {
-		return a < b
-	}
-	return ai < bi
+	ak, _ := poolDateKey(a)
+	bk, _ := poolDateKey(b)
+	return ak < bk
 }
 
 func sortPoolSnapshot(s *PoolSnapshot) {
