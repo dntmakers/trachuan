@@ -78,11 +78,11 @@ func encodeCheckManifest(v checkManifest) ([]byte, string, error) {
 			return nil, "", errors.New("unexpected agent check fields")
 		}
 	case 2, 3:
-		if v.Batches == nil || !validFileReference(*v.Batches) || v.Batches.Size < 1 || v.Batches.Size > 1024*1024 || len(v.Replies) < 1 || len(v.Replies) > 63 {
+		if v.Batches == nil || !validFileReference(*v.Batches) || v.Batches.Size < 1 || v.Batches.Size > maxBundleBatchesBytes || len(v.Replies) < 1 || len(v.Replies) > 63 {
 			return nil, "", errors.New("invalid agent check fields")
 		}
 		for _, ref := range v.Replies {
-			if !validFileReference(ref) || ref.Size < 1 || ref.Size > 262144 {
+			if !validFileReference(ref) || ref.Size < 1 || ref.Size > maxCorrectionReplyBytes {
 				return nil, "", errors.New("invalid agent reply reference")
 			}
 		}

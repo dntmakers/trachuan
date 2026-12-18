@@ -111,7 +111,7 @@ func ocrGateParsed(root string, reg *registry.Registry, bound map[string]string,
 			if e != nil {
 				return nil, e
 			}
-			manifest, e := sealed.readPath(path+"/manifest.json", 1024*1024)
+			manifest, e := sealed.readPath(path+"/manifest.json", maxBundleManifestBytes)
 			if e != nil {
 				return nil, e
 			}

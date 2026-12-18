@@ -33,6 +33,19 @@ type fakeCapture struct {
 	gateSelection int
 	request       OCRCaptureRequest
 	verifyVersion int
+	extraPath     string
+	extraData     []byte
+	limits        func(string) (int64, bool)
+}
+
+func (f *fakeCapture) MemberLimit(path string) (int64, bool) {
+	if f.limits != nil {
+		return f.limits(path)
+	}
+	if path == "ocr/selection.jsonl" || path == "ocr/evidence" {
+		return 1 << 20, true
+	}
+	return 0, false
 }
 
 func (f *fakeCapture) Gate(_ string, _ *registry.Registry, _ map[string]string, waivers, approvals []byte, selection int) (map[OCREditionKey]OCRGateDecision, error) {
@@ -94,11 +107,17 @@ func (f *fakeCapture) Capture(_ context.Context, request OCRCaptureRequest) ([]C
 	if err := os.WriteFile(path, f.selection, 0600); err != nil {
 		return nil, err
 	}
-	extra := []byte("synthetic")
-	if err := os.WriteFile(filepath.Join(dir, "ocr", "evidence"), extra, 0600); err != nil {
+	extraPath, extra := "ocr/evidence", []byte("synthetic")
+	if f.extraPath != "" {
+		extraPath, extra = f.extraPath, f.extraData
+	}
+	if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, extraPath)), 0700); err != nil {
 		return nil, err
 	}
-	return []CapturedFile{{Path: "ocr/selection.jsonl", Size: int64(len(f.selection)), SHA256: digest(f.selection)}, {Path: "ocr/evidence", Size: int64(len(extra)), SHA256: digest(extra)}}, nil
+	if err := os.WriteFile(filepath.Join(dir, extraPath), extra, 0600); err != nil {
+		return nil, err
+	}
+	return []CapturedFile{{Path: "ocr/selection.jsonl", Size: int64(len(f.selection)), SHA256: digest(f.selection)}, {Path: extraPath, Size: int64(len(extra)), SHA256: digest(extra)}}, nil
 }
 
 func TestSnapshotCapture_VersionsAndFailure(t *testing.T) {

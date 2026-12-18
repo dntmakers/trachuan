@@ -3,6 +3,7 @@
 package proof
 
 import (
+	"errors"
 	"strings"
 
 	"danny.vn/trachuan/internal/frameworks/lawinput"
@@ -16,17 +17,12 @@ func Reason(args []string) (string, string) {
 	verb := args[0]
 	switch verb {
 	case "run", "holdout", "check":
-		if len(args) != 2 || !id(args[1]) {
+		if len(args) != 2 || !validID(args[1]) {
 			return verb, "usage"
 		}
 	case "freeze":
-		if len(args) < 4 || !id(args[1]) || (len(args)-2)%2 != 0 {
+		if _, _, err := ParseFreezeArgs(args[1:]); err != nil {
 			return verb, "usage"
-		}
-		for i := 2; i < len(args); i += 2 {
-			if args[i] != "--pool" || !pool(args[i+1]) {
-				return verb, "usage"
-			}
 		}
 	case "snapshot":
 		if len(args) < 2 || !releaseverify.ValidFrameworksRelease(args[1]) {
@@ -60,21 +56,38 @@ func Reason(args []string) (string, string) {
 	return verb, "internal"
 }
 
-func id(s string) bool {
-	if len(s) != 32 {
-		return false
+func ParseFreezeArgs(args []string) (string, []Pool, error) {
+	if len(args) < 3 || !validID(args[0]) || (len(args)-1)%2 != 0 {
+		return "", nil, fail(CodeUsage, errors.New("invalid freeze arguments"))
 	}
-	for _, c := range s {
-		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return false
+	pools := make([]Pool, 0, (len(args)-1)/2)
+	for i := 1; i < len(args); i += 2 {
+		if args[i] != "--pool" {
+			return "", nil, fail(CodeUsage, errors.New("invalid freeze flag"))
 		}
+		p, ok := parsePool(args[i+1])
+		if !ok {
+			return "", nil, fail(CodeUsage, errors.New("invalid pool selection"))
+		}
+		pools = append(pools, p)
 	}
-	return true
+	return args[0], pools, nil
 }
 
-func pool(s string) bool {
+func parsePool(s string) (Pool, bool) {
 	name, rels, ok := strings.Cut(s, "=")
-	if !ok || name == "" {
+	if !ok || !validPoolName(name) {
+		return Pool{}, false
+	}
+	two, four, ok := strings.Cut(rels, ",")
+	if !ok || !releaseverify.ValidFrameworksRelease(two) || !releaseverify.ValidFrameworksRelease(four) {
+		return Pool{}, false
+	}
+	return Pool{Name: name, Baseline: two, Trial: four}, true
+}
+
+func validPoolName(name string) bool {
+	if name == "" {
 		return false
 	}
 	for _, c := range name {
@@ -82,6 +95,5 @@ func pool(s string) bool {
 			return false
 		}
 	}
-	two, four, ok := strings.Cut(rels, ",")
-	return ok && releaseverify.ValidFrameworksRelease(two) && releaseverify.ValidFrameworksRelease(four)
+	return true
 }
