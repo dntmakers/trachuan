@@ -22,7 +22,9 @@ type custodyMemberSpec struct {
 	maxSize   int64
 }
 
-func loadCustodyTree(base, step string, manifestRaw []byte, outputs map[string]string, specFor func(rel string, files map[string][]byte) custodyMemberSpec) (map[string][]byte, map[string]string, map[string]bool, map[string]int64, error) {
+const stepManifestBasename = "manifest" + ".json"
+
+func loadCustodyTree(base, step string, manifestRaw []byte, outputs map[string]string, specFor func(rel string, files map[string][]byte) (custodyMemberSpec, error)) (map[string][]byte, map[string]string, map[string]bool, map[string]int64, error) {
 	files := map[string][]byte{}
 	hashes := map[string]string{}
 	loaded := map[string]bool{}
@@ -67,7 +69,7 @@ func loadCustodyTree(base, step string, manifestRaw []byte, outputs map[string]s
 			}
 			expected, inOutputs := outputs[relFromStep]
 			if !inOutputs {
-				if relPrefix != "" || seenManifest {
+				if relPrefix != "" || entry.Name() != stepManifestBasename || seenManifest {
 					return fmt.Errorf("output validation failed")
 				}
 				gotManifest, readManErr := proofReadPrivateAt(dirFD, entry.Name(), -1, maxProofManifestBytes)
@@ -80,7 +82,10 @@ func loadCustodyTree(base, step string, manifestRaw []byte, outputs map[string]s
 				seenManifest = true
 				continue
 			}
-			spec := specFor(relFromStep, files)
+			spec, specErr := specFor(relFromStep, files)
+			if specErr != nil {
+				return specErr
+			}
 			if spec.retain {
 				data, readFileErr := proofReadPrivateAt(dirFD, entry.Name(), spec.exactSize, spec.maxSize)
 				if readFileErr != nil {
@@ -153,15 +158,8 @@ func loadCustodySnapshot(base string, table parse.Table, manifestRaw []byte, par
 		step,
 		manifestRaw,
 		m.Outputs,
-		func(name string, _ map[string][]byte) custodyMemberSpec {
-			exact := int64(-1)
-			if sz, ok := declaredSizes[name]; ok {
-				exact = sz
-			}
-			if consumed[name] {
-				return custodyMemberSpec{retain: true, exactSize: exact, maxSize: snapshotConsumedLimit(name)}
-			}
-			return custodyMemberSpec{retain: false, exactSize: exact, maxSize: snapshotHashLimit(name)}
+		func(name string, loadedFiles map[string][]byte) (custodyMemberSpec, error) {
+			return proofCustodyMemberSpec(step, name, declaredSizes, consumed, loadedFiles)
 		},
 	)
 	if err != nil {
@@ -242,29 +240,99 @@ func snapshotCustodyPolicy(reg *registry.Registry, table parse.Table, m manifest
 	return declaredSizes, consumed, nil
 }
 
-func snapshotConsumedLimit(name string) int64 {
-	if limit := privateInputLimit(name); limit >= 0 {
-		return limit
+func proofCustodyMemberSpec(step, name string, declaredSizes map[string]int64, consumed map[string]bool, loadedFiles map[string][]byte) (custodyMemberSpec, error) {
+	if step == "snapshot" {
+		exact := int64(-1)
+		if sz, ok := declaredSizes[name]; ok {
+			exact = sz
+		}
+		maxSize := snapshotMemberLimit(name)
+		if exact < 0 && maxSize < 0 {
+			return custodyMemberSpec{}, fmt.Errorf("artifact size bound missing")
+		}
+		return custodyMemberSpec{retain: consumed[name], exactSize: exact, maxSize: maxSize}, nil
 	}
-	if strings.HasPrefix(name, "files/") {
-		return maxProofSourceBytes
+	switch step {
+	case "parse":
+		switch name {
+		case "controls.jsonl", "catalogs.jsonl", "gaps.jsonl":
+			return custodyMemberSpec{retain: true, exactSize: -1, maxSize: maxProofConsumedBytes}, nil
+		}
+	case "relate":
+		switch name {
+		case "edges.jsonl", "gaps.jsonl":
+			return custodyMemberSpec{retain: true, exactSize: -1, maxSize: maxProofConsumedBytes}, nil
+		case knowledgeReportOutput:
+			return custodyMemberSpec{retain: true, exactSize: -1, maxSize: MaxPreviousReportBytes}, nil
+		}
+	case "chunk":
+		switch name {
+		case "chunks.jsonl", "gaps.jsonl":
+			return custodyMemberSpec{retain: true, exactSize: -1, maxSize: maxProofConsumedBytes}, nil
+		}
+	case "embed":
+		if name == "gaps.jsonl" {
+			return custodyMemberSpec{retain: true, exactSize: -1, maxSize: maxProofConsumedBytes}, nil
+		}
+		parts := strings.Split(name, "/")
+		if len(parts) == 3 && parts[0] == "artifacts" && parts[1] != "" {
+			switch parts[2] {
+			case "MANIFEST.sha256":
+				return custodyMemberSpec{retain: false, exactSize: -1, maxSize: maxProofManifestBytes}, nil
+			case "index.json":
+				return custodyMemberSpec{retain: false, exactSize: -1, maxSize: maxProofConsumedBytes}, nil
+			case "report.json":
+				return custodyMemberSpec{retain: false, exactSize: -1, maxSize: MaxPreviousReportBytes}, nil
+			case "vectors.f32":
+				return custodyMemberSpec{retain: false, exactSize: -1, maxSize: maxProofVectorsBytes}, nil
+			}
+		}
+	case "build":
+		switch name {
+		case "cases.jsonl", downstreamIdentityOutput, downstreamChangesOutput:
+			return custodyMemberSpec{retain: true, exactSize: -1, maxSize: maxProofConsumedBytes}, nil
+		case "frameworks.dump":
+			sz, ok := declaredBuildDumpSize(loadedFiles)
+			if !ok {
+				return custodyMemberSpec{}, fmt.Errorf("artifact size bound missing")
+			}
+			return custodyMemberSpec{retain: false, exactSize: sz, maxSize: -1}, nil
+		}
+		if strings.HasSuffix(name, ".json") && !strings.Contains(name, "/") {
+			return custodyMemberSpec{retain: true, exactSize: -1, maxSize: MaxPreviousReportBytes}, nil
+		}
+	case "evaluate":
+		switch name {
+		case "report.json", pairedAbstentionOutput:
+			return custodyMemberSpec{retain: true, exactSize: -1, maxSize: MaxPreviousReportBytes}, nil
+		case downstreamIdentityOutput, downstreamChangesOutput:
+			return custodyMemberSpec{retain: false, exactSize: -1, maxSize: maxProofConsumedBytes}, nil
+		}
 	}
-	switch name {
-	case "sources/frameworks.yaml", "sources/frameworks-floors.yaml", "trachuan/floors.yaml", "trachuan/golden-review.yaml", "gap-kinds.json":
-		return maxProofRegistryBytes
-	default:
-		return maxProofConsumedBytes
-	}
+	return custodyMemberSpec{}, fmt.Errorf("artifact size bound missing")
 }
 
-func snapshotHashLimit(name string) int64 {
+func snapshotMemberLimit(name string) int64 {
 	if limit := privateInputLimit(name); limit >= 0 {
 		return limit
 	}
 	if name == runModeFile {
 		return 64
 	}
-	return -1
+	if strings.HasPrefix(name, "files/") {
+		return maxProofSourceBytes
+	}
+	if strings.HasPrefix(name, "ocr/") {
+		return maxProofConsumedBytes
+	}
+	switch name {
+	case "sources/frameworks.yaml", "sources/frameworks-floors.yaml", "trachuan/floors.yaml", "trachuan/golden-review.yaml", "gap-kinds.json":
+		return maxProofRegistryBytes
+	case "trachuan/golden.csv", "trachuan/titles.csv", "gaps.jsonl":
+		return maxProofConsumedBytes
+	default:
+		return -1
+	}
 }
 
 func cloneSnapshotInputs(src *snapshotParseInputs) *snapshotParseInputs {
@@ -297,21 +365,8 @@ func loadCustodyStep(base, step string, state *runState, manifestRaw []byte) (ma
 		step,
 		manifestRaw,
 		f.manifest.Outputs,
-		func(name string, loadedFiles map[string][]byte) custodyMemberSpec {
-			if proofConsumedStepArtifact(step, name) {
-				limit := int64(maxProofConsumedBytes)
-				if strings.HasSuffix(name, ".json") {
-					limit = maxProofManifestBytes
-				}
-				return custodyMemberSpec{retain: true, exactSize: -1, maxSize: limit}
-			}
-			exact := int64(-1)
-			if step == "build" && name == "frameworks.dump" {
-				if sz, ok := declaredBuildDumpSize(loadedFiles); ok {
-					exact = sz
-				}
-			}
-			return custodyMemberSpec{retain: false, exactSize: exact, maxSize: -1}
+		func(name string, loadedFiles map[string][]byte) (custodyMemberSpec, error) {
+			return proofCustodyMemberSpec(step, name, nil, nil, loadedFiles)
 		},
 	)
 	if err != nil {
@@ -321,28 +376,6 @@ func loadCustodyStep(base, step string, state *runState, manifestRaw []byte) (ma
 	f.data.hashes = hashes
 	f.data.loaded = loaded
 	return sizes, nil
-}
-
-func proofConsumedStepArtifact(step, name string) bool {
-	switch step {
-	case "parse":
-		return name == "controls.jsonl" || name == "catalogs.jsonl" || name == "gaps.jsonl"
-	case "relate":
-		return name == "edges.jsonl" || name == "gaps.jsonl" || name == knowledgeReportOutput
-	case "chunk":
-		return name == "chunks.jsonl" || name == "gaps.jsonl"
-	case "embed":
-		return name == "gaps.jsonl"
-	case "build":
-		if name == "cases.jsonl" || name == downstreamIdentityOutput || name == downstreamChangesOutput {
-			return true
-		}
-		return strings.HasSuffix(name, ".json") && !strings.Contains(name, "/")
-	case "evaluate":
-		return name == "report.json" || name == pairedAbstentionOutput
-	default:
-		return false
-	}
 }
 
 func declaredBuildDumpSize(files map[string][]byte) (int64, bool) {

@@ -117,17 +117,34 @@ type MemberReader struct {
 	read     int64
 	done     bool
 	failed   error
+	locks    *Locks
+	lockID   string
 }
 
 func OpenMember(work, key string, expected Member) (*MemberReader, error) {
+	return openLockedMember(work, key, expected, nil, "")
+}
+
+func openLockedMember(work, key string, expected Member, locks *Locks, lockID string) (*MemberReader, error) {
 	file, err := openKey(work, key)
 	if err != nil {
 		return nil, err
 	}
-	return &MemberReader{file: file, expected: expected, hash: sha256.New()}, nil
+	return &MemberReader{file: file, expected: expected, hash: sha256.New(), locks: locks, lockID: lockID}, nil
+}
+
+func (r *MemberReader) checkLock() error {
+	if r.lockID != "" && !r.locks.holdsProof(r.lockID) {
+		r.failed = fail(CodeLocked, errors.New("proof lock is not held"))
+		return r.failed
+	}
+	return nil
 }
 
 func (r *MemberReader) finalize() error {
+	if err := r.checkLock(); err != nil {
+		return err
+	}
 	if r.failed != nil {
 		return r.failed
 	}
@@ -157,6 +174,9 @@ func (r *MemberReader) finalize() error {
 }
 
 func (r *MemberReader) Read(p []byte) (int, error) {
+	if err := r.checkLock(); err != nil {
+		return 0, err
+	}
 	if r.failed != nil {
 		return 0, r.failed
 	}

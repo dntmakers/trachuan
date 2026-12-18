@@ -96,7 +96,7 @@ func (v *VerifiedRecord) OpenInput(key string) (*MemberReader, error) {
 	if !ok {
 		return nil, fail(CodeUnsafePath, errors.New("undeclared input member"))
 	}
-	reader, err := OpenMember(v.work, key, expected)
+	reader, err := openLockedMember(v.work, key, expected, v.locks, v.Record.ID)
 	return reader, drift(err)
 }
 
@@ -108,7 +108,7 @@ func (v *VerifiedRecord) OpenOutput(key string) (*MemberReader, error) {
 	if !ok {
 		return nil, fail(CodeUnsafePath, errors.New("undeclared output member"))
 	}
-	reader, err := OpenMember(v.work, key, expected)
+	reader, err := openLockedMember(v.work, key, expected, v.locks, v.Record.ID)
 	return reader, drift(err)
 }
 

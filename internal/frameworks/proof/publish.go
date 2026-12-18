@@ -66,6 +66,10 @@ func Publish(ctx context.Context, locks *Locks, r Record, allowed Roots, files m
 	if locks.unlinkMarker != nil {
 		unlinkFn = locks.unlinkMarker
 	}
+	createFn := writeSynced
+	if locks.createMarker != nil {
+		createFn = locks.createMarker
+	}
 	marker := unsettledMarker(r.Stage)
 	var st unix.Stat_t
 	if err = unix.Fstatat(dirFD, marker, &st, unix.AT_SYMLINK_NOFOLLOW); err == nil {
@@ -98,7 +102,7 @@ func Publish(ctx context.Context, locks *Locks, r Record, allowed Roots, files m
 		_ = removeTempDir(dirFD, temp)
 		return err
 	}
-	if err = writeSynced(dirFD, marker, []byte(r.Stage+"\n")); err != nil {
+	if err = createFn(dirFD, marker, []byte(r.Stage+"\n")); err != nil {
 		_ = removeTempDir(dirFD, temp)
 		return err
 	}
@@ -125,22 +129,30 @@ func Publish(ctx context.Context, locks *Locks, r Record, allowed Roots, files m
 		return fail(CodeIO, syncErr)
 	}
 	if err = unlinkFn(dirFD, marker); err != nil {
-		if restoreErr := ensureUnsettledMarker(dirFD, marker, r.Stage, syncFn); restoreErr != nil {
-			return fail(CodeIO, errors.Join(err, restoreErr))
-		}
-		return fail(CodeIO, err)
+		return abortUncommittedStage(dirFD, r.Stage, marker, err, createFn, withdrawFn, syncFn)
 	}
 	if err = syncFn(dirFD); err != nil {
-		if restoreErr := ensureUnsettledMarker(dirFD, marker, r.Stage, syncFn); restoreErr != nil {
-			return fail(CodeIO, errors.Join(err, restoreErr))
-		}
-		return fail(CodeIO, err)
+		return abortUncommittedStage(dirFD, r.Stage, marker, err, createFn, withdrawFn, syncFn)
 	}
 	return nil
 }
 
-func ensureUnsettledMarker(dirFD int, marker, stage string, syncFn func(int) error) error {
-	if err := writeSynced(dirFD, marker, []byte(stage+"\n")); err != nil && !errors.Is(err, unix.EEXIST) {
+func abortUncommittedStage(dirFD int, stage, marker string, commitErr error, createFn func(int, string, []byte) error, withdrawFn func(int, string) error, syncFn func(int) error) error {
+	restoreErr := ensureUnsettledMarker(dirFD, marker, stage, createFn, syncFn)
+	if restoreErr == nil {
+		return fail(CodeIO, commitErr)
+	}
+	errs := []error{commitErr, restoreErr}
+	if wErr := withdrawFn(dirFD, stage); wErr != nil {
+		errs = append(errs, wErr)
+	} else if fErr := unix.Fsync(dirFD); fErr != nil {
+		errs = append(errs, fErr)
+	}
+	return fail(CodeIO, errors.Join(errs...))
+}
+
+func ensureUnsettledMarker(dirFD int, marker, stage string, createFn func(int, string, []byte) error, syncFn func(int) error) error {
+	if err := createFn(dirFD, marker, []byte(stage+"\n")); err != nil && !errors.Is(err, unix.EEXIST) {
 		return err
 	}
 	return syncFn(dirFD)

@@ -364,6 +364,19 @@ func TestProofFreeze_RejectsOversizedHashOnlyAndConsumedMembers(t *testing.T) {
 		require.Equal(t, "binding", ProofFailureCode(runErr))
 		require.ErrorContains(t, errors.Unwrap(runErr), "size")
 	})
+	t.Run("oversized hash-only embed vectors", func(t *testing.T) {
+		matches, globErr := filepath.Glob(filepath.Join(base, "embed", "artifacts", "*", "vectors.f32"))
+		require.NoError(t, globErr)
+		require.NotEmpty(t, matches)
+		path := matches[0]
+		orig, readErr := os.ReadFile(path)
+		require.NoError(t, readErr)
+		t.Cleanup(func() { require.NoError(t, os.WriteFile(path, orig, 0o600)) })
+		require.NoError(t, os.Truncate(path, 257<<20))
+		_, runErr := ReadProofRecordedRun(t.Context(), base, "20990101", opts, manifests)
+		require.Equal(t, "binding", ProofFailureCode(runErr))
+		require.ErrorContains(t, errors.Unwrap(runErr), "size")
+	})
 	t.Run("hash-only members are not buffered", func(t *testing.T) {
 		frozen, loadErr := loadCustodySnapshot(base, parse.Default(), manifests["snapshot"], false)
 		require.NoError(t, loadErr)
@@ -413,4 +426,77 @@ func TestProofFreeze_HistoricalLexicalRuntimeValidation(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestProofFreeze_RejectsWrongCaseStepManifestName(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("ACL validation requires Darwin")
+	}
+	work := fixture(t)
+	require.NoError(t, os.WriteFile("sources/frameworks-floors.yaml", []byte("baselines: []\n"), 0o600))
+	require.NoError(t, testRun(t.Context(), "20990101", &bytes.Buffer{}))
+	base, err := filepath.EvalSymlinks(filepath.Join(work, "20990101"))
+	require.NoError(t, err)
+	steps := []string{"snapshot", "parse", "relate", "chunk", "embed", "build", "evaluate"}
+	manifests := make(map[string][]byte, len(steps))
+	for _, step := range steps {
+		raw, readErr := os.ReadFile(filepath.Join(base, step, "manifest.json"))
+		require.NoError(t, readErr)
+		manifests[step] = raw
+	}
+	embedDir := filepath.Join(base, "embed")
+	require.NoError(t, os.Rename(filepath.Join(embedDir, "manifest.json"), filepath.Join(embedDir, "manifest.tmp")))
+	require.NoError(t, os.Rename(filepath.Join(embedDir, "manifest.tmp"), filepath.Join(embedDir, "MANIFEST.JSON")))
+	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
+	_, err = ReadProofRecordedRun(t.Context(), base, "20990101", opts, manifests)
+	require.Equal(t, "binding", ProofFailureCode(err))
+}
+
+func TestProofFreeze_ReportSizeLimitReusesSixteenMiB(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("ACL validation requires Darwin")
+	}
+	work := fixture(t)
+	require.NoError(t, os.WriteFile("sources/frameworks-floors.yaml", []byte("baselines: []\n"), 0o600))
+	require.NoError(t, testRun(t.Context(), "20990101", &bytes.Buffer{}))
+	base, err := filepath.EvalSymlinks(filepath.Join(work, "20990101"))
+	require.NoError(t, err)
+	steps := []string{"snapshot", "parse", "relate", "chunk", "embed", "build", "evaluate"}
+	manifests := make(map[string][]byte, len(steps))
+	for _, step := range steps {
+		raw, readErr := os.ReadFile(filepath.Join(base, step, "manifest.json"))
+		require.NoError(t, readErr)
+		manifests[step] = raw
+	}
+	rewriteReport := func(noiseLen int) {
+		reportPath := filepath.Join(base, "evaluate", "report.json")
+		raw, readErr := os.ReadFile(reportPath)
+		require.NoError(t, readErr)
+		var reportObj map[string]any
+		require.NoError(t, json.Unmarshal(raw, &reportObj))
+		reportObj["noise"] = strings.Repeat("a", noiseLen)
+		newReport, marshalErr := json.Marshal(reportObj)
+		require.NoError(t, marshalErr)
+		newReport = append(newReport, '\n')
+		require.NoError(t, os.WriteFile(reportPath, newReport, 0o600))
+		evalManPath := filepath.Join(base, "evaluate", "manifest.json")
+		manRaw, readErr := os.ReadFile(evalManPath)
+		require.NoError(t, readErr)
+		var evalMan map[string]any
+		require.NoError(t, json.Unmarshal(manRaw, &evalMan))
+		evalMan["outputs"].(map[string]any)["report.json"] = digest(newReport)
+		newEvalMan, marshalErr := json.Marshal(evalMan)
+		require.NoError(t, marshalErr)
+		newEvalMan = append(newEvalMan, '\n')
+		require.NoError(t, os.WriteFile(evalManPath, newEvalMan, 0o600))
+		manifests["evaluate"] = newEvalMan
+	}
+	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
+	rewriteReport(9 << 20)
+	_, err = ReadProofRecordedRun(t.Context(), base, "20990101", opts, manifests)
+	require.NoError(t, err, "%v", errors.Unwrap(err))
+	rewriteReport(17 << 20)
+	_, err = ReadProofRecordedRun(t.Context(), base, "20990101", opts, manifests)
+	require.Equal(t, "binding", ProofFailureCode(err))
+	require.ErrorContains(t, errors.Unwrap(err), "size")
 }

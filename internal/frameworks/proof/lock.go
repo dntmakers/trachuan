@@ -20,6 +20,7 @@ type Locks struct {
 	syncParent    func(int) error
 	withdrawStage func(int, string) error
 	unlinkMarker  func(int, string) error
+	createMarker  func(int, string, []byte) error
 }
 
 func LockProof(work, id string) (*Locks, error) {

@@ -22,6 +22,7 @@ const (
 	maxProofRegistryBytes = 16 << 20
 	maxProofConsumedBytes = 64 << 20
 	maxProofSourceBytes   = 128 << 20
+	maxProofVectorsBytes  = 256 << 20
 )
 
 func ProofOpenCheckedDir(root string, parts ...string) (*os.File, error) {
@@ -177,6 +178,9 @@ func proofReadPrivateAt(dirFD int, name string, exactSize, maxSize int64) ([]byt
 }
 
 func proofHashPrivateAt(dirFD int, name string, exactSize, maxSize int64) (string, int64, error) {
+	if exactSize < 0 && maxSize < 0 {
+		return "", 0, fmt.Errorf("artifact size bound required")
+	}
 	file, err := proofOpenPrivateFileAt(dirFD, name)
 	if err != nil {
 		return "", 0, err

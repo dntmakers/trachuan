@@ -244,29 +244,35 @@ func TestProofPublish_CommitPointFailureKeepsUnsettledMarker(t *testing.T) {
 		require.NoError(t, Publish(t.Context(), locks, r, roots, files))
 	})
 
-	t.Run("commit sync fails and restore sync fails", func(t *testing.T) {
+	t.Run("commit sync fails and marker recreation fails", func(t *testing.T) {
 		work := proofWork(t)
 		locks, err := LockProof(work, testID)
 		require.NoError(t, err)
 		defer locks.Close()
 		errCommit := errors.New("commit sync failed")
-		errRestore := errors.New("restore sync failed")
+		errRestore := errors.New("marker recreate failed")
 		syncCalls := 0
 		locks.syncParent = func(fd int) error {
 			syncCalls++
-			switch syncCalls {
-			case 2:
+			if syncCalls == 2 {
 				return errCommit
-			case 3:
-				return errRestore
-			default:
-				return unix.Fsync(fd)
 			}
+			return unix.Fsync(fd)
+		}
+		createCalls := 0
+		locks.createMarker = func(fd int, name string, data []byte) error {
+			createCalls++
+			if createCalls == 2 {
+				return errRestore
+			}
+			return writeSynced(fd, name, data)
 		}
 		err = Publish(t.Context(), locks, r, roots, files)
 		require.Equal(t, CodeIO, Code(err))
 		require.ErrorIs(t, err, errCommit)
 		require.ErrorIs(t, err, errRestore)
+		_, readErr := ReadRecord(t.Context(), locks, testID, "check", nil, fixedRoots(roots), 1<<20)
+		require.Error(t, readErr)
 	})
 
 	t.Run("unlink fails then marker kept", func(t *testing.T) {
@@ -317,6 +323,14 @@ func TestProofReadRecord_RequiresHeldProofLock(t *testing.T) {
 	require.NoError(t, Publish(t.Context(), locks, r, roots, map[string][]byte{"verdict.json": []byte(`{"pass":true}`)}))
 	vr, err := ReadRecord(t.Context(), locks, testID, "check", nil, fixedRoots(roots), 1<<20)
 	require.NoError(t, err)
+	outKey := "proof/" + testID + "/check/verdict.json"
+	stream, err := vr.OpenOutput(outKey)
+	require.NoError(t, err)
+	fullStream, err := vr.OpenOutput(outKey)
+	require.NoError(t, err)
+	fullBuf := make([]byte, len(`{"pass":true}`))
+	_, err = io.ReadFull(fullStream, fullBuf)
+	require.NoError(t, err)
 	_, err = ReadRecord(t.Context(), nil, testID, "check", nil, fixedRoots(roots), 1<<20)
 	require.Equal(t, CodeLocked, Code(err))
 	otherID := "fedcba9876543210fedcba9876543210"
@@ -329,10 +343,14 @@ func TestProofReadRecord_RequiresHeldProofLock(t *testing.T) {
 	locks.Close()
 	_, err = ReadRecord(t.Context(), locks, testID, "check", nil, fixedRoots(roots), 1<<20)
 	require.Equal(t, CodeLocked, Code(err))
-	_, err = vr.ReadOutput("proof/"+testID+"/check/verdict.json", 1024)
+	_, err = vr.ReadOutput(outKey, 1024)
 	require.Equal(t, CodeLocked, Code(err))
-	_, err = vr.OpenOutput("proof/" + testID + "/check/verdict.json")
+	_, err = vr.OpenOutput(outKey)
 	require.Equal(t, CodeLocked, Code(err))
+	_, err = stream.Read(make([]byte, 4))
+	require.Equal(t, CodeLocked, Code(err))
+	require.Equal(t, CodeLocked, Code(stream.Close()))
+	require.Equal(t, CodeLocked, Code(fullStream.Close()))
 }
 
 func TestProofLock_ExclusiveAndCleansStaging(t *testing.T) {
