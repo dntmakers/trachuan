@@ -49,7 +49,7 @@ func readBundleDirectoryWith(path, kind string, sealed *sealedFileReader) (bundl
 			return result, err
 		}
 		defer func() { _ = dir.Close() }()
-		if err = verifySourceMember(sealed, dir, path, "recipe.json", result.Vision.Recipe, 1024*1024, nil); err != nil {
+		if err = verifySourceMember(sealed, dir, path, "recipe.json", result.Vision.Recipe, maxBundleRecipeBytes, nil); err != nil {
 			return result, err
 		}
 		if err = bundleEntries(dir, map[string]bool{"manifest.json": true, "recipe.json": true, "pages.jsonl": true, "images": true}); err != nil {
@@ -85,11 +85,11 @@ func readBundleDirectoryWith(path, kind string, sealed *sealedFileReader) (bundl
 		if (result.Check.SchemaVersion == 2) != (result.Check.Recipe.SHA256 == agentDigest) || (result.Check.SchemaVersion == 3) != (result.Check.Recipe.SHA256 == correctedDigest) {
 			return result, errors.New("checker recipe schema mismatch")
 		}
-		if err = verifySourceMember(sealed, dir, path, "recipe.json", result.Check.Recipe, 1024*1024, nil); err != nil {
+		if err = verifySourceMember(sealed, dir, path, "recipe.json", result.Check.Recipe, maxBundleRecipeBytes, nil); err != nil {
 			return result, err
 		}
 		expected["check.json"] = true
-		if err = verifySourceMember(sealed, dir, path, "check.json", result.Check.Evidence, 16*1024*1024, nil); err != nil {
+		if err = verifySourceMember(sealed, dir, path, "check.json", result.Check.Evidence, maxCheckEvidenceBytes, nil); err != nil {
 			return result, err
 		}
 		if result.Check.SchemaVersion >= 2 {

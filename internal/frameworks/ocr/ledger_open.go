@@ -106,8 +106,8 @@ func openLedgerState(ctx context.Context, managed, work string, clock func() tim
 	if releaseverify.ValidatePrivateFile(file) != nil {
 		return fail()
 	}
-	content, err := io.ReadAll(io.LimitReader(file, 32*1024*1024+1))
-	if err != nil || len(content) == 0 || len(content) > 32*1024*1024 {
+	content, err := io.ReadAll(io.LimitReader(file, maxLedgerBytes+1))
+	if err != nil || len(content) == 0 || int64(len(content)) > maxLedgerBytes {
 		return fail()
 	}
 	verified, head, err := readLedger(content, pointer.LedgerID, work, liveApprovalReader(work))

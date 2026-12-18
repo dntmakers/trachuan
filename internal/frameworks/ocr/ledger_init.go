@@ -297,7 +297,7 @@ func initializeLedgerContext(ctx context.Context, managed, work string, now time
 	if readErr != nil || len(names) != 1 || names[0] != "ledger.jsonl" {
 		return errors.New("unexpected OCR initialization state")
 	}
-	content, err := readPrivateAt(ocrDir, "ledger.jsonl", 32*1024*1024)
+	content, err := readPrivateAt(ocrDir, "ledger.jsonl", maxLedgerBytes)
 	if err != nil {
 		return errors.New("invalid OCR initialization state")
 	}

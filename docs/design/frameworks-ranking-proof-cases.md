@@ -17,6 +17,54 @@ there without falling through. Return exit status only. Suppress usage, logs,
 child output and metrics. No private values in arguments, Git, test names,
 errors or logs.
 
+## Proof databases
+
+Record each intended database, marker and cluster identity in a private atomic
+`cleanup/` journal before creation, and sync its directory on every open. Use
+`frameworks_proof_<id>_<n>` with a unique integer slot per database. Create and
+drop each name under its advisory lock, held from the check through creation and
+marking or through the drop. Close engines and pools, then drop owned databases
+on success, error, cancellation and callback panic. Verify cluster, owner and
+exact marker on every connection and before and after each external tool. On
+restart drain outstanding entries under the proof lock before validating stages,
+even for an abandoned run via `check`. Reconstruct allowed names and markers
+from the proof identity and entry and refuse other targets. Missing databases
+clear their entries. Foreign or unmarked databases stay untouched and block
+completion. Fail `cleanup` on outstanding work. If closing fails, keep the proof
+lock until the process exits.
+
+Connect only through one loopback IP literal or one socket directory, with an
+explicit port. Refuse host lists, `hostaddr`, `target_session_attrs`, `service`
+and `servicefile` (`binding`). The build's final rename is the only database
+rename in the repository, and its names never match proof names. A test enforces
+this over every Go, SQL, shell, Makefile and CI or deploy YAML source, reading
+Go string literals and literal-only concatenations as compiled and SQL comments
+as spaces. It is lexical and catches mistakes; repository authors are trusted.
+
+These checks guard against misconfiguration, concurrent proofs, crashes and
+stale journals. The OS user running the proof and the cluster's administrators
+are trusted. An external tool such as `pg_restore` opens its own connection, so
+an endpoint they retarget during a call is caught only by the check after it,
+which fails the run (`binding`).
+
+## Stage commit
+
+A positive record commits a stage; nothing is committed by the absence of a
+file. Write and sync every member and `manifest.json` in a temporary directory,
+sync it, rename it to the stage name and sync `proof/<id>/`. Then write
+`.committed-<stage>` holding the SHA-256 of the stage's `manifest.json`, and
+sync the record and the directory. That record is the commit point. A reader
+holding the proof lock accepts a stage only when the record is a private regular
+file naming that hash, and syncs the record and the directory before using the
+stage. A stage directory without a valid record is uncommitted: readers refuse
+it, and the next publisher, under the same lock, withdraws it with a checked
+sync before publishing. A failure at any step leaves the stage uncommitted and
+returns the error.
+
+Freeze bounds every custody member before its first byte with the consuming
+reader's own limit, such as the OCR reader's per-artifact limits, and sets a
+limit of its own only where no reader has one; a member with neither is refused.
+
 ## Trace boundary
 
 Put the trace adapter in package `serve` under `internal/frameworks/serve/` with
@@ -62,8 +110,9 @@ required gate roster.
 
 - Key requests by release, recipe, case ID, caller, mode and page. For fixtures
   include fixture, order and prefix. Record filters, permitted body and reduced
-  versions, path, whole lookup, ordered pins or ranked route, query vector
-  reference, public statistics scope and scan scope.
+  versions, path, whole lookup, ordered pins or ranked route, SHA-256 of the
+  exact query bytes, query vector reference, public statistics scope and scan
+  scope. Replays bind their request through that query digest.
 - Before cuts record each projected control's handle, winning chunk ordinals and
   maxima for cosine and positive BM25, tie keys, global and effective ranks,
   depths, cut decisions, contributions, base, floor, credit, fused score and
@@ -126,6 +175,21 @@ Git at `1b813ac1475c4c5ed3476032495b1c1466ec6da1`.
   weights to these ranks. Break fused ties by cosine, BM25 and control order.
   Keep allowed positive scores up to the combined depths, filling spare slots
   with unseen restricted hits ranked by global rank within the filter.
+
+## Pool comparison
+
+Each source file, quality gap, mapping and its evidence belongs to one version:
+a mapping to its `from` version. The law basis is a binding and matches in every
+compared database (`control`). Reject any missing, duplicate or changed old
+record or undeclared entrant. Within a pool every row of every table matches by
+stable key. Across an inclusion skip rows of declared entrants and match old
+rows exactly, except where membership decides them. Match an old version's
+mappings to an entrant as a multiset on every column except target citation,
+resolution and database IDs; their evidence belongs to the entrant. Instead of
+comparing an old version's `mapping_unresolved` gaps, require each database's
+gaps to equal those derived from its own unresolved mappings. In every database
+a mapping is resolved exactly when both endpoint controls exist. Mappings merged
+or split by entrant canonicalization fail closed.
 
 ## Growth fixtures
 

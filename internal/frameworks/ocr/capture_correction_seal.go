@@ -56,7 +56,7 @@ func sealCorrection(source, output *os.File, row captureRow, refs map[string]fil
 }
 
 func sealCorrectedDirectory(dir, output *os.File, digest string, refs map[string]fileReference) (correctionManifest, error) {
-	data, err := readPrivateAt(dir, "manifest.json", 1024*1024)
+	data, err := readPrivateAt(dir, "manifest.json", maxBundleManifestBytes)
 	if err != nil {
 		return correctionManifest{}, err
 	}
@@ -79,18 +79,17 @@ func sealCorrectedDirectory(dir, output *os.File, digest string, refs map[string
 	defer func() { _ = target.Close() }()
 	prefix := "ocr/corrected/" + digest + "/"
 	members := []struct {
-		name  string
-		ref   fileReference
-		limit int64
+		name string
+		ref  fileReference
 	}{
-		{"manifest.json", fileReference{SHA256: digest, Size: int64(len(data))}, 1024 * 1024},
-		{"recipe.json", m.Recipe, 1024 * 1024},
-		{"correction.json", m.Evidence, maxCheckEvidenceBytes},
-		{"batches.json", m.Batches, 1024 * 1024},
-		{"edits.jsonl", m.Edits, maxCorrectionEditBytes},
+		{"manifest.json", fileReference{SHA256: digest, Size: int64(len(data))}},
+		{"recipe.json", m.Recipe},
+		{"correction.json", m.Evidence},
+		{"batches.json", m.Batches},
+		{"edits.jsonl", m.Edits},
 	}
 	for _, member := range members {
-		if err = sealMember(dir, target, member.name, prefix+member.name, member.ref, member.limit, refs); err != nil {
+		if err = sealMember(dir, target, member.name, prefix+member.name, member.ref, refs); err != nil {
 			return m, err
 		}
 	}
@@ -110,7 +109,7 @@ func sealReplies(dir, target *os.File, prefix string, replies []fileReference, r
 	defer func() { _ = dst.Close() }()
 	for i, ref := range replies {
 		name := strconv.Itoa(i+1) + ".json"
-		if err = sealMember(src, dst, name, prefix+"replies/"+name, ref, maxCorrectionReplyBytes, refs); err != nil {
+		if err = sealMember(src, dst, name, prefix+"replies/"+name, ref, refs); err != nil {
 			return err
 		}
 	}

@@ -297,7 +297,7 @@ func captureVisionSelectionDigest(ctx context.Context, l *ledger, e captureEditi
 	if err != nil {
 		return r, "", err
 	}
-	data, err := readPrivateAt(dir, "manifest.json", 1024*1024)
+	data, err := readPrivateAt(dir, "manifest.json", maxBundleManifestBytes)
 	closeErr := dir.Close()
 	if closeErr != nil {
 		return r, "", closeErr

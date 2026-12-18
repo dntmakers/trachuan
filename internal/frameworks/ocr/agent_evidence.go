@@ -22,7 +22,7 @@ func encodeAgentEvidence(e agentEvidence) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(data) > 16*1024*1024 {
+	if len(data) > maxCheckEvidenceBytes {
 		return nil, errors.New("agent evidence exceeds size limit")
 	}
 	return data, nil

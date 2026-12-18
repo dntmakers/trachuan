@@ -89,7 +89,7 @@ func readAgentCheckMembers(sealed *sealedFileReader, path string, m checkManifes
 	if members.evidence, err = readCorrectionMember(sealed, dir, path, "check.json", m.Evidence, maxCheckEvidenceBytes); err != nil {
 		return members, err
 	}
-	if members.batches, err = readCorrectionMember(sealed, dir, path, "batches.json", *m.Batches, 1024*1024); err != nil {
+	if members.batches, err = readCorrectionMember(sealed, dir, path, "batches.json", *m.Batches, maxBundleBatchesBytes); err != nil {
 		return members, err
 	}
 	if members.replies, err = readCorrectionReplies(sealed, path, m.Replies); err != nil {

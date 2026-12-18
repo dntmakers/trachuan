@@ -122,7 +122,7 @@ func decodeCorrectionEvidence(raw []byte, run string) (correctionEvidence, error
 }
 
 func encodeCorrectionManifest(m correctionManifest) ([]byte, string, error) {
-	if !validManifestIdentity(m.SchemaVersion, m.Code, m.Version, m.PDFSHA256, m.TermsID, m.TermsSHA256, m.Recipe, m.Ledger) || !validHex(m.VisionManifestSHA256, 64) || !validHex(m.SourceCheckManifestSHA256, 64) || !validHex(m.PagesSHA256, 64) || !validSizedReference(m.Evidence, maxCheckEvidenceBytes) || !validSizedReference(m.Batches, 1024*1024) || !validSizedReference(m.Edits, maxCorrectionEditBytes) || !validCorrectionReplies(m.Replies) {
+	if !validManifestIdentity(m.SchemaVersion, m.Code, m.Version, m.PDFSHA256, m.TermsID, m.TermsSHA256, m.Recipe, m.Ledger) || !validHex(m.VisionManifestSHA256, 64) || !validHex(m.SourceCheckManifestSHA256, 64) || !validHex(m.PagesSHA256, 64) || !validSizedReference(m.Evidence, maxCheckEvidenceBytes) || !validSizedReference(m.Batches, maxBundleBatchesBytes) || !validSizedReference(m.Edits, maxCorrectionEditBytes) || !validCorrectionReplies(m.Replies) {
 		return nil, "", errors.New("invalid correction manifest")
 	}
 	return encodeManifest(m)

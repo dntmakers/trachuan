@@ -61,7 +61,7 @@ func readCorrectionMembers(sealed *sealedFileReader, dir *os.File, path string, 
 	if m.evidence, err = readCorrectionMember(sealed, dir, path, "correction.json", evidence, maxCheckEvidenceBytes); err != nil {
 		return m, err
 	}
-	if m.batches, err = readCorrectionMember(sealed, dir, path, "batches.json", batches, 1024*1024); err != nil {
+	if m.batches, err = readCorrectionMember(sealed, dir, path, "batches.json", batches, maxBundleBatchesBytes); err != nil {
 		return m, err
 	}
 	if m.edits, err = readCorrectionMember(sealed, dir, path, "edits.jsonl", edits, maxCorrectionEditBytes); err != nil {
@@ -85,7 +85,7 @@ func readCorrectedBundleDirectory(path string, sealed *sealedFileReader) (correc
 		return b, err
 	}
 	m := b.manifest
-	if err = verifySourceMember(sealed, dir, path, "recipe.json", m.Recipe, 1024*1024, nil); err != nil {
+	if err = verifySourceMember(sealed, dir, path, "recipe.json", m.Recipe, maxBundleRecipeBytes, nil); err != nil {
 		return b, err
 	}
 	if b.correctionMembers, err = readCorrectionMembers(sealed, dir, path, m.Evidence, m.Batches, m.Edits, m.Replies); err != nil {
@@ -112,7 +112,7 @@ func readCorrectionEvidenceDirectory(path, run string) (correctionMembers, error
 	if err != nil {
 		return m, err
 	}
-	batches, err := readPrivateAt(dir, "batches.json", 1024*1024)
+	batches, err := readPrivateAt(dir, "batches.json", maxBundleBatchesBytes)
 	if err != nil {
 		return m, err
 	}

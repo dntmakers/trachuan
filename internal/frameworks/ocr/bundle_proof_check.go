@@ -173,7 +173,7 @@ func proofCheckRecords(vision, check bundleContents, visionPath, path, visionKey
 	}
 	defer func() { _ = dir.Close() }()
 	var evidenceBytes []byte
-	if err = verifySourceMember(sealed, dir, path, "check.json", m.Evidence, 16*1024*1024, func(r io.Reader) error { var e error; evidenceBytes, e = io.ReadAll(r); return e }); err != nil {
+	if err = verifySourceMember(sealed, dir, path, "check.json", m.Evidence, maxCheckEvidenceBytes, func(r io.Reader) error { var e error; evidenceBytes, e = io.ReadAll(r); return e }); err != nil {
 		return nil, err
 	}
 	var result *validatedCheck
