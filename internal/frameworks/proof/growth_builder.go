@@ -8,12 +8,12 @@ import (
 	"crypto/sha256"
 	"encoding/csv"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"danny.vn/trachuan/internal/builderurl"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/ocr"
 	"danny.vn/trachuan/internal/frameworks/parse"
@@ -35,6 +35,7 @@ type GrowthBuildConfig struct {
 	CursorKey     []byte
 	DocEmbedder   build.Embedder
 	QueryEmbedder retrieval.Embedder
+	Tools         build.Config
 }
 
 type BuiltGrowthPrefix struct {
@@ -93,9 +94,9 @@ func BuildGrowthPrefix(ctx context.Context, fixture GrowthFixture, prefixName st
 	if err = runGrowthBuild(ctx, workspace, cfg, sourceDir, workDir, parserTable, docEmbedder, queryEmbedder); err != nil {
 		return nil, err
 	}
-	pool, err := pgxpool.New(ctx, cfg.Conn.Config().ConnString())
+	pool, err := growthPool(ctx, cfg.Conn)
 	if err != nil {
-		return nil, fmt.Errorf("open growth pool: %w", err)
+		return nil, err
 	}
 	engine, err := serve.Open(ctx, pool, queryEmbedder, serve.Options{
 		ParserTable: parserTable,
@@ -134,6 +135,18 @@ func BuildGrowthPrefix(ctx context.Context, fixture GrowthFixture, prefixName st
 		Families:      decoded.Families,
 		pool:          pool,
 	}, nil
+}
+
+func growthPool(ctx context.Context, conn *pgx.Conn) (*pgxpool.Pool, error) {
+	config, err := builderurl.PoolConfigFromConn(conn.Config())
+	if err != nil {
+		return nil, fmt.Errorf("growth pool configuration: %w", err)
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		return nil, fmt.Errorf("open growth pool: %w", err)
+	}
+	return pool, nil
 }
 
 func verifyBuiltReleaseRow(ctx context.Context, pool *pgxpool.Pool, expectedRelease string, expectedVersion int, expectedFamilies [][2]string) (steprecipe.Retrieval, error) {
@@ -329,41 +342,20 @@ func writeGrowthCalibrationFiles(root *os.Root, release string, calibration []Gr
 	return writeExclusiveNoFollow(root, "source/trachuan/golden-review.yaml", []byte(review))
 }
 
-func runGrowthBuild(ctx context.Context, workspace string, cfg GrowthBuildConfig, sourceDir, workDir string, table parse.Table, docEmbedder build.Embedder, queryEmbedder retrieval.Embedder) error {
-	origWD, err := os.Getwd()
-	if err != nil {
-		return fmt.Errorf("read working directory: %w", err)
-	}
-	restoreEnv := func(name string) func() {
-		prev, had := os.LookupEnv(name)
-		return func() {
-			if had {
-				_ = os.Setenv(name, prev)
-			} else {
-				_ = os.Unsetenv(name)
-			}
-		}
-	}
-	defer restoreEnv("FRAMEWORKS_SOURCE_DIR")()
-	defer restoreEnv("FRAMEWORKS_WORK_DIR")()
-	defer restoreEnv("TMPDIR")()
-	defer func() { _ = os.Chdir(origWD) }()
+func growthBuildConfig(workspace string, cfg GrowthBuildConfig, sourceDir, workDir string) build.Config {
+	out := cfg.Tools
+	out.SourceDir = sourceDir
+	out.WorkDir = workDir
+	out.RegistryPath = filepath.Join(workspace, "sources", "frameworks.yaml")
+	out.FloorsPath = filepath.Join(workspace, "sources", "frameworks-floors.yaml")
+	out.TempDir = filepath.Join(workDir, "tmp")
+	return out
+}
 
-	if err = os.Chdir(workspace); err != nil {
-		return fmt.Errorf("enter growth workspace: %w", err)
-	}
-	if err = os.Setenv("FRAMEWORKS_SOURCE_DIR", sourceDir); err != nil {
-		return fmt.Errorf("set FRAMEWORKS_SOURCE_DIR: %w", err)
-	}
-	if err = os.Setenv("FRAMEWORKS_WORK_DIR", workDir); err != nil {
-		return fmt.Errorf("set FRAMEWORKS_WORK_DIR: %w", err)
-	}
-	if err = os.Setenv("TMPDIR", workspace); err != nil {
-		return fmt.Errorf("set TMPDIR: %w", err)
-	}
+func runGrowthBuild(ctx context.Context, workspace string, cfg GrowthBuildConfig, sourceDir, workDir string, table parse.Table, docEmbedder build.Embedder, queryEmbedder retrieval.Embedder) error {
 	calKey := append([]byte(nil), cfg.CursorKey...)
 	opener := func(ctx context.Context, conn *pgx.Conn) (build.CalibrationEngine, func(), error) {
-		pool, poolErr := pgxpool.New(ctx, conn.Config().ConnString())
+		pool, poolErr := growthPool(ctx, conn)
 		if poolErr != nil {
 			return nil, nil, poolErr
 		}
@@ -380,7 +372,8 @@ func runGrowthBuild(ctx context.Context, workspace string, cfg GrowthBuildConfig
 		PDFRuntime:      growthPDFRuntime{},
 		OCRCapture:      ocr.CaptureService{},
 	}
-	if err = build.RunWithOptions(ctx, cfg.Release, io.Discard, docEmbedder, growthDatabase{conn: cfg.Conn}, opts, opener); err != nil {
+	buildCfg := growthBuildConfig(workspace, cfg, sourceDir, workDir)
+	if err := build.ProofBuildFixture(ctx, cfg.Release, buildCfg, cfg.Conn, docEmbedder, opts, opener); err != nil {
 		return fmt.Errorf("build growth prefix %s (recipe %d): %w", cfg.Release, cfg.RecipeVersion, err)
 	}
 	return nil

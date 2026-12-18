@@ -5,9 +5,13 @@ package proof
 import (
 	"context"
 	"fmt"
+	"os"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
+	"danny.vn/trachuan/internal/builderurl"
 	"danny.vn/trachuan/internal/frameworks/serve"
 	"danny.vn/trachuan/internal/testpg"
 	"github.com/jackc/pgx/v5"
@@ -30,7 +34,11 @@ func newGrowthTestDatabase(t *testing.T, template testpg.Builder, label string) 
 	require.NoError(t, err)
 	t.Cleanup(func() { testpg.DropCorpusDatabase(t, admin, frameworkName, runKey) })
 	base.Path = "/" + frameworkName
-	conn, err := pgx.Connect(ctx, base.String())
+	canonical, err := builderurl.Canonical(base.String())
+	require.NoError(t, err)
+	connConfig, err := builderurl.ConnConfig(canonical)
+	require.NoError(t, err)
+	conn, err := pgx.ConnectConfig(ctx, connConfig)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.Close(ctx) })
 	return conn
@@ -181,4 +189,51 @@ func TestGrowthFixture_BuildRejectsForeignEmbedderOnSynthetic(t *testing.T) {
 		QueryEmbedder: query,
 	})
 	require.Error(t, err)
+}
+
+func sortedProcessEnvironment() []string {
+	env := os.Environ()
+	slices.Sort(env)
+	return env
+}
+
+func TestGrowthBuild_LeavesProcessStateAndBuildsPrefixesTogether(t *testing.T) {
+	fixture, _, err := LoadEmbeddedGrowthFixture()
+	require.NoError(t, err)
+	template := testpg.NewBuilder(t)
+	key := []byte(strings.Repeat("g", 32))
+	prefixes := fixture.Prefixes()
+	require.GreaterOrEqual(t, len(prefixes), 2)
+	names := []string{prefixes[0].Name, prefixes[1].Name}
+	conns := []*pgx.Conn{newGrowthTestDatabase(t, template, "iso-a"), newGrowthTestDatabase(t, template, "iso-b")}
+	wd, err := os.Getwd()
+	require.NoError(t, err)
+	env := sortedProcessEnvironment()
+
+	built := make([]*BuiltGrowthPrefix, 2)
+	errs := make([]error, 2)
+	var wg sync.WaitGroup
+	for i := range names {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			built[i], errs[i] = BuildGrowthPrefix(t.Context(), fixture, names[i], GrowthBuildConfig{
+				WorkDir:       t.TempDir(),
+				Release:       fmt.Sprintf("2099020%d_%d", i+1, 1),
+				RecipeVersion: 4,
+				Conn:          conns[i],
+				CursorKey:     key,
+			})
+		}()
+	}
+	wg.Wait()
+	for i := range names {
+		require.NoError(t, errs[i])
+		t.Cleanup(built[i].Close)
+		require.Equal(t, names[i], built[i].Prefix)
+	}
+	after, err := os.Getwd()
+	require.NoError(t, err)
+	require.Equal(t, wd, after)
+	require.Equal(t, env, sortedProcessEnvironment())
 }
