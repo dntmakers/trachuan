@@ -36,7 +36,7 @@ func openAITrialLabels(ctx context.Context, opts openAITrialCLI) (taxonomy.Label
 	if err != nil {
 		return taxonomy.Labels{}, "", err
 	}
-	db, err := trialReadPool(ctx, cfg.BuilderDatabaseURL, name, "release")
+	db, err := trialReadPool(ctx, builderPoolParser, cfg.BuilderDatabaseURL, name, "release")
 	if err != nil {
 		return taxonomy.Labels{}, "", err
 	}

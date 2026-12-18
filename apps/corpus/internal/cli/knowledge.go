@@ -68,7 +68,7 @@ func knowledgeCheck(ctx context.Context, cc, rel string, stdout, stderr io.Write
 }
 
 func openKnowledgeRelease(ctx context.Context, database string) (*pgxpool.Pool, error) {
-	return headingPool(ctx, "CORPUS_BUILDER_DATABASE_URL", database)
+	return headingPool(ctx, builderPoolParser, "CORPUS_BUILDER_DATABASE_URL", database)
 }
 
 func requireKnowledgeRelease(ctx context.Context, db knowledgeRelease, cc, rel string) error {

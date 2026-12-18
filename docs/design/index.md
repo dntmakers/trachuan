@@ -124,7 +124,11 @@ separate `pipeline` connection for workshop rows. PostgreSQL CREATEDB is not
 name-scoped; therefore keep this credential local and enforce name/ownership
 guards in the builder. Local bootstrap provisions a template database with
 `vector` and `ltree`; build clones it, never needs superuser to install them. Do
-not widen `pipeline` or reuse host activation credentials.
+not widen `pipeline` or reuse host activation credentials. Every `corpus`
+command makes `CORPUS_BUILDER_DATABASE_URL` canonical when it loads its
+configuration, and every builder connection, law or frameworks, parses it
+through that one contract, as
+[frameworks build](frameworks-build.md#runs-resume-and-failure) states.
 
 Every database mutation (create, load, dump, restore, rename) runs under a
 session advisory lock keyed by country and rel on the builder's maintenance

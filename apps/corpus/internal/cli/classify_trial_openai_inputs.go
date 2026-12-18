@@ -22,7 +22,7 @@ func runOpenAITrialDocuments(ctx context.Context, o classify.OpenAITrialOptions,
 	if err != nil {
 		return summary, err
 	}
-	workshop, err := trialReadPool(ctx, cfg.DatabaseURL, "", "workshop")
+	workshop, err := trialReadPool(ctx, workshopPoolParser, cfg.DatabaseURL, "", "workshop")
 	if err != nil {
 		return summary, err
 	}
@@ -31,7 +31,7 @@ func runOpenAITrialDocuments(ctx context.Context, o classify.OpenAITrialOptions,
 	if err != nil {
 		return summary, err
 	}
-	release, err := trialReadPool(ctx, cfg.BuilderDatabaseURL, name, "release")
+	release, err := trialReadPool(ctx, builderPoolParser, cfg.BuilderDatabaseURL, name, "release")
 	if err != nil {
 		return summary, err
 	}
@@ -55,11 +55,11 @@ func runOpenAITrialDocuments(ctx context.Context, o classify.OpenAITrialOptions,
 	return classify.RunOpenAIDocumentTrial(ctx, o, client, documents, families)
 }
 
-func trialReadPool(ctx context.Context, url, database, purpose string) (*pgxpool.Pool, error) {
+func trialReadPool(ctx context.Context, parse poolParser, url, database, purpose string) (*pgxpool.Pool, error) {
 	if url == "" {
 		return nil, fmt.Errorf("missing %s database configuration", purpose)
 	}
-	cfg, err := pgxpool.ParseConfig(url)
+	cfg, err := parse(url)
 	if err != nil {
 		return nil, fmt.Errorf("invalid %s database configuration", purpose)
 	}

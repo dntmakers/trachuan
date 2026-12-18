@@ -21,7 +21,7 @@ func NonOCRSnapshotFourAcceptanceForTest(t *testing.T, capture OCRCapture) {
 	work := fixture(t)
 	var out bytes.Buffer
 	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: capture, projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector}
-	require.NoError(t, RunWithOptions(context.Background(), "20990101", &out, fakeEmbedder{}, fakeDatabase{}, opts))
+	require.NoError(t, testRunWithOptions(context.Background(), "20990101", &out, fakeEmbedder{}, fakeDatabase{}, opts))
 	require.Contains(t, out.String(), "snapshot complete")
 	require.Contains(t, out.String(), "parse complete")
 	require.Contains(t, out.String(), "evaluate complete")
@@ -62,7 +62,7 @@ func NonOCRSnapshotFourAcceptanceForTest(t *testing.T, capture OCRCapture) {
 		require.Equal(t, "structured", c.TextSource)
 	}
 	out.Reset()
-	require.NoError(t, RunWithOptions(context.Background(), "20990101", &out, fakeEmbedder{}, fakeDatabase{}, opts))
+	require.NoError(t, testRunWithOptions(context.Background(), "20990101", &out, fakeEmbedder{}, fakeDatabase{}, opts))
 	require.Equal(t, 7, strings.Count(out.String(), "skipped"))
 }
 
@@ -83,7 +83,7 @@ func TestSnapshotFour_MappingEdgesFreezeAndAbsentPredecessors(t *testing.T) {
 		require.NoError(t, err)
 		request := DatabaseRequest{RunID: "invented", WorkDir: work}
 		opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
-		require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+		require.NoError(t, testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 		m := snapshotManifestMap(t, base)
 		inputs := m["inputs"].(map[string]any)
 		outputs := m["outputs"].(map[string]any)
@@ -101,9 +101,9 @@ func TestSnapshotFour_MappingEdgesFreezeAndAbsentPredecessors(t *testing.T) {
 		}
 		require.NoError(t, os.Remove(filepath.Join(source, "trachuan", "mapping-edges.jsonl")))
 		var out bytes.Buffer
-		require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &out, nil, nil, opts))
+		require.NoError(t, testRunStep(context.Background(), base, "snapshot", request, source, &out, nil, nil, opts))
 		require.Contains(t, out.String(), "snapshot skipped")
-		require.NoError(t, runStep(context.Background(), base, "parse", request, source, &bytes.Buffer{}, nil, nil, opts))
+		require.NoError(t, testRunStep(context.Background(), base, "parse", request, source, &bytes.Buffer{}, nil, nil, opts))
 	})
 
 	t.Run("size bound enforced on capture and resume", func(t *testing.T) {
@@ -119,7 +119,7 @@ func TestSnapshotFour_MappingEdgesFreezeAndAbsentPredecessors(t *testing.T) {
 				require.NoError(t, err)
 				request := DatabaseRequest{RunID: "invented", WorkDir: work}
 				opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
-				err = runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts)
+				err = testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts)
 				if size > 16*1024*1024 {
 					require.Error(t, err)
 					require.NoDirExists(t, filepath.Join(base, "snapshot"))
@@ -135,7 +135,7 @@ func TestSnapshotFour_MappingEdgesFreezeAndAbsentPredecessors(t *testing.T) {
 				require.NoError(t, err)
 				require.NoError(t, os.WriteFile(filepath.Join(base, "snapshot", "manifest.json"), raw, 0600))
 				for _, step := range []string{"snapshot", "parse"} {
-					require.ErrorContains(t, runStep(context.Background(), base, step, request, source, &bytes.Buffer{}, nil, nil, opts), "exceeds size limit", step)
+					require.ErrorContains(t, testRunStep(context.Background(), base, step, request, source, &bytes.Buffer{}, nil, nil, opts), "exceeds size limit", step)
 				}
 			})
 		}
@@ -183,7 +183,7 @@ func TestSnapshotFour_MappingEdgesFreezeAndAbsentPredecessors(t *testing.T) {
 				require.NoError(t, os.MkdirAll(base, 0700))
 				base, err = checkedDir(base)
 				require.NoError(t, err)
-				err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}})
+				err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}})
 				require.Error(t, err)
 				require.NoDirExists(t, filepath.Join(base, "snapshot"))
 			})
@@ -203,7 +203,7 @@ func TestSnapshotFour_MappingEdgesFreezeAndAbsentPredecessors(t *testing.T) {
 			require.NoError(t, os.MkdirAll(base, 0700))
 			base, err = checkedDir(base)
 			require.NoError(t, err)
-			require.NoError(t, runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}))
+			require.NoError(t, testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}))
 			m := snapshotManifestMap(t, base)
 			require.Equal(t, digest(edgeBytes), m["inputs"].(map[string]any)["trachuan/mapping-edges.jsonl"])
 			require.Equal(t, digest(edgeBytes), m["outputs"].(map[string]any)["trachuan/mapping-edges.jsonl"])
@@ -230,14 +230,14 @@ func TestSnapshotFour_RefusesMissingKeysAndInvalidLawReleases(t *testing.T) {
 			require.NoError(t, err)
 			request := DatabaseRequest{RunID: "invented", WorkDir: work}
 			opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
-			require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+			require.NoError(t, testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 			m := snapshotManifestMap(t, base)
 			delete(m["inputs"].(map[string]any), key)
 			raw, err := json.Marshal(m)
 			require.NoError(t, err)
 			require.NoError(t, os.WriteFile(filepath.Join(base, "snapshot", "manifest.json"), raw, 0600))
 			for _, step := range []string{"snapshot", "parse"} {
-				require.Error(t, runStep(context.Background(), base, step, request, source, &bytes.Buffer{}, nil, nil, opts), step)
+				require.Error(t, testRunStep(context.Background(), base, step, request, source, &bytes.Buffer{}, nil, nil, opts), step)
 			}
 		})
 	}
@@ -444,7 +444,7 @@ func TestSnapshotFour_RefusesMissingKeysAndInvalidLawReleases(t *testing.T) {
 	require.NoError(t, err)
 	request := DatabaseRequest{RunID: "invented", WorkDir: work}
 	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
-	require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+	require.NoError(t, testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 	baseline, err := os.ReadFile(filepath.Join(base, "snapshot", "manifest.json"))
 	require.NoError(t, err)
 
@@ -481,7 +481,7 @@ func TestSnapshotFour_RefusesMissingKeysAndInvalidLawReleases(t *testing.T) {
 		require.NoError(t, readErr)
 		require.NoError(t, os.WriteFile(filepath.Join(base, "snapshot", "manifest.json"), raw, 0600))
 		for _, step := range []string{"snapshot", "parse"} {
-			require.Error(t, runStep(context.Background(), base, step, request, source, &bytes.Buffer{}, nil, nil, opts), step)
+			require.Error(t, testRunStep(context.Background(), base, step, request, source, &bytes.Buffer{}, nil, nil, opts), step)
 		}
 	})
 }
@@ -505,7 +505,7 @@ func TestLegacySnapshots_ForbidNewKeysAndLawReleases(t *testing.T) {
 			require.NoError(t, err)
 			opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, recipePair: pair}
 			request := DatabaseRequest{RunID: "invented", WorkDir: work}
-			require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+			require.NoError(t, testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 			baseline, err := os.ReadFile(filepath.Join(base, "snapshot", "manifest.json"))
 			require.NoError(t, err)
 			var orig map[string]any

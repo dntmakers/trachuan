@@ -240,7 +240,7 @@ that these bytes belong to the signed release before evaluation uses them. When
 the verified report is present, paired non-regression runs and gates
 `quality_pass`; on bootstrap the report records `previous: null` and the
 comparison as `not_applicable`. The uploader refuses such a report while a
-frameworks release is active ([build](frameworks-build.md#gaps-and-signing)).
+frameworks release is active ([build](frameworks-build-signing.md)).
 
 Later releases:
 
@@ -262,7 +262,7 @@ Later releases:
 ## Report
 
 `report.json` carries, besides the fields of
-[build](frameworks-build.md#gaps-and-signing): the case file and review hashes;
+[build](frameworks-build-signing.md): the case file and review hashes;
 per-version counts of accepted, rejected, `unverified` and `out_of_release`
 cases; every metric per case set, mode and version with numerators, denominators
 and the noise statement; `near_hits`; the per-case filter result; the

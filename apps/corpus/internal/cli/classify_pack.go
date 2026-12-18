@@ -73,7 +73,7 @@ func executeClassifyPack(ctx context.Context, o classifyPackCLI) (string, error)
 	if err != nil {
 		return "", err
 	}
-	source, err := trialReadPool(ctx, cfg.BuilderDatabaseURL, name, "source release")
+	source, err := trialReadPool(ctx, builderPoolParser, cfg.BuilderDatabaseURL, name, "source release")
 	if err != nil {
 		return "", err
 	}
@@ -86,7 +86,7 @@ func executeClassifyPack(ctx context.Context, o classifyPackCLI) (string, error)
 	if err != nil {
 		return "", err
 	}
-	db, err := trialReadPool(ctx, cfg.BuilderDatabaseURL, name, "baseline release")
+	db, err := trialReadPool(ctx, builderPoolParser, cfg.BuilderDatabaseURL, name, "baseline release")
 	if err != nil {
 		return "", err
 	}

@@ -64,7 +64,7 @@ func runCheckScan(ctx context.Context, args []string, stdout, stderr io.Writer) 
 }
 
 func preEnableScan(ctx context.Context, databaseURL string, roots batchapi.StoreRoots) (lines []string, err error) {
-	cfg, err := pgxpool.ParseConfig(databaseURL)
+	cfg, err := workshopPoolParser(databaseURL)
 	if err != nil {
 		return nil, errors.New("invalid workshop database configuration")
 	}

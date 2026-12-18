@@ -27,7 +27,7 @@ func TestSnapshot_PreviousReportInputIsFrozen(t *testing.T) {
 		projectDownstream: syntheticDownstreamProjector,
 		inspectRestored:   syntheticRestoredInspector,
 	}
-	require.NoError(t, RunWithOptions(context.Background(), "20990102", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts))
+	require.NoError(t, testRunWithOptions(context.Background(), "20990102", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts))
 	require.Equal(t, 1, calls)
 	frozen := filepath.Join(work, "20990102/snapshot/trachuan/previous-report.json")
 	require.FileExists(t, frozen)
@@ -39,7 +39,7 @@ func TestSnapshot_PreviousReportInputIsFrozen(t *testing.T) {
 	path := filepath.Join(source, "trachuan/previous-report.json")
 	require.NoError(t, os.WriteFile(path, []byte("changed after snapshot"), 0600))
 	require.NoError(t, os.RemoveAll(filepath.Join(checkedWork, "release-inputs")))
-	require.NoError(t, RunWithOptions(context.Background(), "20990102", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts))
+	require.NoError(t, testRunWithOptions(context.Background(), "20990102", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts))
 	require.Equal(t, 1, calls)
 	actual, err := os.ReadFile(frozen)
 	require.NoError(t, err)

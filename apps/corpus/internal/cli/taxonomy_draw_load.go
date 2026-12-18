@@ -21,7 +21,7 @@ func loadDrawEvidence(ctx context.Context, cc, rel string) (drawEvidence, error)
 	if url == "" {
 		return e, fmt.Errorf("CORPUS_BUILDER_DATABASE_URL is required")
 	}
-	cfg, err := pgxpool.ParseConfig(url)
+	cfg, err := builderPoolParser(url)
 	if err != nil {
 		return e, fmt.Errorf("invalid database configuration")
 	}

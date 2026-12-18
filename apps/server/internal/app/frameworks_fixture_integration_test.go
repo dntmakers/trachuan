@@ -112,6 +112,8 @@ func frameworkFixtureWith(t *testing.T, changed bool, logicalRelease string, ext
 	}
 	var progress bytes.Buffer
 	fixtureOptions := testframeworks.RunOptions()
+	fixtureOptions.Config, err = build.ConfigFromEnv()
+	require.NoError(t, err)
 	fixtureOptions.ParserTable = parse.Default()
 	err = build.RunWithOptions(ctx, logicalRelease, &progress, frameworkFixtureEmbedder{}, frameworkFixtureDatabase{conn: conn}, fixtureOptions)
 	if err == nil {

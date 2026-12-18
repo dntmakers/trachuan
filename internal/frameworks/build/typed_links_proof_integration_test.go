@@ -228,7 +228,7 @@ func runPerturbationBuild(t *testing.T, licensedTitle, reviewedEdges, knowledgeY
 	opts := env.opts
 	opts.state = &runState{}
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed", "build", "evaluate"} {
-		require.NoError(t, runStep(ctx, base, step, request, env.source, &bytes.Buffer{}, fakeEmbedder{}, db, opts), step)
+		require.NoError(t, testRunStep(ctx, base, step, request, env.source, &bytes.Buffer{}, fakeEmbedder{}, db, opts), step)
 	}
 
 	var err error
@@ -550,7 +550,7 @@ func TestTypedLinksProof_CSFFixturesThroughRestoreAndReducedExport(t *testing.T)
 			opts := env.opts
 			opts.state = &runState{}
 			for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed", "build", "evaluate"} {
-				require.NoError(t, runStep(ctx, env.base, step, request, env.source, &bytes.Buffer{}, fakeEmbedder{}, db, opts), step)
+				require.NoError(t, testRunStep(ctx, env.base, step, request, env.source, &bytes.Buffer{}, fakeEmbedder{}, db, opts), step)
 			}
 
 			edgesBytes, err := os.ReadFile(filepath.Join(env.base, "relate", "edges.jsonl"))

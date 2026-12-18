@@ -60,7 +60,7 @@ func (r *Runner) Run(ctx context.Context, docs []Document, o Options, out io.Wri
 			return summary, err
 		}
 		if r.Renderer == nil {
-			r.Renderer = &ocrcheck.PopplerRenderer{}
+			return summary, ocrcheck.ErrRendererUnset
 		}
 		if err := r.Renderer.Preflight(ctx); err != nil {
 			return summary, err

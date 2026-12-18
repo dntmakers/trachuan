@@ -18,7 +18,7 @@ import (
 
 func TestFrameworksExport_FlagsAndDispatch(t *testing.T) {
 	t.Run("parses positional rel and both flag spellings", func(t *testing.T) {
-		t.Setenv("FRAMEWORKS_WORK_DIR", "/tmp/work")
+		t.Setenv("FRAMEWORKS_WORK_DIR", "/wrong/env/work")
 		t.Setenv("FRAMEWORKS_SOURCE_DIR", "")
 		t.Setenv("CORPUS_BUILDER_DATABASE_URL", "://invalid-url")
 
@@ -29,7 +29,7 @@ func TestFrameworksExport_FlagsAndDispatch(t *testing.T) {
 			var gotReq frameworkexport.Request
 			calls := 0
 			var out, errout bytes.Buffer
-			code := runFrameworksExportWith(context.Background(), args, &errout, func(_ context.Context, req frameworkexport.Request) error {
+			code := runFrameworksExportWith(context.Background(), args, &errout, build.Config{WorkDir: "/tmp/work"}, nil, func(_ context.Context, req frameworkexport.Request) error {
 				calls++
 				gotReq = req
 				return nil
@@ -48,11 +48,10 @@ func TestFrameworksExport_FlagsAndDispatch(t *testing.T) {
 	})
 
 	t.Run("export error returns exit 1 with error on stderr", func(t *testing.T) {
-		t.Setenv("FRAMEWORKS_WORK_DIR", "/tmp/work")
 		var errout bytes.Buffer
 		code := runFrameworksExportWith(context.Background(), []string{
 			"20990101", "--signed-release", "/tmp/signed", "--out", "/tmp/out",
-		}, &errout, func(context.Context, frameworkexport.Request) error {
+		}, &errout, build.Config{WorkDir: "/tmp/work"}, nil, func(context.Context, frameworkexport.Request) error {
 			return errors.New("identity digest mismatch")
 		})
 		require.Equal(t, 1, code)
@@ -130,7 +129,7 @@ func TestFrameworksExport_UsageErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := 0
 			var errout bytes.Buffer
-			code := runFrameworksExportWith(context.Background(), tc.args, &errout, func(context.Context, frameworkexport.Request) error {
+			code := runFrameworksExportWith(context.Background(), tc.args, &errout, build.Config{WorkDir: "/tmp/work"}, nil, func(context.Context, frameworkexport.Request) error {
 				calls++
 				return nil
 			})
@@ -150,7 +149,7 @@ func TestFrameworksExport_UsageErrors(t *testing.T) {
 		var errout bytes.Buffer
 		code := runFrameworksExportWith(context.Background(), []string{
 			"20990230", "--signed-release", "/tmp/a", "--out", "/tmp/b",
-		}, &errout, func(context.Context, frameworkexport.Request) error {
+		}, &errout, build.Config{WorkDir: "/tmp/work"}, nil, func(context.Context, frameworkexport.Request) error {
 			calls++
 			return nil
 		})
@@ -170,4 +169,17 @@ func TestFrameworksExport_UsageErrors(t *testing.T) {
 	require.Contains(t, errout.String(), "FRAMEWORKS_WORK_DIR is required")
 	_, statErr := os.Lstat(filepath.Join(root, "out"))
 	require.ErrorIs(t, statErr, os.ErrNotExist)
+}
+
+func TestFrameworksExport_ConfigErrorIsReportedWithoutRunning(t *testing.T) {
+	cause := errors.New("resolve working directory")
+	calls := 0
+	var errout bytes.Buffer
+	code := runFrameworksExportWith(context.Background(), []string{"20990101", "--signed-release", "/tmp/a", "--out", "/tmp/b"}, &errout, build.Config{}, cause, func(context.Context, frameworkexport.Request) error {
+		calls++
+		return nil
+	})
+	require.Equal(t, 1, code)
+	require.Zero(t, calls)
+	require.Equal(t, cause.Error()+"\n", errout.String())
 }

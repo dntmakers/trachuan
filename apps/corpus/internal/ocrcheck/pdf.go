@@ -112,7 +112,7 @@ func (r *Runner) prepare(ctx context.Context, doc Document, o Options) (p prepar
 	}
 	renderer := r.Renderer
 	if renderer == nil {
-		renderer = &PopplerRenderer{}
+		return p, "render_failed"
 	}
 	rendered, renderErr := renderer.Render(ctx, data, allowance)
 	p.rendering = &rendered.Stats

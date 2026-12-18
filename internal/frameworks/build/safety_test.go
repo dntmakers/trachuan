@@ -67,12 +67,12 @@ func TestRun_RefusesSyncFolders(t *testing.T) {
 
 func TestRun_ProcessProtection(t *testing.T) {
 	work := fixture(t)
+	beforeTmp := os.Getenv("TMPDIR")
 	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
-	path, err := filepath.EvalSymlinks(os.Getenv("TMPDIR"))
-	require.NoError(t, err)
 	realWork, err := filepath.EvalSymlinks(work)
 	require.NoError(t, err)
-	require.Equal(t, filepath.Join(realWork, "tmp"), path)
+	require.DirExists(t, filepath.Join(realWork, "tmp"))
+	require.Equal(t, beforeTmp, os.Getenv("TMPDIR"))
 	var limit unix.Rlimit
 	require.NoError(t, unix.Getrlimit(unix.RLIMIT_CORE, &limit))
 	require.Zero(t, limit.Cur)

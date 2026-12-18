@@ -11,10 +11,27 @@ import (
 	"testing"
 
 	stagebuild "danny.vn/trachuan/apps/corpus/internal/stage/build"
+	"danny.vn/trachuan/internal/builderurl"
 	"github.com/stretchr/testify/require"
 )
 
+func canonicalBuilder(t *testing.T, raw string) string {
+	t.Helper()
+	canonical, err := builderurl.Canonical(raw)
+	require.NoError(t, err)
+	return canonical
+}
+
 func TestLocalDatabase_AcceptsOnlySingleVerifiedEndpoint(t *testing.T) {
+	for _, raw := range []string{
+		"postgres://invented:secret@127.0.0.1:25433/postgres?hostaddr=127.0.0.1",
+		"postgres://invented:secret@127.0.0.1:25433/postgres?target_session_attrs=any",
+		"postgres://invented:secret@127.0.0.1:25433/postgres?target_session_attrs=read-write",
+		"postgres://invented:secret@10.0.0.1:25433/postgres",
+		"postgres://invented:secret@example.invalid:25433/postgres",
+	} {
+		require.False(t, localDatabase(canonicalBuilder(t, raw)), raw)
+	}
 	for _, raw := range []string{
 		"postgres://invented@example.invalid:25433/postgres",
 		"postgres://invented@localhost:25433/postgres",
@@ -47,18 +64,19 @@ func TestLocalDatabase_AcceptsOnlySingleVerifiedEndpoint(t *testing.T) {
 		require.False(t, localDatabase(raw), raw)
 	}
 	for _, raw := range []string{
-		"postgres://invented@127.0.0.1:25433/postgres",
-		"postgresql://invented@127.0.0.1:25433/postgres?sslmode=disable",
-		"postgres://invented@127.0.0.1:25433/postgres?sslmode=require",
-		"postgres://invented@127.0.0.1:25433/postgres?search_path=public",
-		"postgres://invented@[::1]:25433/postgres",
-		"postgres://invented@/postgres?host=%2Fprivate%2Ftmp&port=25433",
-		"postgres://invented@:25433/postgres?host=%2Fprivate%2Ftmp",
+		"postgres://invented:secret@127.0.0.1:25433/postgres",
+		"postgresql://invented:secret@127.0.0.1:25433/postgres?sslmode=disable",
+		"postgres://invented:secret@127.0.0.1:25433/postgres?sslmode=require",
+		"postgres://invented:secret@127.0.0.1:25433/postgres?search_path=public",
+		"postgres://invented:secret@[::1]:25433/postgres",
+		"postgres://invented:secret@/postgres?host=%2Fprivate%2Ftmp&port=25433",
+		"postgres://invented:secret@:25433/postgres?host=%2Fprivate%2Ftmp",
 	} {
-		require.True(t, localDatabase(raw), raw)
+		require.True(t, localDatabase(canonicalBuilder(t, raw)), raw)
 	}
+	canonical := canonicalBuilder(t, "postgres://invented:secret@127.0.0.1:25433/postgres")
 	t.Setenv("PGTARGETSESSIONATTRS", "read-write")
-	require.False(t, localDatabase("postgres://invented@127.0.0.1:25433/postgres"))
+	require.False(t, localDatabase(canonical))
 }
 
 func TestAcquire_RejectsRemoteDatabase(t *testing.T) {
@@ -70,7 +88,7 @@ func TestAcquire_RejectsRemoteDatabase(t *testing.T) {
 	require.NoError(t, os.Chmod(work, 0700))
 	id := "0123456789abcdef0123456789abcdef"
 	require.NoError(t, os.MkdirAll(filepath.Join(work, "proof", id), 0700))
-	session, err := Acquire(context.Background(), work, id, stagebuild.Config{BuilderURL: "postgres://invented@example.invalid/postgres"})
+	session, err := Acquire(context.Background(), work, id, stagebuild.Config{BuilderURL: canonicalBuilder(t, "postgres://invented:secret@example.invalid:5432/postgres")})
 	if session != nil {
 		_ = session.Close()
 	}
@@ -88,7 +106,7 @@ func TestAcquire_RejectsCanceledContext(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(work, "proof", id), 0700))
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	session, err := Acquire(ctx, work, id, stagebuild.Config{BuilderURL: "postgres://invented@127.0.0.1:25433/postgres"})
+	session, err := Acquire(ctx, work, id, stagebuild.Config{BuilderURL: canonicalBuilder(t, "postgres://invented:secret@127.0.0.1:25433/postgres")})
 	if session != nil {
 		_ = session.Close()
 	}
@@ -104,12 +122,12 @@ func TestAcquire_ExcludesConcurrentOwner(t *testing.T) {
 	require.NoError(t, os.Chmod(work, 0700))
 	id := "0123456789abcdef0123456789abcdef"
 	require.NoError(t, os.MkdirAll(filepath.Join(work, "proof", id), 0700))
-	session, err := Acquire(context.Background(), work, id, stagebuild.Config{BuilderURL: "postgres://invented@127.0.0.1:25433/postgres"})
+	session, err := Acquire(context.Background(), work, id, stagebuild.Config{BuilderURL: canonicalBuilder(t, "postgres://invented:secret@127.0.0.1:25433/postgres")})
 	require.NoError(t, err)
-	_, err = Acquire(context.Background(), work, id, stagebuild.Config{BuilderURL: "postgres://invented@127.0.0.1:25433/postgres"})
+	_, err = Acquire(context.Background(), work, id, stagebuild.Config{BuilderURL: canonicalBuilder(t, "postgres://invented:secret@127.0.0.1:25433/postgres")})
 	require.True(t, errors.Is(err, ErrLocked))
 	require.NoError(t, session.Close())
-	session, err = Acquire(context.Background(), work, id, stagebuild.Config{BuilderURL: "postgres://invented@127.0.0.1:25433/postgres"})
+	session, err = Acquire(context.Background(), work, id, stagebuild.Config{BuilderURL: canonicalBuilder(t, "postgres://invented:secret@127.0.0.1:25433/postgres")})
 	require.NoError(t, err)
 	require.NoError(t, session.Close())
 }
@@ -129,7 +147,7 @@ func TestSession_CloserFailureKeepsProofLock(t *testing.T) {
 	require.ErrorIs(t, session.Close(), ErrCleanup)
 	runtime.GC()
 	runtime.GC()
-	cfg := stagebuild.Config{BuilderURL: "postgres://invented@127.0.0.1:25433/postgres"}
+	cfg := stagebuild.Config{BuilderURL: canonicalBuilder(t, "postgres://invented:secret@127.0.0.1:25433/postgres")}
 	require.ErrorIs(t, Drain(context.Background(), work, id, cfg), ErrLocked)
 	_, err = Acquire(context.Background(), work, id, cfg)
 	require.ErrorIs(t, err, ErrLocked)

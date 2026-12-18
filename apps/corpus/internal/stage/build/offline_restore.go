@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"danny.vn/trachuan/internal/builderurl"
 	"danny.vn/trachuan/internal/pgdrop"
 	"github.com/jackc/pgx/v5"
 )
@@ -24,7 +25,7 @@ func WithTemporaryDatabase(ctx context.Context, cfg Config, name, marker string,
 }
 
 func DatabaseClusterID(ctx context.Context, cfg Config) (string, error) {
-	adminCfg, err := pgx.ParseConfig(cfg.BuilderURL)
+	adminCfg, err := builderurl.ConnConfig(cfg.BuilderURL)
 	if err != nil {
 		return "", fmt.Errorf("parse builder connection: %w", err)
 	}
@@ -119,7 +120,7 @@ func VerifyTemporaryDatabase(ctx context.Context, cfg Config, name, marker, clus
 	if !regexp.MustCompile(`^frameworks_proof_[0-9a-f]{32}_[0-9]+$`).MatchString(name) || marker == "" || cluster == "" {
 		return fmt.Errorf("invalid proof database identity")
 	}
-	connCfg, err := pgx.ParseConfig(cfg.BuilderURL)
+	connCfg, err := builderurl.ConnConfig(cfg.BuilderURL)
 	if err != nil {
 		return fmt.Errorf("parse builder connection: %w", err)
 	}
@@ -149,7 +150,7 @@ func CreateTemporaryDatabase(ctx context.Context, cfg Config, name, marker, clus
 	if !regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`).MatchString(name) || cfg.BuilderURL == "" || cfg.Template == "" || marker == "" || use == nil {
 		return false, fmt.Errorf("invalid temporary database configuration")
 	}
-	adminCfg, err := pgx.ParseConfig(cfg.BuilderURL)
+	adminCfg, err := builderurl.ConnConfig(cfg.BuilderURL)
 	if err != nil {
 		return false, fmt.Errorf("parse builder connection: %w", err)
 	}
@@ -215,7 +216,7 @@ func DropTemporaryDatabase(ctx context.Context, cfg Config, name, marker string,
 	if !regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`).MatchString(name) || cfg.BuilderURL == "" || marker == "" {
 		return fmt.Errorf("invalid temporary database identity")
 	}
-	adminCfg, err := pgx.ParseConfig(cfg.BuilderURL)
+	adminCfg, err := builderurl.ConnConfig(cfg.BuilderURL)
 	if err != nil {
 		return fmt.Errorf("parse builder connection: %w", err)
 	}

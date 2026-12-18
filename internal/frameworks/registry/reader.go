@@ -26,10 +26,6 @@ func validPath(p string) bool {
 	return true
 }
 
-func (r *Registry) Read(name string, table parse.Table) ([]byte, error) {
-	return r.ReadAt(os.Getenv("FRAMEWORKS_SOURCE_DIR"), name, table)
-}
-
 func (r *Registry) ReadAt(dir, name string, table parse.Table) ([]byte, error) {
 	for _, framework := range r.Frameworks {
 		for _, file := range framework.Files {

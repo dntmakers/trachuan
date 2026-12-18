@@ -28,10 +28,10 @@ func TestFrameworkDatabaseMarker_OnlySameWorkAndRelease(t *testing.T) {
 }
 
 func TestFrameworkDatabase_RequiresLocalConnection(t *testing.T) {
-	for _, address := range []string{"postgres://builder@127.0.0.1/postgres", "postgres://builder@[::1]/postgres", "postgres://builder@localhost/postgres", "postgres://builder@/postgres?host=/private/tmp"} {
+	for _, address := range []string{"postgres://builder:secret@127.0.0.1:5432/postgres?sslmode=disable", "postgres://builder:secret@[::1]:5432/postgres?sslmode=disable", "postgres://builder:secret@localhost:5432/postgres?sslmode=disable", "postgres://builder:secret@/postgres?host=%2Fprivate%2Ftmp&port=5432&sslmode=disable"} {
 		require.NoError(t, localFrameworkDatabase(address))
 	}
-	for _, address := range []string{"postgres://builder@example.invalid/postgres", "postgres://builder@192.0.2.1/postgres", "postgres://builder@127.0.0.1,192.0.2.1/postgres", "postgres://builder@127.0.0.1/postgres?port=invalid"} {
+	for _, address := range []string{"postgres://builder:secret@example.invalid:5432/postgres?sslmode=disable", "postgres://builder:secret@192.0.2.1:5432/postgres?sslmode=disable", "postgres://builder:secret@127.0.0.1:5432,192.0.2.1:5432/postgres?sslmode=disable", "postgres://builder@127.0.0.1/postgres", "postgres://builder@127.0.0.1/postgres?port=invalid"} {
 		require.Error(t, localFrameworkDatabase(address))
 	}
 }

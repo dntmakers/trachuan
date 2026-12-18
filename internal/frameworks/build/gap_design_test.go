@@ -13,14 +13,14 @@ import (
 func TestGapKinds_MatchesDesignTable(t *testing.T) {
 	_, file, _, ok := runtime.Caller(0)
 	require.True(t, ok)
-	data, err := os.ReadFile(filepath.Join(filepath.Dir(file), "../../../docs/design/frameworks-build.md"))
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(file), "../../../docs/design/frameworks-build-signing.md"))
 	require.NoError(t, err)
 	require.Equal(t, designGapKinds(t, string(data)), gapKinds())
 }
 
 func designGapKinds(t *testing.T, document string) map[string]gapRule {
 	t.Helper()
-	_, section, ok := strings.Cut(document, "## Gaps and signing\n")
+	_, section, ok := strings.Cut(document, "# Control frameworks: gaps and signing\n")
 	require.True(t, ok, "gap policy section missing")
 	kinds := map[string]gapRule{}
 	started := false

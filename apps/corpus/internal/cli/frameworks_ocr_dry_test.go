@@ -11,14 +11,16 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/parse"
 )
 
 func TestFrameworkOCR_DryRunValidatesRoots(t *testing.T) {
 	t.Setenv("FRAMEWORKS_WORK_DIR", "")
 	t.Setenv("FRAMEWORKS_SOURCE_DIR", "")
+	cfg, cfgErr := build.ConfigFromEnv()
 	var out bytes.Buffer
-	got := runFrameworksOCR(context.Background(), []string{"example", "2025", "--max-pages", "1", "--max-usd", "1.00", "--dry-run"}, &out, parse.Default())
+	got := runFrameworksOCR(context.Background(), []string{"example", "2025", "--max-pages", "1", "--max-usd", "1.00", "--dry-run"}, &out, parse.Default(), cfg, cfgErr)
 	if got != 1 {
 		t.Fatalf("got exit %d, want root validation failure", got)
 	}
@@ -27,10 +29,11 @@ func TestFrameworkOCR_DryRunValidatesRoots(t *testing.T) {
 func TestFrameworkOCR_PrepareValidatesRootsBeforeOpeningPDF(t *testing.T) {
 	t.Setenv("FRAMEWORKS_WORK_DIR", "")
 	t.Setenv("FRAMEWORKS_SOURCE_DIR", "")
+	cfg, cfgErr := build.ConfigFromEnv()
 	for _, extra := range [][]string{nil, {"--retry-failed"}} {
 		args := append([]string{"example", "2025", "--max-pages", "1", "--max-usd", "1"}, extra...)
 		var diagnostics bytes.Buffer
-		status := runFrameworksOCR(context.Background(), args, &diagnostics, parse.Default())
+		status := runFrameworksOCR(context.Background(), args, &diagnostics, parse.Default(), cfg, cfgErr)
 		if status != 1 || !strings.Contains(diagnostics.String(), "FRAMEWORKS_SOURCE_DIR is required") {
 			t.Fatalf("status %d diagnostics %q", status, diagnostics.String())
 		}
@@ -208,8 +211,9 @@ func syntheticFrameworkPDF() []byte {
 func TestFrameworkOCR_InitAsEdition(t *testing.T) {
 	t.Setenv("FRAMEWORKS_WORK_DIR", "")
 	t.Setenv("FRAMEWORKS_SOURCE_DIR", "")
+	cfg, cfgErr := build.ConfigFromEnv()
 	var diagnostics bytes.Buffer
-	status := runFrameworksOCR(context.Background(), []string{"init", "2025", "--max-pages", "1", "--max-usd", "1", "--dry-run"}, &diagnostics, parse.Default())
+	status := runFrameworksOCR(context.Background(), []string{"init", "2025", "--max-pages", "1", "--max-usd", "1", "--dry-run"}, &diagnostics, parse.Default(), cfg, cfgErr)
 	if status != 1 || !strings.Contains(diagnostics.String(), "FRAMEWORKS_SOURCE_DIR is required") {
 		t.Fatalf("status %d diagnostics %q", status, diagnostics.String())
 	}

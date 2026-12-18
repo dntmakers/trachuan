@@ -97,13 +97,23 @@ func restoreDump(ctx context.Context, cfg Config, connection *pgx.ConnConfig, or
 	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
 		return fmt.Errorf("builder URL must be PostgreSQL URL")
 	}
-	env := make([]string, 0, len(os.Environ())+6)
+	tmpDir := cfg.TempDir
+	if tmpDir == "" {
+		tmpDir, err = filepath.EvalSymlinks(filepath.Dir(path))
+		if err != nil {
+			return fmt.Errorf("resolve temporary directory: %w", err)
+		}
+	}
+	if err = validateTempDir(tmpDir); err != nil {
+		return err
+	}
+	env := make([]string, 0, len(os.Environ())+7)
 	for _, item := range os.Environ() {
-		if !strings.HasPrefix(item, "PG") {
+		if !strings.HasPrefix(item, "PG") && !strings.HasPrefix(item, "TMPDIR=") {
 			env = append(env, item)
 		}
 	}
-	env = append(env, "PGHOST="+originalHost, "PGPORT="+strconv.Itoa(int(connection.Port)), "PGUSER="+connection.User, "PGPASSWORD="+connection.Password)
+	env = append(env, "TMPDIR="+tmpDir, "PGHOST="+originalHost, "PGPORT="+strconv.Itoa(int(connection.Port)), "PGUSER="+connection.User, "PGPASSWORD="+connection.Password)
 	if !filepath.IsAbs(connection.Host) {
 		env = append(env, "PGHOSTADDR="+connection.Host)
 	}

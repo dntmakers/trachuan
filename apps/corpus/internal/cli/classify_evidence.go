@@ -30,7 +30,7 @@ func loadClassificationEvidence(ctx context.Context, cc, rel string, labels taxo
 	if url == "" {
 		return e, fmt.Errorf("CORPUS_BUILDER_DATABASE_URL is required")
 	}
-	cfg, err := pgxpool.ParseConfig(url)
+	cfg, err := builderPoolParser(url)
 	if err != nil {
 		return e, fmt.Errorf("invalid classification release database configuration")
 	}

@@ -22,7 +22,7 @@ func TestRunMode_InterruptedBuild(t *testing.T) {
 			var out bytes.Buffer
 			run := func() error {
 				out.Reset()
-				return RunWithOptions(t.Context(), rel, &out, fakeEmbedder{}, nil, opts)
+				return testRunWithOptions(t.Context(), rel, &out, fakeEmbedder{}, nil, opts)
 			}
 			require.ErrorContains(t, run(), "database builder unavailable")
 			require.DirExists(t, filepath.Join(base, "embed"))
@@ -59,7 +59,7 @@ func TestRunMode_SealedLegacyBuild(t *testing.T) {
 		t.Helper()
 		opts := RunOptions{ParserTable: parse.Default(), TrialRetrieval4: true, OCRCapture: &fakeCapture{}}
 		var out bytes.Buffer
-		require.ErrorContains(t, RunWithOptions(t.Context(), rel, &out, fakeEmbedder{}, nil, opts), "run mode")
+		require.ErrorContains(t, testRunWithOptions(t.Context(), rel, &out, fakeEmbedder{}, nil, opts), "run mode")
 		require.Empty(t, out.String())
 	}
 	refuseTrial()
@@ -98,7 +98,7 @@ func TestRunMode_BoundBeforeSnapshotAndCheckedAtEachStep(t *testing.T) {
 	const rel = "20990101"
 	base := filepath.Join(work, rel)
 	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, TrialRetrieval4: true}
-	err := RunWithOptions(context.Background(), rel, changeModeAfterSnapshot{base}, fakeEmbedder{}, nil, opts)
+	err := testRunWithOptions(context.Background(), rel, changeModeAfterSnapshot{base}, fakeEmbedder{}, nil, opts)
 	require.ErrorContains(t, err, "run mode")
 	require.DirExists(t, filepath.Join(base, "snapshot"))
 	require.NoDirExists(t, filepath.Join(base, "parse"))
@@ -106,7 +106,7 @@ func TestRunMode_BoundBeforeSnapshotAndCheckedAtEachStep(t *testing.T) {
 	require.NotNil(t, m.Inputs[".run-mode"])
 	require.Equal(t, digest([]byte("trial-retrieval-4\n")), *m.Inputs[".run-mode"])
 	opts.TrialRetrieval4 = false
-	require.ErrorContains(t, RunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, nil, opts), "run mode")
+	require.ErrorContains(t, testRunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, nil, opts), "run mode")
 	require.NoDirExists(t, filepath.Join(base, "parse"))
 }
 
@@ -119,12 +119,12 @@ func TestRunMode_MissingOrCorruptState(t *testing.T) {
 	marker := filepath.Join(base, ".run-mode")
 	for _, value := range []string{"", "unknown\n", "trial-retrieval-4\nextra"} {
 		require.NoError(t, os.WriteFile(marker, []byte(value), 0600))
-		require.ErrorContains(t, RunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, nil, opts), ".run-mode")
+		require.ErrorContains(t, testRunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, nil, opts), ".run-mode")
 		require.NoDirExists(t, filepath.Join(base, "snapshot"))
 	}
 	require.NoError(t, os.Remove(marker))
 	require.NoError(t, os.Mkdir(filepath.Join(base, ".tmp-snapshot-crash"), 0700))
-	require.ErrorContains(t, RunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, nil, opts), "run mode")
+	require.ErrorContains(t, testRunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, nil, opts), "run mode")
 	require.DirExists(t, filepath.Join(base, ".tmp-snapshot-crash"))
 }
 
@@ -138,7 +138,7 @@ func TestRunMode_InterruptedMarkerPublication(t *testing.T) {
 			temp := filepath.Join(base, ".tmp-run-mode")
 			require.NoError(t, os.WriteFile(temp, nil, 0600))
 			opts := RunOptions{TrialRetrieval4: trial, ParserTable: parse.Default(), OCRCapture: &fakeCapture{failure: context.Canceled}}
-			err := RunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, nil, opts)
+			err := testRunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, nil, opts)
 			require.ErrorIs(t, err, context.Canceled)
 			require.NoFileExists(t, temp)
 			marker := filepath.Join(base, ".run-mode")
@@ -171,7 +171,7 @@ func TestRunMode_RetrySyncsVisibleMarkerBeforeSnapshot(t *testing.T) {
 				require.NoError(t, err)
 				return io.ErrUnexpectedEOF
 			}
-			run := func() error { return RunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, nil, opts) }
+			run := func() error { return testRunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, nil, opts) }
 			for range 2 {
 				require.ErrorIs(t, run(), io.ErrUnexpectedEOF)
 				require.FileExists(t, filepath.Join(base, ".run-mode"))

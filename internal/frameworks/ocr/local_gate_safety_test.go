@@ -9,17 +9,21 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/registry"
 )
 
-type scratchRenderer struct{ dir string }
+type scratchRenderer struct {
+	tempDir string
+	dir     string
+}
 
 func (*scratchRenderer) Preflight(context.Context) error { return nil }
 func (*scratchRenderer) Versions(context.Context) (string, string, error) {
 	return "26.12.0", "26.12.0", nil
 }
 func (r *scratchRenderer) RenderJPEG(_ context.Context, _ []byte, _ int) ([]string, func(), error) {
-	dir, err := os.MkdirTemp("", "render-")
+	dir, err := os.MkdirTemp(r.tempDir, "render-")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -42,7 +46,7 @@ func (r *scratchRenderer) RenderJPEG(_ context.Context, _ []byte, _ int) ([]stri
 	return []string{path}, func() { _ = os.RemoveAll(dir) }, nil
 }
 
-func TestLocalGate_ScratchUnderWorkRoot(t *testing.T) {
+func TestLocalGate_ScratchUnderWorkRootWithoutGlobalTMPDIR(t *testing.T) {
 	root := t.TempDir()
 	source, work := filepath.Join(root, "source"), filepath.Join(root, "work")
 	for _, dir := range []string{source, work} {
@@ -50,12 +54,28 @@ func TestLocalGate_ScratchUnderWorkRoot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	t.Setenv("HOME", root)
-	t.Setenv("TMPDIR", root)
-	t.Setenv("FRAMEWORKS_SOURCE_DIR", source)
-	t.Setenv("FRAMEWORKS_WORK_DIR", work)
-	_, _ = (CaptureService{}).LocalGate(context.Background(), &registry.Registry{}, nil, nil)
-	renderer := &scratchRenderer{}
+	parentTmp := filepath.Join(root, "parent-tmp")
+	if err := os.Mkdir(parentTmp, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", parentTmp)
+	cfg := build.Config{
+		SourceDir:    source,
+		WorkDir:      work,
+		RegistryPath: filepath.Join(root, "sources", "frameworks.yaml"),
+	}
+	prepared, err := build.PrepareConfig(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := os.Getenv("TMPDIR"); got != parentTmp {
+		t.Fatalf("PrepareConfig mutated TMPDIR: got %q, want %q", got, parentTmp)
+	}
+	renderer := &scratchRenderer{tempDir: prepared.TempDir}
+	_, _ = (CaptureService{Renderer: renderer}).LocalGate(context.Background(), prepared, &registry.Registry{}, nil, nil)
+	if got := os.Getenv("TMPDIR"); got != parentTmp {
+		t.Fatalf("LocalGate mutated TMPDIR: got %q, want %q", got, parentTmp)
+	}
 	pages, err := RenderVisionPages(context.Background(), renderer, []byte("synthetic PDF"), 1)
 	if err != nil {
 		t.Fatal(err)
@@ -65,11 +85,11 @@ func TestLocalGate_ScratchUnderWorkRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected, err := filepath.EvalSymlinks(work)
+	expected, err := filepath.EvalSymlinks(prepared.TempDir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(resolved, expected+string(filepath.Separator)) {
-		t.Fatalf("scratch %s outside work %s", resolved, expected)
+		t.Fatalf("scratch %s outside temp dir %s", resolved, expected)
 	}
 }

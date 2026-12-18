@@ -18,11 +18,11 @@ func (blockedDiagnostic) Error() string { return "frameworks command failed" }
 
 func (blockedDiagnostic) PrivateDiagnostic() string { return "ocr_blocked" }
 
-func RunWithOptions(ctx context.Context, args []string, out io.Writer, extractor build.PDFExtractor, table parse.Table) error {
-	return RunWithLocalGate(ctx, args, out, extractor, table, nil)
+func RunWithOptions(ctx context.Context, cfg build.Config, args []string, out io.Writer, extractor build.PDFExtractor, table parse.Table) error {
+	return RunWithLocalGate(ctx, cfg, args, out, extractor, table, nil)
 }
 
-func RunWithLocalGate(ctx context.Context, args []string, out io.Writer, extractor build.PDFExtractor, table parse.Table, gate build.LocalOCRGate) error {
+func RunWithLocalGate(ctx context.Context, cfg build.Config, args []string, out io.Writer, extractor build.PDFExtractor, table parse.Table, gate build.LocalOCRGate) error {
 	table = table.Clone()
 	if err := table.Validate(); err != nil {
 		return fmt.Errorf("frameworks command failed")
@@ -30,7 +30,10 @@ func RunWithLocalGate(ctx context.Context, args []string, out io.Writer, extract
 	if len(args) != 2 && (len(args) != 1 || args[0] != "edges") {
 		return fmt.Errorf("usage: frameworks <code> <version> | frameworks edges")
 	}
-	f, err := os.Open("sources/frameworks.yaml")
+	if cfg.RegistryPath == "" {
+		return fmt.Errorf("frameworks command failed")
+	}
+	f, err := os.Open(cfg.RegistryPath)
 	if err != nil {
 		return fmt.Errorf("frameworks command failed")
 	}
@@ -60,12 +63,12 @@ func RunWithLocalGate(ctx context.Context, args []string, out io.Writer, extract
 			}
 		}
 		if licensed {
-			if err := edgeStatsWithGate(ctx, reg, io.Discard, extractor, table, decisions); err != nil {
+			if err := edgeStatsWithGate(ctx, cfg, reg, io.Discard, extractor, table, decisions); err != nil {
 				return fmt.Errorf("frameworks command failed")
 			}
 			return nil
 		}
-		return edgeStatsWithGate(ctx, reg, out, extractor, table, decisions)
+		return edgeStatsWithGate(ctx, cfg, reg, out, extractor, table, decisions)
 	}
 	targets := map[string]string{}
 	for _, framework := range reg.Frameworks {
@@ -97,7 +100,7 @@ func RunWithLocalGate(ctx context.Context, args []string, out io.Writer, extract
 			}
 			return err
 		}
-		data, err := reg.Read(file.Path, table)
+		data, err := reg.ReadAt(cfg.SourceDir, file.Path, table)
 		if err != nil {
 			if v.Access == "licensed" {
 				return fmt.Errorf("frameworks command failed")
@@ -146,7 +149,7 @@ func localDecisions(ctx context.Context, reg *registry.Registry, table parse.Tab
 	return nil, nil
 }
 
-func edgeStatsWithGate(ctx context.Context, reg *registry.Registry, out io.Writer, extractor build.PDFExtractor, table parse.Table, decisions map[build.OCREditionKey]build.OCRGateDecision) error {
+func edgeStatsWithGate(ctx context.Context, cfg build.Config, reg *registry.Registry, out io.Writer, extractor build.PDFExtractor, table parse.Table, decisions map[build.OCREditionKey]build.OCRGateDecision) error {
 	catalogs := map[string]*parse.Result{}
 	for _, v := range reg.Frameworks {
 		if v.Parser == "" {
@@ -156,7 +159,7 @@ func edgeStatsWithGate(ctx context.Context, reg *registry.Registry, out io.Write
 		if err != nil {
 			return err
 		}
-		data, err := reg.Read(file.Path, table)
+		data, err := reg.ReadAt(cfg.SourceDir, file.Path, table)
 		if err != nil {
 			return fmt.Errorf("read catalog: %w", err)
 		}
@@ -182,7 +185,7 @@ func edgeStatsWithGate(ctx context.Context, reg *registry.Registry, out io.Write
 			if file.Role != "mapping workbook" {
 				continue
 			}
-			data, err := reg.Read(file.Path, table)
+			data, err := reg.ReadAt(cfg.SourceDir, file.Path, table)
 			if err != nil {
 				return fmt.Errorf("read mapping workbook: %w", err)
 			}

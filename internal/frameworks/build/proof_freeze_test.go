@@ -32,7 +32,7 @@ func TestProofFreeze_BuildParseRecipeAndLawSnapshotChecks(t *testing.T) {
 	require.NoError(t, os.WriteFile("sources/frameworks-floors.yaml", []byte("baselines: []\n"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(os.Getenv("FRAMEWORKS_SOURCE_DIR"), "trachuan", "floors.yaml"), []byte("baselines: []\n"), 0o600))
 	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
-	require.NoError(t, ProofSnapshot(t.Context(), "20990105", opts))
+	require.NoError(t, ProofSnapshot(t.Context(), "20990105", withTestConfig(opts)))
 	base, err := filepath.EvalSymlinks(filepath.Join(work, "20990105"))
 	require.NoError(t, err)
 	marker, err := os.ReadFile(filepath.Join(base, ".run-mode"))
@@ -68,7 +68,7 @@ func TestProofFreeze_BuildParseRecipeAndLawSnapshotChecks(t *testing.T) {
 			verifySignature: lawVerify,
 		},
 	}
-	require.NoError(t, ProofSnapshot(t.Context(), "20990107", lawOpts))
+	require.NoError(t, ProofSnapshot(t.Context(), "20990107", withTestConfig(lawOpts)))
 	lawBase, err := filepath.EvalSymlinks(filepath.Join(work, "20990107"))
 	require.NoError(t, err)
 	lawMarker, err := os.ReadFile(filepath.Join(lawBase, ".run-mode"))
@@ -93,7 +93,7 @@ func TestProofFreeze_BuildParseRecipeAndLawSnapshotChecks(t *testing.T) {
 	pdfTable := inventedTable()
 	pdfID := strings.Repeat("a", 64)
 	pdfOpts := RunOptions{ParserTable: pdfTable, OCRCapture: &fakeCapture{}, PDFRuntime: &fakePDFRuntime{identity: pdfID}}
-	require.NoError(t, ProofSnapshot(t.Context(), "20990106", pdfOpts))
+	require.NoError(t, ProofSnapshot(t.Context(), "20990106", withTestConfig(pdfOpts)))
 	pdfBase, err := filepath.EvalSymlinks(filepath.Join(work, "20990106"))
 	require.NoError(t, err)
 	pdfMarker, err := os.ReadFile(filepath.Join(pdfBase, ".run-mode"))

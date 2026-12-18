@@ -108,3 +108,50 @@ func TestRestoreDump_UsesPrivateCopyForBothCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRestoreDump_SetsChildTMPDIRFromConfig(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	parentTmp := filepath.Join(base, "parent-tmp")
+	childTmp := filepath.Join(base, "child-tmp")
+	for _, dir := range []string{parentTmp, childTmp} {
+		if err = os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("TMPDIR", parentTmp)
+
+	path := filepath.Join(base, "dump")
+	if err = os.WriteFile(path, []byte("abc"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	listSeen := filepath.Join(base, "list-tmpdir")
+	restoreSeen := filepath.Join(base, "restore-tmpdir")
+	script := filepath.Join(base, "pg_restore")
+	body := fmt.Sprintf("#!/bin/sh\nif [ \"$1\" = -l ]; then\n printf '%%s' \"$TMPDIR\" > %q\n printf '1; 0 0 EXTENSION - vector\\n2; 0 0 EXTENSION - ltree\\n'\nelse\n cat >/dev/null\n printf '%%s' \"$TMPDIR\" > %q\nfi\n", listSeen, restoreSeen)
+	if err = os.WriteFile(script, []byte(body), 0700); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := pgx.ParseConfig("postgres://builder@127.0.0.1/postgres?sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := Config{BuilderURL: conn.ConnString(), PgRestore: script, TempDir: childTmp}
+	if err = restoreDump(context.Background(), cfg, conn, "127.0.0.1", "lawreview_test", path, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", 3, map[string]string{"vector": "1", "ltree": "1"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{listSeen, restoreSeen} {
+		got, readErr := os.ReadFile(file)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if string(got) != childTmp {
+			t.Fatalf("%s = %q, want %q", filepath.Base(file), string(got), childTmp)
+		}
+	}
+	if got := os.Getenv("TMPDIR"); got != parentTmp {
+		t.Fatalf("parent TMPDIR changed: got %q, want %q", got, parentTmp)
+	}
+}

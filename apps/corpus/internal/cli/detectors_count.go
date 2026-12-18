@@ -69,7 +69,7 @@ func loadDetectorCounts(ctx context.Context, cc, rel string) ([]evidence.Count, 
 	if err != nil {
 		return nil, err
 	}
-	workshopConfig, err := releaseRowPoolConfig(cfg.DatabaseURL, "")
+	workshopConfig, err := releaseRowPoolConfig(workshopPoolParser, cfg.DatabaseURL, "")
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +78,7 @@ func loadDetectorCounts(ctx context.Context, cc, rel string) ([]evidence.Count, 
 		return nil, fmt.Errorf("open workshop failed")
 	}
 	defer workshop.Close()
-	releaseConfig, err := releaseRowPoolConfig(cfg.BuilderDatabaseURL, name)
+	releaseConfig, err := releaseRowPoolConfig(builderPoolParser, cfg.BuilderDatabaseURL, name)
 	if err != nil {
 		return nil, err
 	}

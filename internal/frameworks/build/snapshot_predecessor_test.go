@@ -142,7 +142,7 @@ func TestSnapshotPredecessor_BootstrapLeavesKeysNull(t *testing.T) {
 		},
 	}
 	request := DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990102"}
-	require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+	require.NoError(t, testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 	require.Zero(t, calls)
 	snap := snapshotManifestMap(t, base)
 	inputs := snap["inputs"].(map[string]any)
@@ -173,7 +173,7 @@ func TestSnapshotPredecessor_FreezesExactVerifiedBytesAndResumes(t *testing.T) {
 	base := filepath.Join(checkedWork, "20990102")
 	require.NoError(t, os.MkdirAll(base, 0700))
 	request := DatabaseRequest{RunID: "invented", WorkDir: checkedWork, Rel: "20990102"}
-	require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+	require.NoError(t, testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 	require.Equal(t, 1, calls)
 
 	snap := snapshotManifestMap(t, base)
@@ -196,12 +196,12 @@ func TestSnapshotPredecessor_FreezesExactVerifiedBytesAndResumes(t *testing.T) {
 	require.NoError(t, os.RemoveAll(filepath.Join(checkedWork, "release-inputs")))
 	require.NoError(t, os.WriteFile(filepath.Join(source, "trachuan", "previous-identity.jsonl"), []byte("changed staged identity\n"), 0600))
 	var out bytes.Buffer
-	require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &out, nil, nil, opts))
+	require.NoError(t, testRunStep(context.Background(), base, "snapshot", request, source, &out, nil, nil, opts))
 	require.Contains(t, out.String(), "snapshot skipped")
 	require.Equal(t, 1, calls)
 
 	require.NoError(t, os.WriteFile(filepath.Join(base, "snapshot", "trachuan", "previous-identity.jsonl"), []byte("mutated frozen identity\n"), 0600))
-	err = runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts)
+	err = testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts)
 	require.ErrorContains(t, err, "snapshot input changed")
 }
 
@@ -221,7 +221,7 @@ func TestSnapshotPredecessor_CurrentReleaseValidation(t *testing.T) {
 		base := filepath.Join(checkedWork, "not-a-release")
 		require.NoError(t, os.MkdirAll(base, 0700))
 		request := DatabaseRequest{RunID: "invented", WorkDir: checkedWork}
-		err = runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts)
+		err = testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts)
 		require.ErrorContains(t, err, "invalid current release for predecessor")
 		require.Zero(t, calls)
 		require.NoDirExists(t, filepath.Join(base, "snapshot"))
@@ -242,7 +242,7 @@ func TestSnapshotPredecessor_CurrentReleaseValidation(t *testing.T) {
 		base := filepath.Join(checkedWork, "20990230")
 		require.NoError(t, os.MkdirAll(base, 0700))
 		request := DatabaseRequest{RunID: "invented", WorkDir: checkedWork, Rel: "20990230"}
-		err = runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts)
+		err = testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts)
 		require.ErrorContains(t, err, "invalid current release for predecessor")
 		require.Zero(t, calls)
 		require.NoDirExists(t, filepath.Join(base, "snapshot"))
@@ -263,7 +263,7 @@ func TestSnapshotPredecessor_CurrentReleaseValidation(t *testing.T) {
 		base := filepath.Join(checkedWork, "20990102")
 		require.NoError(t, os.MkdirAll(base, 0700))
 		request := DatabaseRequest{RunID: "invented", WorkDir: checkedWork, Rel: "20990102"}
-		err = runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts)
+		err = testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts)
 		require.ErrorContains(t, err, "previous report release equals current release")
 		require.Zero(t, calls)
 		require.NoDirExists(t, filepath.Join(base, "snapshot"))
@@ -282,7 +282,7 @@ func TestSnapshotPredecessor_CurrentReleaseValidation(t *testing.T) {
 		base := filepath.Join(checkedWork, "not-a-release")
 		require.NoError(t, os.MkdirAll(base, 0700))
 		request := DatabaseRequest{RunID: "invented", WorkDir: checkedWork}
-		require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+		require.NoError(t, testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 		require.Zero(t, calls)
 		snap := snapshotManifestMap(t, base)
 		inputs := snap["inputs"].(map[string]any)
@@ -306,7 +306,7 @@ func TestSnapshotPredecessor_CurrentReleaseValidation(t *testing.T) {
 		base := filepath.Join(checkedWork, "20990102")
 		require.NoError(t, os.MkdirAll(base, 0700))
 		request := DatabaseRequest{RunID: "invented", WorkDir: checkedWork, Rel: "20990102"}
-		require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+		require.NoError(t, testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 		require.Equal(t, 1, calls)
 		require.DirExists(t, filepath.Join(base, "snapshot"))
 	})
@@ -682,7 +682,7 @@ func TestSnapshotPredecessor_RefusalsLeaveNoSnapshotAndLeakNoContent(t *testing.
 			require.NoError(t, os.MkdirAll(base, 0700))
 			opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, verifyPredecessor: verifier}
 			request := DatabaseRequest{RunID: "invented", WorkDir: checkedWork, Rel: "20990102"}
-			err = runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts)
+			err = testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts)
 			require.ErrorContains(t, err, tc.wantErr)
 			require.Equal(t, tc.wantCalls, calls)
 			require.NotContains(t, err.Error(), secretMarker)
@@ -809,7 +809,7 @@ func TestLegacySnapshots_AllowPreviousReportAlone(t *testing.T) {
 			require.NoError(t, os.MkdirAll(base, 0700))
 			opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, recipePair: pair}
 			request := DatabaseRequest{RunID: "invented", WorkDir: checkedWork, Rel: "20990102"}
-			require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+			require.NoError(t, testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 			frozen, err := os.ReadFile(filepath.Join(base, "snapshot", "trachuan", "previous-report.json"))
 			require.NoError(t, err)
 			require.Equal(t, previous, frozen)
