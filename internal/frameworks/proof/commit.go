@@ -35,6 +35,20 @@ func (l *Locks) fileSync(file *os.File) error {
 	return file.Sync()
 }
 
+func (l *Locks) unlinkAt(dirFD int, name string, flags int) error {
+	if l.unlink != nil {
+		return l.unlink(dirFD, name, flags)
+	}
+	return unix.Unlinkat(dirFD, name, flags)
+}
+
+func (l *Locks) validateStageManifest(file *os.File) error {
+	if l.validatePrivate != nil {
+		return l.validatePrivate(file)
+	}
+	return validatePrivateRegular(file)
+}
+
 func openCommitRecord(dirFD int, stage string) (*os.File, string, error) {
 	fd, err := unix.Openat(dirFD, commitRecordName(stage), unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
 	if errors.Is(err, unix.ENOENT) {
@@ -101,12 +115,23 @@ func (l *Locks) commitStage(dirFD int, stage string, manifest []byte) error {
 		err = l.dirSync(dirFD)
 	}
 	if err != nil {
-		if uErr := unix.Unlinkat(dirFD, name, 0); uErr != nil && !errors.Is(uErr, unix.ENOENT) {
-			err = errors.Join(err, uErr)
-		}
-		return fail(CodeIO, err)
+		return l.abandonStage(dirFD, stage, err)
 	}
 	return nil
+}
+
+func (l *Locks) abandonStage(dirFD int, stage string, cause error) error {
+	errs := []error{cause}
+	if err := l.unlinkAt(dirFD, commitRecordName(stage), 0); err != nil && !errors.Is(err, unix.ENOENT) {
+		errs = append(errs, err)
+	}
+	if err := withdrawStage(dirFD, stage); err != nil {
+		errs = append(errs, err)
+	}
+	if err := l.dirSync(dirFD); err != nil {
+		errs = append(errs, err)
+	}
+	return fail(CodeIO, errors.Join(errs...))
 }
 
 func (l *Locks) settleStage(dirFD int, stage string) error {
@@ -119,7 +144,7 @@ func (l *Locks) settleStage(dirFD int, stage string) error {
 		return err
 	}
 	if stageExists {
-		committed, cErr := stageCommitted(dirFD, stage)
+		committed, cErr := l.stageCommitted(dirFD, stage)
 		if cErr != nil {
 			return cErr
 		}
@@ -154,7 +179,7 @@ func entryExists(dirFD int, name string) (bool, error) {
 	return true, nil
 }
 
-func stageCommitted(dirFD int, stage string) (bool, error) {
+func (l *Locks) stageCommitted(dirFD int, stage string) (bool, error) {
 	var st unix.Stat_t
 	if err := unix.Fstatat(dirFD, stage, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		return false, fail(CodeIO, err)
@@ -170,14 +195,14 @@ func stageCommitted(dirFD int, stage string) (bool, error) {
 		return false, nil
 	}
 	_ = record.Close()
-	actual, ok, err := stageManifestDigest(dirFD, stage)
+	actual, ok, err := l.stageManifestDigest(dirFD, stage)
 	if err != nil {
 		return false, err
 	}
 	return ok && actual == recorded, nil
 }
 
-func stageManifestDigest(dirFD int, stage string) (string, bool, error) {
+func (l *Locks) stageManifestDigest(dirFD int, stage string) (string, bool, error) {
 	sub, err := unix.Openat(dirFD, stage, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return "", false, openFailure(err)
@@ -192,7 +217,10 @@ func stageManifestDigest(dirFD int, stage string) (string, bool, error) {
 	}
 	file := os.NewFile(uintptr(fd), "proof stage manifest")
 	defer func() { _ = file.Close() }()
-	if validatePrivateRegular(file) != nil {
+	if err = l.validateStageManifest(file); err != nil {
+		if Code(err) == CodeIO {
+			return "", false, err
+		}
 		return "", false, nil
 	}
 	sum := sha256.New()

@@ -118,8 +118,9 @@ func TestProofPublish_RecordSyncFailureLeavesStageUncommitted(t *testing.T) {
 		require.Equal(t, CodeIO, Code(err))
 		require.ErrorIs(t, err, errSync)
 		require.NoFileExists(t, c.recordPath())
+		require.NoDirExists(t, c.stagePath())
 		c.locks.syncFile = nil
-		require.Equal(t, CodeInputChanged, Code(c.read(t)))
+		require.Error(t, c.read(t))
 		c.requireRepublished(t)
 	})
 	t.Run("directory sync after record", func(t *testing.T) {
@@ -130,10 +131,74 @@ func TestProofPublish_RecordSyncFailureLeavesStageUncommitted(t *testing.T) {
 		require.Equal(t, CodeIO, Code(err))
 		require.ErrorIs(t, err, errSync)
 		require.NoFileExists(t, c.recordPath())
+		require.NoDirExists(t, c.stagePath())
 		c.locks.syncDir = nil
-		require.Equal(t, CodeInputChanged, Code(c.read(t)))
+		require.Error(t, c.read(t))
 		c.requireRepublished(t)
 	})
+	t.Run("cleanup directory sync fails too", func(t *testing.T) {
+		c := newCommitCase(t)
+		errFirst := errors.New("record directory sync failed")
+		errCleanup := errors.New("cleanup directory sync failed")
+		calls := 0
+		c.locks.syncDir = func(fd int) error {
+			calls++
+			switch calls {
+			case 2:
+				return errFirst
+			case 3:
+				return errCleanup
+			}
+			return unix.Fsync(fd)
+		}
+		err := Publish(t.Context(), c.locks, c.r, c.roots, c.files)
+		require.Equal(t, CodeIO, Code(err))
+		require.ErrorIs(t, err, errFirst)
+		require.ErrorIs(t, err, errCleanup)
+		require.NoDirExists(t, c.stagePath())
+		c.locks.syncDir = nil
+		c.requireRepublished(t)
+	})
+	t.Run("record unlink fails", func(t *testing.T) {
+		c := newCommitCase(t)
+		errSync := errors.New("record directory sync failed")
+		errUnlink := errors.New("record unlink failed")
+		c.locks.syncDir = failNthSync(2, errSync)
+		c.locks.unlink = func(fd int, name string, flags int) error {
+			if name == commitRecordName("check") {
+				return errUnlink
+			}
+			return unix.Unlinkat(fd, name, flags)
+		}
+		err := Publish(t.Context(), c.locks, c.r, c.roots, c.files)
+		require.Equal(t, CodeIO, Code(err))
+		require.ErrorIs(t, err, errSync)
+		require.ErrorIs(t, err, errUnlink)
+		require.NoDirExists(t, c.stagePath())
+		c.locks.syncDir = nil
+		require.Error(t, c.read(t))
+		c.locks.unlink = nil
+		c.requireRepublished(t)
+	})
+}
+
+func TestProofPublish_ManifestIOErrorKeepsCommittedStage(t *testing.T) {
+	c := newCommitCase(t)
+	require.NoError(t, Publish(t.Context(), c.locks, c.r, c.roots, c.files))
+	errStat := errors.New("manifest fstat failed")
+	c.locks.validatePrivate = func(file *os.File) error {
+		if file.Name() == "proof stage manifest" {
+			return fail(CodeIO, errStat)
+		}
+		return validatePrivateRegular(file)
+	}
+	err := Publish(t.Context(), c.locks, c.r, c.roots, c.files)
+	require.Equal(t, CodeIO, Code(err))
+	require.ErrorIs(t, err, errStat)
+	require.DirExists(t, c.stagePath())
+	require.FileExists(t, c.recordPath())
+	c.locks.validatePrivate = nil
+	require.NoError(t, c.read(t))
 }
 
 func TestProofReadRecord_RefusesInvalidCommitRecord(t *testing.T) {

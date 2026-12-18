@@ -47,6 +47,9 @@ func (f *correctedFixture) sealWith(t *testing.T, reg *registry.Registry, waiver
 	}
 	out := privateOutput(t)
 	refs, err := sealCapturedRows(f.l, rows, reg, f.work, out, selectionPolicy{version: 2, waivers: parsed})
+	if err == nil {
+		requireSealedLimits(t, refs)
+	}
 	s := &sealedCorrection{correctedFixture: f, reg: reg, out: out, refs: refs, row: rows[0]}
 	if rows[0].Vision.ManifestSHA256 != nil {
 		s.vision = *rows[0].Vision.ManifestSHA256

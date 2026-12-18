@@ -47,7 +47,7 @@ func correctionStageShape() stageShape {
 }
 
 func bundleStageShape() stageShape {
-	shape := stageShape{dirs: map[string]bool{"images": true}, files: map[string]bool{"manifest.json": true, "recipe.json": true, "pages.jsonl": true, "check.json": true}, limits: map[string]int64{"manifest.json": 1024 * 1024, "recipe.json": 1024 * 1024, "pages.jsonl": int64(maxPages) * 6_001_024, "check.json": 16 * 1024 * 1024}}
+	shape := stageShape{dirs: map[string]bool{"images": true}, files: map[string]bool{"manifest.json": true, "recipe.json": true, "pages.jsonl": true, "check.json": true}, limits: map[string]int64{"manifest.json": maxBundleManifestBytes, "recipe.json": maxBundleRecipeBytes, "pages.jsonl": maxBundlePagesBytes, "check.json": maxCheckEvidenceBytes}}
 	for i := 1; i <= maxPages; i++ {
 		name := "images/" + strconv.Itoa(i) + ".jpg"
 		shape.files[name] = true
@@ -55,21 +55,21 @@ func bundleStageShape() stageShape {
 	}
 	shape.dirs["replies"] = true
 	shape.files["batches.json"] = true
-	shape.limits["batches.json"] = 1024 * 1024
+	shape.limits["batches.json"] = maxBundleBatchesBytes
 	for i := 1; i <= 63; i++ {
 		name := "replies/" + strconv.Itoa(i) + ".json"
 		shape.files[name] = true
-		shape.limits[name] = 262144
+		shape.limits[name] = maxCorrectionReplyBytes
 	}
 	return shape
 }
 
 func agentEvidenceStageShape() stageShape {
-	shape := stageShape{dirs: map[string]bool{"replies": true}, files: map[string]bool{"check.json": true, "batches.json": true}, limits: map[string]int64{"check.json": 16 * 1024 * 1024, "batches.json": 1024 * 1024}}
+	shape := stageShape{dirs: map[string]bool{"replies": true}, files: map[string]bool{"check.json": true, "batches.json": true}, limits: map[string]int64{"check.json": maxCheckEvidenceBytes, "batches.json": maxBundleBatchesBytes}}
 	for i := 1; i <= 63; i++ {
 		name := "replies/" + strconv.Itoa(i) + ".json"
 		shape.files[name] = true
-		shape.limits[name] = 262144
+		shape.limits[name] = maxCorrectionReplyBytes
 	}
 	return shape
 }
@@ -115,7 +115,7 @@ func agentExpectedFiles(run string, files map[string][]byte) (map[string]bool, e
 }
 
 func correctionEvidenceStageShape() stageShape {
-	shape := stageShape{dirs: map[string]bool{"replies": true}, files: map[string]bool{"correction.json": true, "batches.json": true, "edits.jsonl": true}, limits: map[string]int64{"correction.json": maxCheckEvidenceBytes, "batches.json": 1024 * 1024, "edits.jsonl": maxCorrectionEditBytes}}
+	shape := stageShape{dirs: map[string]bool{"replies": true}, files: map[string]bool{"correction.json": true, "batches.json": true, "edits.jsonl": true}, limits: map[string]int64{"correction.json": maxCheckEvidenceBytes, "batches.json": maxBundleBatchesBytes, "edits.jsonl": maxCorrectionEditBytes}}
 	for i := 1; i <= 63; i++ {
 		name := "replies/" + strconv.Itoa(i) + ".json"
 		shape.files[name] = true
@@ -126,10 +126,10 @@ func correctionEvidenceStageShape() stageShape {
 
 func correctedBundleStageShape() stageShape {
 	shape := correctionEvidenceStageShape()
-	for _, name := range []string{"manifest.json", "recipe.json"} {
-		shape.files[name] = true
-		shape.limits[name] = 1024 * 1024
-	}
+	shape.files["manifest.json"] = true
+	shape.limits["manifest.json"] = maxBundleManifestBytes
+	shape.files["recipe.json"] = true
+	shape.limits["recipe.json"] = maxBundleRecipeBytes
 	return shape
 }
 

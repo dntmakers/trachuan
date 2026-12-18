@@ -79,18 +79,21 @@ func sealCorrectedDirectory(dir, output *os.File, digest string, refs map[string
 	defer func() { _ = target.Close() }()
 	prefix := "ocr/corrected/" + digest + "/"
 	members := []struct {
-		name  string
-		ref   fileReference
-		limit int64
+		name string
+		ref  fileReference
 	}{
-		{"manifest.json", fileReference{SHA256: digest, Size: int64(len(data))}, maxBundleManifestBytes},
-		{"recipe.json", m.Recipe, maxBundleRecipeBytes},
-		{"correction.json", m.Evidence, maxCheckEvidenceBytes},
-		{"batches.json", m.Batches, maxBundleBatchesBytes},
-		{"edits.jsonl", m.Edits, maxCorrectionEditBytes},
+		{"manifest.json", fileReference{SHA256: digest, Size: int64(len(data))}},
+		{"recipe.json", m.Recipe},
+		{"correction.json", m.Evidence},
+		{"batches.json", m.Batches},
+		{"edits.jsonl", m.Edits},
 	}
 	for _, member := range members {
-		if err = sealMember(dir, target, member.name, prefix+member.name, member.ref, member.limit, refs); err != nil {
+		limit, ok := bundleFileLimit("corrected", member.name)
+		if !ok {
+			return m, errors.New("unbounded sealed member")
+		}
+		if err = sealMember(dir, target, member.name, prefix+member.name, member.ref, limit, refs); err != nil {
 			return m, err
 		}
 	}

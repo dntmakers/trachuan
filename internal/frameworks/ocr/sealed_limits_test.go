@@ -65,3 +65,37 @@ func TestSealedMemberLimit_UsesReaderBounds(t *testing.T) {
 		require.False(t, ok, path)
 	}
 }
+
+func requireSealedLimits(t *testing.T, refs map[string]fileReference) {
+	t.Helper()
+	require.NotEmpty(t, refs)
+	for path, ref := range refs {
+		limit, ok := SealedMemberLimit(path)
+		require.True(t, ok, path)
+		require.LessOrEqual(t, ref.Size, limit, path)
+	}
+}
+
+func TestStageShapes_ReadTheSealedLimitTable(t *testing.T) {
+	check := func(shape stageShape, kind string) {
+		for name, limit := range shape.limits {
+			want, ok := bundleFileLimit(kind, name)
+			if !ok {
+				if strings.HasPrefix(name, "replies/") {
+					want, ok = bundleIndexedLimit(kind, "replies", strings.TrimPrefix(name, "replies/"))
+				}
+				if strings.HasPrefix(name, "images/") {
+					want, ok = bundleIndexedLimit("vision", "images", strings.TrimPrefix(name, "images/"))
+				}
+			}
+			if ok {
+				require.Equal(t, want, limit, kind+" "+name)
+			}
+		}
+	}
+	check(bundleStageShape(), "check")
+	check(bundleStageShape(), "vision")
+	check(agentEvidenceStageShape(), "check")
+	check(correctionEvidenceStageShape(), "corrected")
+	check(correctedBundleStageShape(), "corrected")
+}

@@ -19,6 +19,9 @@ type Locks struct {
 	held     map[string]*os.File
 	syncDir  func(int) error
 	syncFile func(*os.File) error
+
+	unlink          func(int, string, int) error
+	validatePrivate func(*os.File) error
 }
 
 func LockProof(work, id string) (*Locks, error) {

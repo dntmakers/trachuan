@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"danny.vn/trachuan/internal/frameworks/downstream"
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
@@ -289,8 +290,10 @@ func proofCustodyMemberSpec(step, name string, declaredSizes map[string]int64, c
 		}
 	case "build":
 		switch name {
-		case "cases.jsonl", downstreamIdentityOutput, downstreamChangesOutput:
+		case "cases.jsonl":
 			return custodyMemberSpec{retain: true, exactSize: -1, maxSize: maxProofConsumedBytes}, nil
+		case downstreamIdentityOutput, downstreamChangesOutput:
+			return custodyMemberSpec{retain: true, exactSize: -1, maxSize: downstream.MaxFileBytes}, nil
 		case "frameworks.dump":
 			sz, ok := declaredBuildDumpSize(loadedFiles)
 			if !ok {
@@ -306,7 +309,7 @@ func proofCustodyMemberSpec(step, name string, declaredSizes map[string]int64, c
 		case "report.json", pairedAbstentionOutput:
 			return custodyMemberSpec{retain: true, exactSize: -1, maxSize: MaxPreviousReportBytes}, nil
 		case downstreamIdentityOutput, downstreamChangesOutput:
-			return custodyMemberSpec{retain: false, exactSize: -1, maxSize: maxProofConsumedBytes}, nil
+			return custodyMemberSpec{retain: false, exactSize: -1, maxSize: downstream.MaxFileBytes}, nil
 		}
 	}
 	return custodyMemberSpec{}, fmt.Errorf("artifact size bound missing")
