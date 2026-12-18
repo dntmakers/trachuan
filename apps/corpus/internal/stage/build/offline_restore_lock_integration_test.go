@@ -113,8 +113,9 @@ func reservedTemporaryDatabase(t *testing.T, admin *pgx.Conn, cfg Config, cluste
 	if exists {
 		t.Fatal("reserved test database already exists")
 	}
+	teardown := testwait.Context(t, context.Background())
 	t.Cleanup(func() {
-		if err := DropTemporaryDatabase(context.Background(), cfg, name, marker, cluster); err != nil {
+		if err := DropTemporaryDatabase(teardown, cfg, name, marker, cluster); err != nil {
 			t.Errorf("drop reserved test database: %v", err)
 		}
 	})
@@ -125,6 +126,7 @@ func holdNameLock(t *testing.T, admin *pgx.Conn, name string) func() error {
 	t.Helper()
 	_, err := admin.Exec(t.Context(), `SELECT pg_catalog.pg_advisory_lock($1)`, advisoryKey(name))
 	require.NoError(t, err)
+	unlock := testwait.Context(t, context.Background())
 	var once sync.Once
 	var result error
 	release := func() error {
@@ -132,7 +134,7 @@ func holdNameLock(t *testing.T, admin *pgx.Conn, name string) func() error {
 			if admin.IsClosed() {
 				return
 			}
-			_, result = admin.Exec(context.Background(), `SELECT pg_catalog.pg_advisory_unlock($1)`, advisoryKey(name))
+			_, result = admin.Exec(unlock, `SELECT pg_catalog.pg_advisory_unlock($1)`, advisoryKey(name))
 		})
 		return result
 	}

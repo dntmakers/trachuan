@@ -18,6 +18,7 @@ import (
 
 	stagebuild "danny.vn/trachuan/apps/corpus/internal/stage/build"
 	"danny.vn/trachuan/internal/testpg"
+	"danny.vn/trachuan/internal/testwait"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 )
@@ -534,7 +535,7 @@ func TestSession_WatcherFailureKeepsToolPostcheckBinding(t *testing.T) {
 		_, commentErr := f.admin.Exec(context.Background(), `COMMENT ON DATABASE `+pgx.Identifier{name}.Sanitize()+` IS `+quoted)
 		return commentErr
 	}
-	err = session.WithDatabase(t.Context(), f.release, f.attempt, func(ctx context.Context, conn *pgx.Conn, resources *Resources) error {
+	err = session.WithDatabase(testwait.Context(t, t.Context()), f.release, f.attempt, func(ctx context.Context, conn *pgx.Conn, resources *Resources) error {
 		if queryErr := conn.QueryRow(ctx, `SELECT current_database()`).Scan(&name); queryErr != nil {
 			return queryErr
 		}
