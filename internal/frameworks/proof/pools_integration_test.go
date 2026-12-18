@@ -357,6 +357,47 @@ func TestPoolSnapshot_DuplicatePosting(t *testing.T) {
 	}
 }
 
+func TestPoolSnapshot_DateTimezone(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name, values string
+		want         map[string]string
+	}{
+		{"skipped day", `(2,'alpha','2','en','free','invented','2011-12-30',1),(3,'alpha','3','en','free','invented','2011-12-31',1)`, map[string]string{"1": "36160", "2": "4381", "3": "4382"}},
+		{"large year", `(2,'alpha','2','en','free','invented','300000-01-01',1)`, map[string]string{"1": "36160", "2": "108842265"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := poolFixture(t)
+			//nolint:misspell // Match the schema column.
+			query := `INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,released,ordinal) VALUES ` + tc.values
+			if _, err := db.Exec(ctx, query); err != nil {
+				t.Fatal(err)
+			}
+			snapshots := map[string]PoolSnapshot{}
+			for _, zone := range []string{"Pacific/Apia", "UTC"} {
+				if _, err := db.Exec(ctx, `SELECT pg_catalog.set_config('TimeZone',$1,false)`, zone); err != nil {
+					t.Fatal(err)
+				}
+				snapshot, err := ReadPoolSnapshot(ctx, db)
+				if err != nil {
+					t.Fatalf("%s: %v", zone, err)
+				}
+				got := map[string]string{}
+				for _, version := range snapshot.Versions {
+					got[version.Key.Version] = version.Released
+				}
+				if fmt.Sprint(got) != fmt.Sprint(tc.want) {
+					t.Fatalf("%s: date keys %v want %v", zone, got, tc.want)
+				}
+				snapshots[zone] = snapshot
+			}
+			if got := ComparePools(snapshots["UTC"], snapshots["Pacific/Apia"], nil); got != "" {
+				t.Fatalf("timezone changed snapshot: %q", got)
+			}
+		})
+	}
+}
+
 func TestPoolSnapshot_DateStyle(t *testing.T) {
 	ctx := context.Background()
 	db := poolFixture(t)
@@ -382,7 +423,7 @@ func TestPoolSnapshot_DateStyle(t *testing.T) {
 		if version.Key.Version == "3" && version.Released != "-infinity" {
 			t.Fatalf("undated key: %q", version.Released)
 		}
-		if version.Key.Version == "4" && version.Released != "-0001-01-01" {
+		if version.Key.Version == "4" && version.Released != "-730485" {
 			t.Fatalf("BC date key: %q", version.Released)
 		}
 		if version.Key.Version != "3" && !poolDateLess("-infinity", version.Released) {

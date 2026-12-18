@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"sort"
 	"strconv"
-	"strings"
 )
 
 type VersionKey struct {
@@ -310,27 +309,12 @@ func poolDateLess(a, b string) bool {
 	if b == "-infinity" || a == "infinity" {
 		return false
 	}
-	parts := func(s string) (int, string, bool) {
-		last := strings.LastIndexByte(s, '-')
-		if last < 0 {
-			return 0, "", false
-		}
-		prior := strings.LastIndexByte(s[:last], '-')
-		if prior < 0 {
-			return 0, "", false
-		}
-		year, err := strconv.Atoi(s[:prior])
-		return year, s[prior:], err == nil
-	}
-	ay, ar, aok := parts(a)
-	by, br, bok := parts(b)
-	if !aok || !bok {
+	ai, aerr := strconv.ParseInt(a, 10, 64)
+	bi, berr := strconv.ParseInt(b, 10, 64)
+	if aerr != nil || berr != nil {
 		return a < b
 	}
-	if ay != by {
-		return ay < by
-	}
-	return ar < br
+	return ai < bi
 }
 
 func sortPoolSnapshot(s *PoolSnapshot) {

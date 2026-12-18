@@ -10,6 +10,7 @@ import (
 	"io"
 	"reflect"
 	"sort"
+	"strconv"
 
 	"danny.vn/trachuan/internal/exactjson"
 )
@@ -90,7 +91,7 @@ func validPoolRow(row PoolRow) bool {
 		return false
 	}
 	for _, v := range row.Snapshot.Versions {
-		if !seen[v.Key] || !validHash(v.Hash) || v.Released == "" || v.Ordinal <= 0 {
+		if !seen[v.Key] || !validHash(v.Hash) || !validPoolDate(v.Released) || v.Ordinal <= 0 {
 			return false
 		}
 	}
@@ -274,4 +275,12 @@ func poolExactShape(v any, t reflect.Type) bool {
 	default:
 		return v != nil
 	}
+}
+
+func validPoolDate(s string) bool {
+	if s == "-infinity" || s == "infinity" {
+		return true
+	}
+	n, err := strconv.ParseInt(s, 10, 32)
+	return err == nil && strconv.FormatInt(n, 10) == s
 }

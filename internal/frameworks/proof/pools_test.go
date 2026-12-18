@@ -45,7 +45,7 @@ func TestComparePools(t *testing.T) {
 func TestDecodePoolRow_OrphanMappingOwner(t *testing.T) {
 	hash := strings.Repeat("a", 64)
 	key := VersionKey{Code: "alpha", Version: "1"}
-	s := PoolSnapshot{Versions: []PoolVersion{{Key: key, Hash: hash, Released: "2099-01-01", Ordinal: 1}}, Frameworks: []PoolRecord{}, Membership: []PoolRecord{}, LawBasis: []PoolRecord{}, Unresolved: []PoolRecord{}, Controls: []PoolRecord{}, Chunks: []PoolChunkRecord{}, Mappings: []PoolMapping{{Owner: VersionKey{Code: "missing", Version: "1"}, Target: key, Key: `["cross_version","A","alpha","1","B",null,null,null,"related","invented"]`, RelaxedKey: `["cross_version","A","alpha","1",null,null,null,"related","invented"]`, Hash: hash}}}
+	s := PoolSnapshot{Versions: []PoolVersion{{Key: key, Hash: hash, Released: "36160", Ordinal: 1}}, Frameworks: []PoolRecord{}, Membership: []PoolRecord{}, LawBasis: []PoolRecord{}, Unresolved: []PoolRecord{}, Controls: []PoolRecord{}, Chunks: []PoolChunkRecord{}, Mappings: []PoolMapping{{Owner: VersionKey{Code: "missing", Version: "1"}, Target: key, Key: `["cross_version","A","alpha","1","B",null,null,null,"related","invented"]`, RelaxedKey: `["cross_version","A","alpha","1",null,null,null,"related","invented"]`, Hash: hash}}}
 	row := PoolRow{Version: 1, Release: "20990101", Bindings: map[string]PoolBinding{"dump": {Size: 1, SHA256: hash}}, Membership: []VersionKey{key}, RuntimeDeltas: []PoolRuntimeDelta{}, Snapshot: s}
 	encoded, err := json.Marshal(row)
 	if err != nil {
@@ -159,10 +159,18 @@ func TestComparePools_MissingEmptyHash(t *testing.T) {
 	}
 }
 
+func TestPoolDateLess_DayKeys(t *testing.T) {
+	for _, pair := range [][2]string{{"-infinity", "-100"}, {"-20", "-2"}, {"-1", "0"}, {"9", "10"}, {"99999", "100000"}, {"100000", "infinity"}} {
+		if !poolDateLess(pair[0], pair[1]) || poolDateLess(pair[1], pair[0]) {
+			t.Fatalf("wrong date order: %q, %q", pair[0], pair[1])
+		}
+	}
+}
+
 func TestComparePools_DateOrdering(t *testing.T) {
 	a := VersionKey{Code: "alpha", Version: "a"}
 	b := VersionKey{Code: "alpha", Version: "b"}
-	for _, dates := range [][4]string{{"-infinity", "-9999-01-01", "-10000-01-01", "-9999-01-01"}, {"9999-01-01", "10000-01-01", "0001-01-01", "9999-01-01"}, {"-10000-01-01", "-9999-01-01", "-9999-01-01", "0001-01-01"}} {
+	for _, dates := range [][4]string{{"-infinity", "-730485", "-2922315", "-730485"}, {"9", "10", "-1", "9"}, {"36160", "108842265", "4381", "infinity"}} {
 		old := []PoolVersion{{Key: a, Released: dates[0], Ordinal: 1}, {Key: b, Released: dates[1], Ordinal: 1}}
 		next := []PoolVersion{{Key: a, Released: dates[2], Ordinal: 1}, {Key: b, Released: dates[3], Ordinal: 1}}
 		if !samePoolVersionOrder(old, next, map[VersionKey]string{a: "a", b: "b"}) {
@@ -175,8 +183,8 @@ func TestComparePools_RelativeVersionOrder(t *testing.T) {
 	a := VersionKey{Code: "alpha", Version: "1"}
 	b := VersionKey{Code: "alpha", Version: "2"}
 	c := VersionKey{Code: "alpha", Version: "3"}
-	old := PoolSnapshot{Versions: []PoolVersion{{Key: a, Hash: "a", Released: "2099-01-01", Ordinal: 1}, {Key: b, Hash: "b", Released: "2099-01-01", Ordinal: 2}}}
-	next := PoolSnapshot{Versions: []PoolVersion{{Key: a, Hash: "a", Released: "2099-01-01", Ordinal: 2}, {Key: b, Hash: "b", Released: "2099-01-01", Ordinal: 3}, {Key: c, Hash: "c", Released: "2099-01-01", Ordinal: 1}}}
+	old := PoolSnapshot{Versions: []PoolVersion{{Key: a, Hash: "a", Released: "36160", Ordinal: 1}, {Key: b, Hash: "b", Released: "36160", Ordinal: 2}}}
+	next := PoolSnapshot{Versions: []PoolVersion{{Key: a, Hash: "a", Released: "36160", Ordinal: 2}, {Key: b, Hash: "b", Released: "36160", Ordinal: 3}, {Key: c, Hash: "c", Released: "36160", Ordinal: 1}}}
 	if got := ComparePools(old, next, []VersionKey{c}); got != "" {
 		t.Fatalf("relative order changed: %q", got)
 	}
@@ -189,7 +197,7 @@ func TestComparePools_RelativeVersionOrder(t *testing.T) {
 func TestDecodePoolRow_ChunkKeySpelling(t *testing.T) {
 	hash := strings.Repeat("a", 64)
 	key := VersionKey{Code: "alpha", Version: "1"}
-	row := PoolRow{Version: 1, Release: "20990101", Bindings: map[string]PoolBinding{"dump": {Size: 1, SHA256: hash}}, Membership: []VersionKey{key}, RuntimeDeltas: []PoolRuntimeDelta{}, Snapshot: PoolSnapshot{Versions: []PoolVersion{{Key: key, Hash: hash, Released: "2099-01-01", Ordinal: 1}}, Frameworks: []PoolRecord{}, Membership: []PoolRecord{}, LawBasis: []PoolRecord{}, Mappings: []PoolMapping{}, Unresolved: []PoolRecord{}, Controls: []PoolRecord{{Version: key, Key: "A", Hash: hash}}, Chunks: []PoolChunkRecord{{Version: key, Key: PoolChunkKey{Handle: "A", Index: "body"}, Hash: hash, VectorHash: hash}}}}
+	row := PoolRow{Version: 1, Release: "20990101", Bindings: map[string]PoolBinding{"dump": {Size: 1, SHA256: hash}}, Membership: []VersionKey{key}, RuntimeDeltas: []PoolRuntimeDelta{}, Snapshot: PoolSnapshot{Versions: []PoolVersion{{Key: key, Hash: hash, Released: "36160", Ordinal: 1}}, Frameworks: []PoolRecord{}, Membership: []PoolRecord{}, LawBasis: []PoolRecord{}, Mappings: []PoolMapping{}, Unresolved: []PoolRecord{}, Controls: []PoolRecord{{Version: key, Key: "A", Hash: hash}}, Chunks: []PoolChunkRecord{{Version: key, Key: PoolChunkKey{Handle: "A", Index: "body"}, Hash: hash, VectorHash: hash}}}}
 	raw, err := json.Marshal(row)
 	if err != nil {
 		t.Fatal(err)
@@ -220,13 +228,23 @@ func TestDecodePoolRow_ChunkKeySpelling(t *testing.T) {
 func TestDecodePoolRow_Closed(t *testing.T) {
 	hash := strings.Repeat("a", 64)
 	key := VersionKey{Code: "alpha", Version: "1"}
-	row := PoolRow{Version: 1, Release: "20990101", Bindings: map[string]PoolBinding{"dump": {Size: 1, SHA256: hash}}, Membership: []VersionKey{key}, RuntimeDeltas: []PoolRuntimeDelta{}, Snapshot: PoolSnapshot{Versions: []PoolVersion{{Key: key, Hash: hash, Released: "2099-01-01", Ordinal: 1}}, Frameworks: []PoolRecord{}, Membership: []PoolRecord{}, LawBasis: []PoolRecord{}, Mappings: []PoolMapping{}, Unresolved: []PoolRecord{}, Controls: []PoolRecord{}, Chunks: []PoolChunkRecord{}}}
+	row := PoolRow{Version: 1, Release: "20990101", Bindings: map[string]PoolBinding{"dump": {Size: 1, SHA256: hash}}, Membership: []VersionKey{key}, RuntimeDeltas: []PoolRuntimeDelta{}, Snapshot: PoolSnapshot{Versions: []PoolVersion{{Key: key, Hash: hash, Released: "36160", Ordinal: 1}}, Frameworks: []PoolRecord{}, Membership: []PoolRecord{}, LawBasis: []PoolRecord{}, Mappings: []PoolMapping{}, Unresolved: []PoolRecord{}, Controls: []PoolRecord{}, Chunks: []PoolChunkRecord{}}}
 	raw, err := json.Marshal(row)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err = DecodePoolRow(strings.NewReader(string(raw))); err != nil {
 		t.Fatal(err)
+	}
+	for _, released := range []string{"-infinity", "infinity", "-730485", "0", "108842265"} {
+		if _, err = DecodePoolRow(strings.NewReader(strings.Replace(string(raw), `"released":"36160"`, `"released":"`+released+`"`, 1))); err != nil {
+			t.Fatalf("rejected date key %q: %v", released, err)
+		}
+	}
+	for _, released := range []string{"", "2099-01-01", "+1", "01", "-0", "1.5", " 1", "Infinity", "99999999999999999999"} {
+		if _, err = DecodePoolRow(strings.NewReader(strings.Replace(string(raw), `"released":"36160"`, `"released":"`+released+`"`, 1))); err == nil {
+			t.Fatalf("accepted date key %q", released)
+		}
 	}
 	for _, input := range []string{`{}`, `{"unexpected":true}`, `{} {}`, strings.Replace(string(raw), `"release":`, `"release":"x","release":`, 1), strings.Replace(string(raw), hash, "wrong", 1)} {
 		if _, err := DecodePoolRow(strings.NewReader(input)); err == nil {

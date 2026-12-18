@@ -30,7 +30,7 @@ func ReadPoolSnapshot(ctx context.Context, db PoolDatabase) (PoolSnapshot, error
 	if orphan {
 		return out, PoolMembership
 	}
-	rows, err := tx.Query(ctx, `SELECT v.framework_code,v.version,jsonb_build_array(f.name,f.publisher,f.aliases,v.language,v.access,v.licence_kind,v.licence_url,v.released,s.version,a.version)::text,CASE WHEN v.released='-infinity'::date THEN '-infinity' WHEN v.released='infinity'::date THEN 'infinity' WHEN v.released < DATE '0001-01-01' THEN '-' || pg_catalog.to_char(v.released,'YYYY-MM-DD') ELSE pg_catalog.to_char(v.released,'YYYY-MM-DD') END,v.ordinal FROM framework_version v JOIN framework f ON f.code=v.framework_code LEFT JOIN framework_version s ON s.id=v.supersedes_id LEFT JOIN framework_version a ON a.id=v.amends_id`)
+	rows, err := tx.Query(ctx, `SELECT v.framework_code,v.version,jsonb_build_array(f.name,f.publisher,f.aliases,v.language,v.access,v.licence_kind,v.licence_url,v.released,s.version,a.version)::text,CASE WHEN v.released='-infinity'::date THEN '-infinity' WHEN v.released='infinity'::date THEN 'infinity' ELSE (v.released - DATE '2000-01-01')::text END,v.ordinal FROM framework_version v JOIN framework f ON f.code=v.framework_code LEFT JOIN framework_version s ON s.id=v.supersedes_id LEFT JOIN framework_version a ON a.id=v.amends_id`)
 	if err != nil {
 		return out, fmt.Errorf("read pool versions: %w", err)
 	}
