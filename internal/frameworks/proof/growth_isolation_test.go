@@ -87,6 +87,12 @@ func TestGrowthErrors_FormatStringsCarryNoValueVerbs(t *testing.T) {
 			if !ok || len(call.Args) == 0 {
 				return true
 			}
+			if fn, isIdent := call.Fun.(*ast.Ident); isIdent && fn.Name == "growthWrap" {
+				if lit, isLit := call.Args[0].(*ast.BasicLit); !isLit || lit.Kind != token.STRING {
+					t.Errorf("%s: growthWrap needs a string literal message", fset.Position(call.Pos()))
+				}
+				return true
+			}
 			sel, ok := call.Fun.(*ast.SelectorExpr)
 			if !ok || sel.Sel.Name != "Errorf" {
 				return true

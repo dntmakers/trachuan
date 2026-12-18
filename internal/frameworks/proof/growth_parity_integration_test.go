@@ -331,6 +331,7 @@ func TestGrowthBuild_RemovesWorkspaceOnCloseAndOnError(t *testing.T) {
 		WorkDir: failed, Release: "20990302_1", RecipeVersion: 2, Conn: errorConn, OpenPool: growthPoolOpener(t, errorConn), CursorKey: key,
 	})
 	require.Error(t, err)
+	require.Equal(t, CodeCancelled, Code(err))
 	require.Empty(t, growthStageDirectories(t, failed))
 
 	refused := t.TempDir()
