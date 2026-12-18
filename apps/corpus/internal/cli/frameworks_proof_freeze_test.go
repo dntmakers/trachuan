@@ -50,3 +50,15 @@ func TestProofFreeze_Dispatch(t *testing.T) {
 	}
 	proofAssertDiagnostics(t, root, "freeze io\n")
 }
+
+func TestProofFreeze_ConfigErrorStopsBeforeRunning(t *testing.T) {
+	const id = "0123456789abcdef0123456789abcdef"
+	called := false
+	code, reason := runProofFreeze(t.Context(), []string{id, "--pool", "base=20990101,20990102"}, build.Config{}, errors.New("private value"), func(context.Context, build.Config, string, []proof.Pool) error {
+		called = true
+		return nil
+	})
+	if called || code != 1 || reason != "internal" {
+		t.Fatalf("configuration error not refused: called=%t code=%d reason=%q", called, code, reason)
+	}
+}

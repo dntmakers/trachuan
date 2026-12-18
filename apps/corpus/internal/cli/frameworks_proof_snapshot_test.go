@@ -31,3 +31,14 @@ func TestProofSnapshot_Dispatch(t *testing.T) {
 		t.Fatal("panic not mapped")
 	}
 }
+
+func TestProofSnapshot_ConfigErrorStopsBeforeRunning(t *testing.T) {
+	called := false
+	code, reason := runProofSnapshot(t.Context(), []string{"20990101"}, build.Config{}, errors.New("private value"), func(context.Context, string, build.RunOptions) error {
+		called = true
+		return nil
+	})
+	if called || code != 1 || reason != "internal" {
+		t.Fatalf("configuration error not refused: called=%t code=%d reason=%q", called, code, reason)
+	}
+}
