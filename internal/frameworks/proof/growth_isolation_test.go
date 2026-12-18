@@ -7,6 +7,7 @@ import (
 	"go/parser"
 	"go/token"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -66,4 +67,41 @@ func TestGrowthCorpus_ComparesThroughThePoolRules(t *testing.T) {
 	require.True(t, called["ComparePools"])
 	require.False(t, called["Query"])
 	require.False(t, called["DeepEqual"])
+}
+
+func TestGrowthErrors_FormatStringsCarryNoValueVerbs(t *testing.T) {
+	files, err := filepath.Glob("growth_*.go")
+	require.NoError(t, err)
+	require.NotEmpty(t, files)
+	verb := regexp.MustCompile(`%[^%w]`)
+	fset := token.NewFileSet()
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, parseErr := parser.ParseFile(fset, name, nil, 0)
+		require.NoError(t, parseErr)
+		ast.Inspect(file, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || len(call.Args) == 0 {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok || sel.Sel.Name != "Errorf" {
+				return true
+			}
+			if pkg, isIdent := sel.X.(*ast.Ident); !isIdent || pkg.Name != "fmt" {
+				return true
+			}
+			lit, isLit := call.Args[0].(*ast.BasicLit)
+			if !isLit {
+				t.Errorf("%s: fmt.Errorf needs a literal format", fset.Position(call.Pos()))
+				return true
+			}
+			if verb.MatchString(strings.ReplaceAll(lit.Value, "%%", "")) {
+				t.Errorf("%s: fmt.Errorf format carries a value verb", fset.Position(call.Pos()))
+			}
+			return true
+		})
+	}
 }

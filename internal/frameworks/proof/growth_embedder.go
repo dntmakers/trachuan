@@ -51,7 +51,7 @@ func NewGrowthEmbedders(f GrowthFixture) (build.Embedder, retrieval.Embedder, er
 		for _, c := range ed.Controls {
 			vec, err := expandUnitVector(c.Vector, docDims)
 			if err != nil {
-				return nil, nil, fmt.Errorf("control vector %s/%s: %w", ed.ID, c.Citation, err)
+				return nil, nil, fmt.Errorf("growth control vector: %w", err)
 			}
 			controls[growthControlKey{ed.Code, ed.Version, c.Citation}] = vec
 		}
@@ -60,17 +60,17 @@ func NewGrowthEmbedders(f GrowthFixture) (build.Embedder, retrieval.Embedder, er
 	for _, c := range f.CalibrationCases {
 		vec, err := expandUnitVector(c.Vector, queryDims)
 		if err != nil {
-			return nil, nil, fmt.Errorf("calibration vector %s: %w", c.ID, err)
+			return nil, nil, fmt.Errorf("growth calibration vector: %w", err)
 		}
 		queries[c.Question] = vec
 	}
 	for _, p := range f.Probes {
 		vec, err := expandUnitVector(p.Vector, queryDims)
 		if err != nil {
-			return nil, nil, fmt.Errorf("probe vector %s: %w", p.ID, err)
+			return nil, nil, fmt.Errorf("growth probe vector: %w", err)
 		}
 		if prior, exists := queries[p.Question]; exists && !equalFloat32Slice(prior, vec) {
-			return nil, nil, fmt.Errorf("conflicting query vector for %q", p.ID)
+			return nil, nil, errGrowthConflictingQueryVector
 		}
 		queries[p.Question] = vec
 	}
@@ -148,7 +148,7 @@ func (e growthDocEmbedder) Build(_ context.Context, key string, chunks []build.C
 	for _, c := range chunks {
 		values, ok := e.vectors[growthControlKey{code, version, c.Citation}]
 		if !ok {
-			return build.EmbedResult{}, fmt.Errorf("undeclared growth chunk %s %s", key, c.Citation)
+			return build.EmbedResult{}, errGrowthUndeclaredChunk
 		}
 		text := c.Content + " " + c.ContextPrefix
 		input := sha256.Sum256([]byte(text))
@@ -204,7 +204,7 @@ func (e growthDocEmbedder) Read(_ context.Context, artifact build.EmbedArtifact,
 func parseChunkDocumentKey(key string) (string, string, error) {
 	parts := strings.SplitN(key, ":", 3)
 	if len(parts) != 3 || (parts[0] != "fw" && parts[0] != "fwp") || parts[1] == "" || parts[2] == "" {
-		return "", "", fmt.Errorf("invalid growth document key %q", key)
+		return "", "", errGrowthInvalidDocumentKey
 	}
 	return parts[1], parts[2], nil
 }

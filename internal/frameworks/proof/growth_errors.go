@@ -2,7 +2,10 @@
 
 package proof
 
-import "errors"
+import (
+	"errors"
+	"io/fs"
+)
 
 var (
 	errGrowthInvalidExpectedEmbedder                               = errors.New("invalid expected embedder")
@@ -104,7 +107,30 @@ var (
 	errGrowthUnknownPrefix                                         = errors.New("unknown growth prefix")
 	errGrowthConflictingFamily                                     = errors.New("conflicting growth family")
 	errGrowthRetrievalGroups                                       = errors.New("growth release does not hold the declared retrieval groups")
+	errGrowthUnsupportedRecipeVersion                              = errors.New("unsupported growth recipe version")
+	errGrowthConflictingQueryVector                                = errors.New("conflicting growth query vector")
+	errGrowthUndeclaredChunk                                       = errors.New("undeclared growth chunk")
+	errGrowthInvalidDocumentKey                                    = errors.New("invalid growth document key")
+	errGrowthDuplicateSourceFile                                   = errors.New("duplicate growth source file")
+	errGrowthParserOverridesDefault                                = errors.New("growth parser overrides a default entry")
+	errGrowthUnknownSyntheticParent                                = errors.New("unknown synthetic CIS parent")
+	errGrowthInvalidSyntheticCitation                              = errors.New("invalid synthetic CIS citation")
+	errGrowthMissingOSCALFamily                                    = errors.New("missing oscal family")
+	errGrowthMissingOSCALControl                                   = errors.New("missing oscal control")
+	errGrowthParityDecision                                        = errors.New("growth parity decision mismatch")
+	errGrowthParityHits                                            = errors.New("growth parity hits mismatch")
+	errGrowthParityFrameworks                                      = errors.New("growth parity frameworks mismatch")
+	errGrowthParityGaps                                            = errors.New("growth parity gaps mismatch")
+	errGrowthParityCursor                                          = errors.New("growth parity cursor termination mismatch")
 	errGrowthJSON                                                  = errors.New("growth fixture JSON is invalid")
 	errGrowthUnknownKey                                            = errors.New("growth fixture has an unknown key")
 	errGrowthDecode                                                = errors.New("growth fixture has an invalid structure")
 )
+
+func growthCause(err error) error {
+	var pathErr *fs.PathError
+	if errors.As(err, &pathErr) {
+		return pathErr.Err
+	}
+	return err
+}

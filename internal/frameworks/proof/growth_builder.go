@@ -69,7 +69,7 @@ func BuildGrowthPrefix(ctx context.Context, fixture GrowthFixture, prefixName st
 		return nil, errGrowthUnknownPrefix
 	}
 	if cfg.RecipeVersion != 2 && cfg.RecipeVersion != 4 {
-		return nil, fmt.Errorf("unsupported growth recipe version %d", cfg.RecipeVersion)
+		return nil, errGrowthUnsupportedRecipeVersion
 	}
 	if cfg.WorkDir == "" || cfg.Release == "" || len(cfg.CursorKey) < 32 || cfg.OpenPool == nil {
 		return nil, fmt.Errorf("invalid growth build configuration")
@@ -209,14 +209,14 @@ func createPrivateGrowthWorkspace(parent string) (string, error) {
 func writeExclusiveNoFollow(root *os.Root, relPath string, data []byte) error {
 	f, err := root.OpenFile(relPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL|unix.O_NOFOLLOW, 0600)
 	if err != nil {
-		return fmt.Errorf("stage %s: %w", relPath, err)
+		return fmt.Errorf("stage growth file: %w", growthCause(err))
 	}
 	if _, err = f.Write(data); err != nil {
 		_ = f.Close()
-		return fmt.Errorf("write %s: %w", relPath, err)
+		return fmt.Errorf("write growth file: %w", growthCause(err))
 	}
 	if err = f.Close(); err != nil {
-		return fmt.Errorf("close %s: %w", relPath, err)
+		return fmt.Errorf("close growth file: %w", growthCause(err))
 	}
 	return nil
 }
@@ -233,7 +233,7 @@ func stageGrowthWorkspace(rootDir, release string, editions []GrowthEdition, sou
 	defer func() { _ = root.Close() }()
 	for _, dir := range []string{"source", "source/trachuan", "work", "sources"} {
 		if err = root.Mkdir(dir, 0700); err != nil {
-			return "", "", fmt.Errorf("create growth directory %s: %w", dir, err)
+			return "", "", fmt.Errorf("create growth directory: %w", growthCause(err))
 		}
 	}
 	reg := registry.Registry{Frameworks: make([]registry.Framework, 0, len(editions))}
@@ -374,7 +374,7 @@ func runGrowthBuild(ctx context.Context, workspace string, cfg GrowthBuildConfig
 	}
 	buildCfg := growthBuildConfig(workspace, cfg, sourceDir, workDir)
 	if err := build.ProofBuildFixture(ctx, cfg.Release, buildCfg, cfg.Conn, docEmbedder, opts, opener); err != nil {
-		return fmt.Errorf("build growth prefix %s (recipe %d): %w", cfg.Release, cfg.RecipeVersion, err)
+		return fmt.Errorf("build growth prefix: %w", err)
 	}
 	return nil
 }

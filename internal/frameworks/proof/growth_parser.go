@@ -40,7 +40,7 @@ func GrowthParserTable(editions []GrowthEdition) (parse.Table, map[string][]byte
 	for _, ed := range editions {
 		name := growthSourceFileName(ed)
 		if _, dup := files[name]; dup {
-			return nil, nil, fmt.Errorf("duplicate growth source file %q", name)
+			return nil, nil, errGrowthDuplicateSourceFile
 		}
 		if ed.CitationScheme == "oscal-catalog" {
 			raw, err := encodeOSCALCatalog(ed)
@@ -51,13 +51,13 @@ func GrowthParserTable(editions []GrowthEdition) (parse.Table, map[string][]byte
 			continue
 		}
 		if ed.CitationScheme != "cis-benchmark" {
-			return nil, nil, fmt.Errorf("unsupported citation scheme %q", ed.CitationScheme)
+			return nil, nil, errGrowthInvalidCitationScheme
 		}
 		if _, exists := defaults[ed.ParserID]; exists {
-			return nil, nil, fmt.Errorf("cannot override default parser %q", ed.ParserID)
+			return nil, nil, errGrowthParserOverridesDefault
 		}
 		if _, exists := table[ed.ParserID]; exists {
-			return nil, nil, fmt.Errorf("duplicate custom parser %q", ed.ParserID)
+			return nil, nil, errGrowthDuplicateCISBenchmarkParser
 		}
 		raw, err := encodeCISSource(ed)
 		if err != nil {
@@ -108,13 +108,13 @@ func customCISParserFunc(expectedSHA string) func(parse.PDFInputs, string, *int)
 			if c.Parent != "" {
 				idx, ok := byCitation[c.Parent]
 				if !ok {
-					return nil, fmt.Errorf("unknown synthetic CIS parent %q", c.Parent)
+					return nil, errGrowthUnknownSyntheticParent
 				}
 				parentIdx = idx
 			}
 			norm := strings.ToUpper(strings.ReplaceAll(c.Citation, " ", ""))
 			if !parse.ValidCISBenchmarkCitation(c.Citation) || norm != c.Citation {
-				return nil, fmt.Errorf("invalid synthetic CIS citation %q", c.Citation)
+				return nil, errGrowthInvalidSyntheticCitation
 			}
 			nodes = append(nodes, parse.Node{
 				Citation:       c.Citation,
@@ -154,7 +154,7 @@ func encodeCISSource(ed GrowthEdition) ([]byte, error) {
 	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
-		return nil, fmt.Errorf("encode synthetic CIS source %q: %w", ed.ID, err)
+		return nil, fmt.Errorf("encode synthetic CIS source: %w", err)
 	}
 	return raw, nil
 }
@@ -204,7 +204,7 @@ func encodeOSCALCatalog(ed GrowthEdition) ([]byte, error) {
 		case "control":
 			gIdx, ok := groupIndex[c.Parent]
 			if !ok {
-				return nil, fmt.Errorf("missing oscal family %q for %s", c.Parent, c.Citation)
+				return nil, errGrowthMissingOSCALFamily
 			}
 			item := oscalControlWire{ID: slug, Title: c.PublisherTitle, Props: props}
 			if c.Body != "" {
@@ -216,7 +216,7 @@ func encodeOSCALCatalog(ed GrowthEdition) ([]byte, error) {
 		case "enhancement":
 			loc, ok := controlLoc[c.Parent]
 			if !ok {
-				return nil, fmt.Errorf("missing oscal control %q for %s", c.Parent, c.Citation)
+				return nil, errGrowthMissingOSCALControl
 			}
 			item := oscalControlWire{ID: slug, Title: c.PublisherTitle, Props: props}
 			if c.Body != "" {
@@ -224,7 +224,7 @@ func encodeOSCALCatalog(ed GrowthEdition) ([]byte, error) {
 			}
 			groups[loc[0]].Controls[loc[1]].Controls = append(groups[loc[0]].Controls[loc[1]].Controls, item)
 		default:
-			return nil, fmt.Errorf("unsupported oscal kind %q", c.Kind)
+			return nil, errGrowthInvalidOSCALKind
 		}
 	}
 	doc := struct {
@@ -237,7 +237,7 @@ func encodeOSCALCatalog(ed GrowthEdition) ([]byte, error) {
 	doc.Catalog.Groups = groups
 	raw, err := json.Marshal(doc)
 	if err != nil {
-		return nil, fmt.Errorf("encode oscal catalog %q: %w", ed.ID, err)
+		return nil, fmt.Errorf("encode oscal catalog: %w", err)
 	}
 	return raw, nil
 }
