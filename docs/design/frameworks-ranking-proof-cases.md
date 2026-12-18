@@ -17,6 +17,36 @@ there without falling through. Return exit status only. Suppress usage, logs,
 child output and metrics. No private values in arguments, Git, test names,
 errors or logs.
 
+## Proof databases
+
+Record each intended database, marker and cluster identity in a private atomic
+`cleanup/` journal before creation, and sync its directory on every open. Use
+`frameworks_proof_<id>_<n>` with a unique integer slot per database. Create and
+drop each name under its advisory lock, held from the check through creation and
+marking or through the drop. Close engines and pools, then drop owned databases
+on success, error, cancellation and callback panic. Verify cluster, owner and
+exact marker on every connection and before and after each external tool. On
+restart drain outstanding entries under the proof lock before validating stages,
+even for an abandoned run via `check`. Reconstruct allowed names and markers
+from the proof identity and entry and refuse other targets. Missing databases
+clear their entries. Foreign or unmarked databases stay untouched and block
+completion. Fail `cleanup` on outstanding work. If closing fails, keep the proof
+lock until the process exits.
+
+Connect only through one loopback IP literal or one socket directory, with an
+explicit port. Refuse host lists, `hostaddr`, `target_session_attrs`, `service`
+and `servicefile` (`binding`). The build's final rename is the only database
+rename in the repository, and its names never match proof names. A test enforces
+this over every Go, SQL, shell, Makefile and CI or deploy YAML source, reading
+Go string literals and literal-only concatenations as compiled and SQL comments
+as spaces. It is lexical and catches mistakes; repository authors are trusted.
+
+These checks guard against misconfiguration, concurrent proofs, crashes and
+stale journals. The OS user running the proof and the cluster's administrators
+are trusted. An external tool such as `pg_restore` opens its own connection, so
+an endpoint they retarget during a call is caught only by the check after it,
+which fails the run (`binding`).
+
 ## Stage commit
 
 A positive record commits a stage; nothing is committed by the absence of a
