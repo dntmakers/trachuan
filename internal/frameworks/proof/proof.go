@@ -10,5 +10,16 @@ func ImplementationFiles() []string {
 		"apps/corpus/internal/proofdb/session.go",
 		"internal/frameworks/build/proof_entry.go",
 		"internal/frameworks/proof/dispatch.go",
+		"internal/frameworks/proof/query_vectors.go",
+		"internal/frameworks/proof/replay_former_fusion.go",
+		"internal/frameworks/proof/replay_former_routing.go",
+		"internal/frameworks/proof/replay_former_types.go",
+		"internal/frameworks/proof/replay_former_validate.go",
+		"internal/frameworks/proof/vector_rows.go",
+		"internal/frameworks/serve/proof_vector.go",
+		"internal/frameworks/serve/trace.go",
+		"internal/frameworks/serve/trace_parity.go",
+		"internal/frameworks/serve/trace_rules.go",
+		"internal/frameworks/serve/trace_types.go",
 	}
 }

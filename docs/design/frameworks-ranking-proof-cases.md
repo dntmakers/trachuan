@@ -92,8 +92,9 @@ required gate roster.
 
 - Key requests by release, recipe, case ID, caller, mode and page. For fixtures
   include fixture, order and prefix. Record filters, permitted body and reduced
-  versions, path, whole lookup, ordered pins or ranked route, query vector
-  reference, public statistics scope and scan scope.
+  versions, path, whole lookup, ordered pins or ranked route, SHA-256 of the
+  exact query bytes, query vector reference, public statistics scope and scan
+  scope. Replays bind their request through that query digest.
 - Before cuts record each projected control's handle, winning chunk ordinals and
   maxima for cosine and positive BM25, tie keys, global and effective ranks,
   depths, cut decisions, contributions, base, floor, credit, fused score and
