@@ -202,7 +202,7 @@ func (s *Session) WithDatabase(ctx context.Context, rel, attempt string, use fun
 			toolFailed = resources.toolFailed
 			resources.mu.Unlock()
 			if toolFailed {
-				result = errors.Join(result, ErrCleanup)
+				result = errors.Join(result, ErrBinding)
 			}
 		}()
 		return use(ctx, conn, &resources)

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"danny.vn/trachuan/internal/testpg"
 	"danny.vn/trachuan/internal/testwait"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
@@ -55,7 +56,7 @@ func TestDropTemporaryDatabase_RechecksMarkerAfterSessionsEnd(t *testing.T) {
 	require.NoError(t, err)
 	done := make(chan error, 1)
 	go func() { done <- DropTemporaryDatabase(ctx, cfg, name, "expected") }()
-	waitFor(ctx, t, admin, done, `SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_stat_activity WHERE usename=$1 AND query LIKE '%FROM pg_stat_activity WHERE datname=%')`, builderRole(t, cfg))
+	waitFor(ctx, t, admin, done, `SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_stat_activity WHERE usename=$1 AND query LIKE '%pg_catalog.pg_stat_activity a WHERE a.datname%')`, builderRole(t, cfg))
 	require.NoError(t, writeMarker(ctx, admin, name, "other"))
 	require.NoError(t, session.Close(ctx))
 	require.ErrorContains(t, <-done, "ownership mismatch")
@@ -95,20 +96,34 @@ func TestDropTemporaryDatabase_HoldsNameLock(t *testing.T) {
 	require.False(t, exists)
 }
 
-func TestCreateTemporaryDatabase_HoldsNameLock(t *testing.T) {
-	admin, cfg, existing := offlineFixture(t)
-	ctx := testwait.Context(t, t.Context())
-	name := existing + "_c"
+func reservedTemporaryDatabase(t *testing.T, admin *pgx.Conn, cfg Config, cluster string) (string, string) {
+	t.Helper()
+	rel := testpg.Release(t)
+	name, marker := "frameworks_"+rel, `{"run_key":"vn/`+rel+`"}`
+	var exists bool
+	require.NoError(t, admin.QueryRow(t.Context(), `SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_database WHERE datname=$1)`, name).Scan(&exists))
+	if exists {
+		t.Fatal("reserved test database already exists")
+	}
 	t.Cleanup(func() {
-		_, _ = admin.Exec(context.Background(), `DROP DATABASE IF EXISTS `+pgx.Identifier{name}.Sanitize()+` WITH (FORCE)`)
+		if err := DropTemporaryDatabase(context.Background(), cfg, name, marker, cluster); err != nil {
+			t.Errorf("drop reserved test database: %v", err)
+		}
 	})
+	return name, marker
+}
+
+func TestCreateTemporaryDatabase_HoldsNameLock(t *testing.T) {
+	admin, cfg, _ := offlineFixture(t)
+	ctx := testwait.Context(t, t.Context())
 	cluster, err := DatabaseClusterID(ctx, cfg)
 	require.NoError(t, err)
+	name, marker := reservedTemporaryDatabase(t, admin, cfg, cluster)
 	_, err = admin.Exec(ctx, `SELECT pg_catalog.pg_advisory_lock($1)`, advisoryKey(name))
 	require.NoError(t, err)
 	done := make(chan error, 1)
 	go func() {
-		_, createErr := CreateTemporaryDatabase(ctx, cfg, name, "expected", cluster, func(context.Context, *pgx.Conn) error { return nil })
+		_, createErr := CreateTemporaryDatabase(ctx, cfg, name, marker, cluster, func(context.Context, *pgx.Conn) error { return nil })
 		done <- createErr
 	}()
 	waitForNameLock(ctx, t, admin, done, name)
@@ -118,5 +133,7 @@ func TestCreateTemporaryDatabase_HoldsNameLock(t *testing.T) {
 	_, err = admin.Exec(ctx, `SELECT pg_catalog.pg_advisory_unlock($1)`, advisoryKey(name))
 	require.NoError(t, err)
 	require.NoError(t, <-done)
-	require.NoError(t, DropTemporaryDatabase(ctx, cfg, name, "expected", cluster))
+	require.NoError(t, DropTemporaryDatabase(ctx, cfg, name, marker, cluster))
+	require.NoError(t, admin.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname=$1)`, name).Scan(&exists))
+	require.False(t, exists)
 }

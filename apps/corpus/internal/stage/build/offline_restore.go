@@ -233,52 +233,66 @@ func DropTemporaryDatabase(ctx context.Context, cfg Config, name, marker string,
 	if err = lockDatabaseName(ctx, admin, name); err != nil {
 		return err
 	}
-	exists, err := ownedTarget(ctx, admin, name, marker)
-	if err != nil || !exists {
-		return err
-	}
-	if err = waitSessions(ctx, admin, name, sessionGrace); err != nil {
-		return err
-	}
-	if exists, err = ownedTarget(ctx, admin, name, marker); err != nil || !exists {
-		return err
-	}
-	if err = pgdrop.DropOnly(ctx, admin, name); err != nil {
-		return fmt.Errorf("drop owned offline database: %w", err)
-	}
-	return nil
+	return dropChecked(ctx, admin, name, func() (bool, error) { return ownedTarget(ctx, admin, name, marker, nil) })
 }
 
-func ownedTarget(ctx context.Context, admin *pgx.Conn, name, marker string) (bool, error) {
+func ownedTarget(ctx context.Context, admin *pgx.Conn, name, marker string, owns func(string) bool) (bool, error) {
 	exists, owned, actual, err := inspectDatabase(ctx, admin, name)
 	if err != nil {
 		return false, err
 	}
-	if exists && (!owned || actual != marker) {
+	if exists && (!owned || actual != marker || (owns != nil && !owns(actual))) {
 		return false, fmt.Errorf("temporary database cleanup ownership mismatch")
 	}
 	return exists, nil
 }
 
 func dropOfflineOwned(ctx context.Context, admin *pgx.Conn, name, marker string, owns func(string) bool) error {
-	actual, err := readMarker(ctx, admin, name)
-	if err != nil {
+	return dropChecked(ctx, admin, name, func() (bool, error) {
+		exists, err := ownedTarget(ctx, admin, name, marker, owns)
+		if err == nil && !exists {
+			err = fmt.Errorf("temporary database cleanup ownership mismatch")
+		}
+		return exists, err
+	})
+}
+
+func dropChecked(ctx context.Context, admin *pgx.Conn, name string, check func() (bool, error)) error {
+	exists, err := check()
+	if err != nil || !exists {
 		return err
 	}
-	var owned bool
-	if err = admin.QueryRow(ctx, `SELECT datdba=(SELECT oid FROM pg_roles WHERE rolname=current_user) FROM pg_database WHERE datname=$1`, name).Scan(&owned); err != nil {
-		return fmt.Errorf("inspect cleanup ownership: %w", err)
+	if err = waitIdle(ctx, admin, name); err != nil {
+		return err
 	}
-	if !owned || actual != marker || !owns(actual) {
-		return fmt.Errorf("temporary database cleanup ownership mismatch")
-	}
-	if err = waitSessions(ctx, admin, name, sessionGrace); err != nil {
+	if exists, err = check(); err != nil || !exists {
 		return err
 	}
 	if err = pgdrop.DropOnly(ctx, admin, name); err != nil {
 		return fmt.Errorf("drop owned offline database: %w", err)
 	}
 	return nil
+}
+
+func waitIdle(ctx context.Context, admin *pgx.Conn, name string) error {
+	deadline := time.Now().Add(sessionGrace)
+	for {
+		var active bool
+		if err := admin.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_stat_activity a WHERE a.datname OPERATOR(pg_catalog.=) $1 AND a.usesysid IS NOT NULL)`, name).Scan(&active); err != nil {
+			return fmt.Errorf("inspect database sessions: %w", err)
+		}
+		if !active {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("temporary database has active sessions")
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
 }
 
 func filterFrameworksRestoreList(list string) (string, error) {

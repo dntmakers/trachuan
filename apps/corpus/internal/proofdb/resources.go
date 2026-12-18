@@ -90,7 +90,7 @@ func (r *Resources) WithTool(ctx context.Context, run func(context.Context, stag
 			r.mu.Lock()
 			r.toolFailed = true
 			r.mu.Unlock()
-			result = errors.Join(result, ErrCleanup)
+			result = errors.Join(result, ErrBinding)
 		}
 	}()
 	return run(ctx, r.cfg, r.entry.Name)
