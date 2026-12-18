@@ -207,8 +207,7 @@ func TestRepoEnvPolicy_BuilderConnectionsParseThroughBuilderURL(t *testing.T) {
 		t.Fatal(err)
 	}
 	allowed := map[string]bool{
-		"apps/corpus/internal/cli/builder_pool.go":   true,
-		"apps/corpus/internal/cli/ocr_check_scan.go": true,
+		"apps/corpus/internal/cli/builder_pool.go": true,
 	}
 	scopes := []string{
 		"internal/frameworks",
@@ -267,6 +266,10 @@ func TestRepoEnvPolicy_BuilderConnectionsParseThroughBuilderURL(t *testing.T) {
 						t.Errorf("direct %s.ParseConfig at %s:%d: parse the builder URL through builderurl", ident.Name, rel, line)
 					}
 				case "Connect", "New":
+					if scope != "apps/corpus/internal/cli" {
+						t.Errorf("direct %s.%s at %s:%d: connect from a builderurl configuration", ident.Name, sel.Sel.Name, rel, line)
+						return true
+					}
 					for _, arg := range call.Args {
 						ast.Inspect(arg, func(inner ast.Node) bool {
 							if field, isField := inner.(*ast.SelectorExpr); isField && (field.Sel.Name == "BuilderURL" || field.Sel.Name == "BuilderDatabaseURL") {
