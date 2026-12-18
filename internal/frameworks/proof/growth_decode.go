@@ -27,28 +27,31 @@ var (
 
 func DecodeGrowthFixture(raw []byte, expectedEmbedder string) (GrowthFixture, error) {
 	if expectedEmbedder != GrowthEmbedderSynthetic && expectedEmbedder != GrowthEmbedderService {
-		return GrowthFixture{}, fmt.Errorf("invalid expected embedder %q", expectedEmbedder)
+		return GrowthFixture{}, errGrowthInvalidExpectedEmbedder
 	}
 	if _, err := exactjson.Object(raw); err != nil {
-		return GrowthFixture{}, fmt.Errorf("decode growth fixture: %w", err)
+		return GrowthFixture{}, errGrowthJSON
 	}
 	var f GrowthFixture
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&f); err != nil {
-		return GrowthFixture{}, fmt.Errorf("decode growth fixture: %w", err)
+		if strings.HasPrefix(err.Error(), "json: unknown field") {
+			return GrowthFixture{}, errGrowthUnknownKey
+		}
+		return GrowthFixture{}, errGrowthDecode
 	}
 	if err := dec.Decode(new(any)); err != io.EOF {
-		return GrowthFixture{}, fmt.Errorf("decode growth fixture: trailing JSON")
+		return GrowthFixture{}, errGrowthTrailingJSON
 	}
 	if err := validateGrowthNonNil(f); err != nil {
 		return GrowthFixture{}, err
 	}
 	if !exactjson.MatchesJSON(raw, f) {
-		return GrowthFixture{}, fmt.Errorf("decode growth fixture: key or type mismatch")
+		return GrowthFixture{}, errGrowthKeyOrTypeMismatch
 	}
 	if f.Embedder != expectedEmbedder {
-		return GrowthFixture{}, fmt.Errorf("growth fixture embedder %q does not match expected %q", f.Embedder, expectedEmbedder)
+		return GrowthFixture{}, errGrowthFixtureEmbedderDoesNotMatchExpected
 	}
 	if err := validateGrowthFixture(f); err != nil {
 		return GrowthFixture{}, err
@@ -58,41 +61,41 @@ func DecodeGrowthFixture(raw []byte, expectedEmbedder string) (GrowthFixture, er
 
 func validateGrowthNonNil(f GrowthFixture) error {
 	if f.Editions == nil || f.Base == nil || f.Orders == nil || f.CalibrationCases == nil || f.Probes == nil || f.Expectations == nil {
-		return fmt.Errorf("growth fixture has null collection")
+		return errGrowthFixtureHasNullCollection
 	}
 	for _, ed := range f.Editions {
 		if ed.Aliases == nil || ed.Controls == nil {
-			return fmt.Errorf("growth edition %q has null collection", ed.ID)
+			return errGrowthEditionHasNullCollection
 		}
 		for _, c := range ed.Controls {
 			if c.Vector == nil {
-				return fmt.Errorf("growth control %s/%s has null vector", ed.ID, c.Citation)
+				return errGrowthControlHasNullVector
 			}
 		}
 	}
 	for _, o := range f.Orders {
 		if o.Steps == nil {
-			return fmt.Errorf("growth order %q has null steps", o.Name)
+			return errGrowthOrderHasNullSteps
 		}
 		for _, s := range o.Steps {
 			if s.Add == nil {
-				return fmt.Errorf("growth step %q has null additions", s.Prefix)
+				return errGrowthStepHasNullAdditions
 			}
 		}
 	}
 	for _, c := range f.CalibrationCases {
 		if c.Vector == nil {
-			return fmt.Errorf("calibration case %q has null vector", c.ID)
+			return errGrowthCalibrationCaseHasNullVector
 		}
 	}
 	for _, p := range f.Probes {
 		if p.Grants == nil || p.Filters == nil || p.Prefixes == nil || p.Modes == nil || p.Vector == nil {
-			return fmt.Errorf("growth probe %q has null collection", p.ID)
+			return errGrowthProbeHasNullCollection
 		}
 	}
 	for _, exp := range f.Expectations {
 		if exp.Pins == nil || exp.Targets == nil {
-			return fmt.Errorf("growth expectation %q has null collection", exp.ProbeID)
+			return errGrowthExpectationHasNullCollection
 		}
 	}
 	return nil
@@ -100,13 +103,13 @@ func validateGrowthNonNil(f GrowthFixture) error {
 
 func validateGrowthFixture(f GrowthFixture) error {
 	if f.Version != 1 {
-		return fmt.Errorf("unsupported growth fixture version %d", f.Version)
+		return errGrowthUnsupportedGrowthFixtureVersion
 	}
 	if !growthIDPattern.MatchString(f.Name) {
-		return fmt.Errorf("invalid growth fixture name %q", f.Name)
+		return errGrowthInvalidGrowthFixtureName
 	}
 	if f.Embedder != "synthetic" && f.Embedder != "service" {
-		return fmt.Errorf("invalid growth embedder %q", f.Embedder)
+		return errGrowthInvalidGrowthEmbedder
 	}
 	synthetic := f.Embedder == "synthetic"
 	dims := embedding.DocumentRecipe1().Dimensions
@@ -138,7 +141,7 @@ type validatedPrefix struct {
 
 func validateGrowthEditions(editions []GrowthEdition, synthetic bool, dims int) (map[string]GrowthEdition, map[string]map[string]GrowthControl, map[string]bool, error) {
 	if len(editions) == 0 {
-		return nil, nil, nil, fmt.Errorf("growth fixture requires at least one edition")
+		return nil, nil, nil, errGrowthFixtureRequiresAtLeastOneEdition
 	}
 	defaults := parse.Default()
 	validator := businesskey.New()
@@ -155,45 +158,45 @@ func validateGrowthEditions(editions []GrowthEdition, synthetic bool, dims int) 
 	}
 	for _, ed := range editions {
 		if !growthIDPattern.MatchString(ed.ID) || !growthCodePattern.MatchString(ed.Code) || !growthVersionPattern.MatchString(ed.Version) {
-			return nil, nil, nil, fmt.Errorf("invalid edition identity %q", ed.ID)
+			return nil, nil, nil, errGrowthInvalidEditionIdentity
 		}
 		if _, dup := byID[ed.ID]; dup {
-			return nil, nil, nil, fmt.Errorf("duplicate edition id %q", ed.ID)
+			return nil, nil, nil, errGrowthDuplicateEditionId
 		}
 		cv := ed.Code + "\x00" + ed.Version
 		if seenCodeVer[cv] {
-			return nil, nil, nil, fmt.Errorf("duplicate edition %s %s", ed.Code, ed.Version)
+			return nil, nil, nil, errGrowthDuplicateEdition
 		}
 		seenCodeVer[cv] = true
 		if ed.Name == "" || ed.Publisher == "" || ed.Language == "" || ed.Ordinal <= 0 {
-			return nil, nil, nil, fmt.Errorf("invalid edition metadata %q", ed.ID)
+			return nil, nil, nil, errGrowthInvalidEditionMetadata
 		}
 		if d, err := time.Parse("2006-01-02", ed.Released); err != nil || d.Format("2006-01-02") != ed.Released {
-			return nil, nil, nil, fmt.Errorf("invalid edition release date %q", ed.ID)
+			return nil, nil, nil, errGrowthInvalidEditionReleaseDate
 		}
 		orderKey := fmt.Sprintf("%s\x00%s\x00%d", ed.Code, ed.Released, ed.Ordinal)
 		if seenOrder[orderKey] {
-			return nil, nil, nil, fmt.Errorf("duplicate version order for %q", ed.ID)
+			return nil, nil, nil, errGrowthDuplicateVersionOrder
 		}
 		seenOrder[orderKey] = true
 		switch ed.Access {
 		case "free":
 			if !validOpenLicense(ed.LicenseKind, ed.LicenseURL) {
-				return nil, nil, nil, fmt.Errorf("invalid free license for %q", ed.ID)
+				return nil, nil, nil, errGrowthInvalidFreeLicense
 			}
 		case "licensed":
 			licensedCodes[ed.Code] = true
 		default:
-			return nil, nil, nil, fmt.Errorf("invalid access %q for %q", ed.Access, ed.ID)
+			return nil, nil, nil, errGrowthInvalidAccess
 		}
 		localAliases := map[string]bool{}
 		for _, alias := range ed.Aliases {
 			folded := foldAlias(alias)
 			if folded == "" || allCodes[folded] || localAliases[folded] {
-				return nil, nil, nil, fmt.Errorf("invalid alias %q on %q", alias, ed.ID)
+				return nil, nil, nil, errGrowthInvalidAlias
 			}
 			if owner, ok := aliasOwner[folded]; ok && owner != ed.Code {
-				return nil, nil, nil, fmt.Errorf("duplicate alias %q", alias)
+				return nil, nil, nil, errGrowthDuplicateAlias
 			}
 			aliasOwner[folded] = ed.Code
 			localAliases[folded] = true
@@ -215,82 +218,82 @@ func validateEditionParser(ed GrowthEdition, defaults parse.Table, seenCISParser
 	switch ed.CitationScheme {
 	case "oscal-catalog":
 		if ed.ParserID != "nist-oscal-800-53" || ed.ParserRevision != "1" || ed.FirstEdition {
-			return fmt.Errorf("invalid oscal parser binding on %q", ed.ID)
+			return errGrowthInvalidOSCALParserBinding
 		}
 	case "cis-benchmark":
 		if ed.Access != "licensed" || ed.ParserID == "" || ed.ParserRevision == "" {
-			return fmt.Errorf("invalid cis-benchmark binding on %q", ed.ID)
+			return errGrowthInvalidCISBenchmarkBinding
 		}
 		if _, exists := defaults[ed.ParserID]; exists {
-			return fmt.Errorf("cis-benchmark parser %q overrides default entry", ed.ParserID)
+			return errGrowthCISBenchmarkParserOverridesDefaultEntry
 		}
 		if _, _, known, err := defaults.CISBenchmarkEdition(ed.Code, ed.Version); err != nil || known {
-			return fmt.Errorf("cis-benchmark edition %s %s collides with default entry", ed.Code, ed.Version)
+			return errGrowthCISBenchmarkEditionCollidesWithDefaultEntry
 		}
 		if seenCISParser[ed.ParserID] {
-			return fmt.Errorf("duplicate cis-benchmark parser %q", ed.ParserID)
+			return errGrowthDuplicateCISBenchmarkParser
 		}
 		seenCISParser[ed.ParserID] = true
 		if ed.FirstEdition && (ed.Ordinal != 1 || ed.Amends != "") {
-			return fmt.Errorf("invalid first_edition lineage on %q", ed.ID)
+			return errGrowthInvalidFirstEditionLineage
 		}
 	default:
-		return fmt.Errorf("invalid citation_scheme %q on %q", ed.CitationScheme, ed.ID)
+		return errGrowthInvalidCitationScheme
 	}
 	return nil
 }
 
 func validateEditionControls(ed GrowthEdition, validator businesskey.Validator, synthetic bool, dims int) (map[string]GrowthControl, error) {
 	if len(ed.Controls) == 0 {
-		return nil, fmt.Errorf("edition %q has no controls", ed.ID)
+		return nil, errGrowthEditionHasNoControls
 	}
 	seenNorm := map[string]bool{}
 	byCitation := make(map[string]GrowthControl, len(ed.Controls))
 	for _, c := range ed.Controls {
 		if !validator.Valid(ed.Code, ed.Version, c.Citation) {
-			return nil, fmt.Errorf("invalid citation %q on %q", c.Citation, ed.ID)
+			return nil, errGrowthInvalidCitation
 		}
 		normCit := strings.ToUpper(strings.ReplaceAll(c.Citation, " ", ""))
 		if ed.CitationScheme == "cis-benchmark" && (!parse.ValidCISBenchmarkCitation(c.Citation) || normCit != c.Citation) {
-			return nil, fmt.Errorf("invalid cis-benchmark citation %q on %q", c.Citation, ed.ID)
+			return nil, errGrowthInvalidCISBenchmarkCitation
 		}
 		if seenNorm[normCit] {
-			return nil, fmt.Errorf("duplicate citation %q on %q", c.Citation, ed.ID)
+			return nil, errGrowthDuplicateCitation
 		}
 		seenNorm[normCit] = true
 		if c.Status != "active" && c.Status != "withdrawn" {
-			return nil, fmt.Errorf("invalid status %q on %q/%s", c.Status, ed.ID, c.Citation)
+			return nil, errGrowthInvalidStatus
 		}
 		if c.Title == "" || c.PublisherTitle == "" {
-			return nil, fmt.Errorf("missing title on %q/%s", ed.ID, c.Citation)
+			return nil, errGrowthMissingTitle
 		}
 		if c.Parent != "" {
 			if _, ok := byCitation[c.Parent]; !ok {
-				return nil, fmt.Errorf("unknown parent %q on %q/%s", c.Parent, ed.ID, c.Citation)
+				return nil, errGrowthUnknownParent
 			}
 		}
 		if ed.CitationScheme == "oscal-catalog" {
 			switch c.Kind {
 			case "family":
 				if c.Parent != "" || c.Body != "" {
-					return nil, fmt.Errorf("invalid family control %q/%s", ed.ID, c.Citation)
+					return nil, errGrowthInvalidFamilyControl
 				}
 			case "control":
 				if c.Parent == "" || byCitation[c.Parent].Kind != "family" {
-					return nil, fmt.Errorf("invalid control parent %q/%s", ed.ID, c.Citation)
+					return nil, errGrowthInvalidControlParent
 				}
 			case "enhancement":
 				if c.Parent == "" || byCitation[c.Parent].Kind != "control" {
-					return nil, fmt.Errorf("invalid enhancement parent %q/%s", ed.ID, c.Citation)
+					return nil, errGrowthInvalidEnhancementParent
 				}
 			default:
-				return nil, fmt.Errorf("invalid oscal kind %q on %q/%s", c.Kind, ed.ID, c.Citation)
+				return nil, errGrowthInvalidOSCALKind
 			}
 		} else if c.Kind != "section" && c.Kind != "recommendation" {
-			return nil, fmt.Errorf("invalid cis kind %q on %q/%s", c.Kind, ed.ID, c.Citation)
+			return nil, errGrowthInvalidCISKind
 		}
 		if err := validateVectorWeights(c.Vector, synthetic, dims); err != nil {
-			return nil, fmt.Errorf("control %q/%s: %w", ed.ID, c.Citation, err)
+			return nil, fmt.Errorf("growth control vector: %w", err)
 		}
 		byCitation[c.Citation] = c
 	}

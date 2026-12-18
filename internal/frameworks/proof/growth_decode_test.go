@@ -98,6 +98,135 @@ func minimalServiceFixtureMap() map[string]any {
 	}
 }
 
+type nullCase struct {
+	name string
+	path []any
+	want error
+}
+
+func nullCases() []nullCase {
+	return []nullCase{
+		{"null editions", []any{"editions"}, errGrowthFixtureHasNullCollection},
+		{"null base", []any{"base"}, errGrowthFixtureHasNullCollection},
+		{"null orders", []any{"orders"}, errGrowthFixtureHasNullCollection},
+		{"null calibration cases", []any{"calibration_cases"}, errGrowthFixtureHasNullCollection},
+		{"null probes", []any{"probes"}, errGrowthFixtureHasNullCollection},
+		{"null expectations", []any{"expectations"}, errGrowthFixtureHasNullCollection},
+		{"null aliases", []any{"editions", 0, "aliases"}, errGrowthEditionHasNullCollection},
+		{"null controls", []any{"editions", 0, "controls"}, errGrowthEditionHasNullCollection},
+		{"null control vector", []any{"editions", 0, "controls", 0, "vector"}, errGrowthControlHasNullVector},
+		{"null steps", []any{"orders", 0, "steps"}, errGrowthOrderHasNullSteps},
+		{"null additions", []any{"orders", 0, "steps", 0, "add"}, errGrowthStepHasNullAdditions},
+		{"null calibration vector", []any{"calibration_cases", 0, "vector"}, errGrowthCalibrationCaseHasNullVector},
+		{"null grants", []any{"probes", 0, "grants"}, errGrowthProbeHasNullCollection},
+		{"null filters", []any{"probes", 0, "filters"}, errGrowthProbeHasNullCollection},
+		{"null prefixes", []any{"probes", 0, "prefixes"}, errGrowthProbeHasNullCollection},
+		{"null modes", []any{"probes", 0, "modes"}, errGrowthProbeHasNullCollection},
+		{"null probe vector", []any{"probes", 0, "vector"}, errGrowthProbeHasNullCollection},
+		{"null pins", []any{"expectations", 0, "pins"}, errGrowthExpectationHasNullCollection},
+		{"null targets", []any{"expectations", 0, "targets"}, errGrowthExpectationHasNullCollection},
+	}
+}
+
+func setNull(t *testing.T, raw []byte, path []any) []byte {
+	t.Helper()
+	var root any
+	require.NoError(t, json.Unmarshal(raw, &root))
+	node := root
+	for _, step := range path[:len(path)-1] {
+		switch key := step.(type) {
+		case string:
+			node = node.(map[string]any)[key]
+		case int:
+			node = node.([]any)[key]
+		}
+	}
+	node.(map[string]any)[path[len(path)-1].(string)] = nil
+	out, err := json.Marshal(root)
+	require.NoError(t, err)
+	return out
+}
+
+func setValue(t *testing.T, m map[string]any, path []any, value any) {
+	t.Helper()
+	var node any = m
+	for _, step := range path[:len(path)-1] {
+		switch key := step.(type) {
+		case string:
+			node = node.(map[string]any)[key]
+		case int:
+			node = node.([]any)[key]
+		}
+	}
+	node.(map[string]any)[path[len(path)-1].(string)] = value
+}
+
+func TestGrowthFixture_ErrorsNeverEchoInputValues(t *testing.T) {
+	const marker = "PRIVATE_MARKER"
+	probe := func(field string) []any { return []any{"probes", 0, field} }
+	expectation := func(field string) []any { return []any{"expectations", 0, field} }
+	edition := func(field string) []any { return []any{"editions", 0, field} }
+	control := func(field string) []any { return []any{"editions", 0, "controls", 1, field} }
+	cases := []struct {
+		name  string
+		path  []any
+		value any
+		extra func(map[string]any)
+	}{
+		{"name", []any{"name"}, marker, nil},
+		{"embedder", []any{"embedder"}, marker, nil},
+		{"base", []any{"base"}, []any{marker}, nil},
+		{"edition id", edition("id"), marker, nil},
+		{"edition code", edition("code"), marker, nil},
+		{"edition version", edition("version"), marker, nil},
+		{"edition access", edition("access"), marker, nil},
+		{"edition released", edition("released"), marker, nil},
+		{"edition aliases", edition("aliases"), []any{marker, marker}, nil},
+		{"edition citation scheme", edition("citation_scheme"), marker, nil},
+		{"edition parser", edition("parser_id"), marker, nil},
+		{"control citation", control("citation"), marker, nil},
+		{"control status", control("status"), marker, nil},
+		{"control kind", control("kind"), marker, nil},
+		{"control parent", control("parent"), marker, nil},
+		{"order name", []any{"orders", 0, "name"}, marker, nil},
+		{"step prefix", []any{"orders", 0, "steps", 0, "prefix"}, marker, nil},
+		{"step add", []any{"orders", 0, "steps", 0, "add"}, []any{marker}, nil},
+		{"calibration id", []any{"calibration_cases", 0, "id"}, marker, nil},
+		{"calibration code", []any{"calibration_cases", 0, "code"}, marker, nil},
+		{"probe id", probe("id"), marker, nil},
+		{"probe caller", probe("caller"), marker, nil},
+		{"probe grant", probe("grants"), []any{marker}, func(m map[string]any) { setValue(t, m, probe("caller"), "mixed") }},
+		{"probe filter value", probe("filters"), map[string]any{"frameworks": []any{marker}}, nil},
+		{"probe filter key", probe("filters"), map[string]any{marker: []any{"fw-free-a"}}, nil},
+		{"probe prefix", probe("prefixes"), []any{marker}, nil},
+		{"probe mode", probe("modes"), []any{marker}, nil},
+		{"expectation probe", expectation("probe_id"), marker, nil},
+		{"expectation prefix", expectation("prefix"), marker, nil},
+		{"expectation mode", expectation("mode"), marker, nil},
+		{"expectation route", expectation("expected_route"), marker, nil},
+		{"expectation decision", expectation("decision"), marker, nil},
+		{"expectation pin", expectation("pins"), []any{marker}, func(m map[string]any) { setValue(t, m, expectation("expected_route"), "pin") }},
+		{"expectation target", expectation("targets"), []any{map[string]any{"handle": marker, "max_rank": 1}}, nil},
+		{"unknown top key", []any{marker}, 1, nil},
+		{"unknown nested key", edition(marker), 1, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := minimalServiceFixtureMap()
+			if tc.extra != nil {
+				tc.extra(m)
+			}
+			setValue(t, m, tc.path, tc.value)
+			raw, err := json.Marshal(m)
+			require.NoError(t, err)
+			_, decodeErr := DecodeGrowthFixture(raw, GrowthEmbedderService)
+			require.Error(t, decodeErr)
+			require.NotContains(t, decodeErr.Error(), marker)
+			require.NotContains(t, strings.ToLower(decodeErr.Error()), strings.ToLower(marker))
+		})
+	}
+}
+
 func TestGrowthFixture_EmbeddedValid(t *testing.T) {
 	embedded := EmbeddedGrowthFixtures()
 	raw, ok := embedded["growth.json"]
@@ -289,12 +418,38 @@ func TestGrowthFixture_RejectsMalformedJSON(t *testing.T) {
 			return out
 		}},
 	}
+	want := map[string]error{
+		"unknown top key":               errGrowthUnknownKey,
+		"missing top key":               errGrowthKeyOrTypeMismatch,
+		"unknown nested key":            errGrowthUnknownKey,
+		"case-folded key":               errGrowthKeyOrTypeMismatch,
+		"duplicate key":                 errGrowthJSON,
+		"trailing data":                 errGrowthJSON,
+		"wrong version":                 errGrowthUnsupportedGrowthFixtureVersion,
+		"wrong version type":            errGrowthDecode,
+		"invalid embedder":              errGrowthFixtureEmbedderDoesNotMatchExpected,
+		"service with synthetic vector": errGrowthServiceEmbedderForbidsSyntheticVectorWeights,
+		"synthetic missing vector":      errGrowthSyntheticEmbedderRequiresVectorWeights,
+	}
+	for _, nc := range nullCases() {
+		want[nc.name] = nc.want
+		path := nc.path
+		cases = append(cases, struct {
+			name   string
+			mutate func([]byte) []byte
+		}{nc.name, func(b []byte) []byte { return setNull(t, b, path) }})
+	}
+	require.Len(t, want, len(cases))
 	base, err := json.Marshal(minimalServiceFixtureMap())
 	require.NoError(t, err)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, decodeErr := DecodeGrowthFixture(tc.mutate(base), GrowthEmbedderService)
-			require.Error(t, decodeErr)
+			expected := GrowthEmbedderService
+			if tc.name == "synthetic missing vector" {
+				expected = GrowthEmbedderSynthetic
+			}
+			_, decodeErr := DecodeGrowthFixture(tc.mutate(base), expected)
+			require.ErrorIs(t, decodeErr, want[tc.name])
 		})
 	}
 }
@@ -397,6 +552,27 @@ func TestGrowthFixture_RejectsSemanticViolations(t *testing.T) {
 			ed["controls"].([]any)[1].(map[string]any)["parent"] = "1"
 		}},
 	}
+	want := map[string]error{
+		"missing expectation":                          errGrowthMissingExpectations,
+		"duplicate expectation":                        errGrowthDuplicateExpectation,
+		"extra expectation":                            errGrowthUndeclaredExpectation,
+		"calibration probe id collision":               errGrowthInvalidOrCollidingProbeId,
+		"calibration probe question collision":         errGrowthInvalidOrCollidingProbeQuestion,
+		"filtered without filters":                     errGrowthFilteredProbeRequiresFilters,
+		"filter absent from prefix":                    errGrowthFilterAbsentFromPrefixOnProbe,
+		"pin route empty pins":                         errGrowthPinRouteRequiresPins,
+		"ranked route with pins":                       errGrowthRouteForbidsPins,
+		"abstained with targets":                       errGrowthAbstainedExpectationInvalid,
+		"answered without targets":                     errGrowthAnsweredExpectationRequiresTargets,
+		"target absent from prefix":                    errGrowthInvalidTarget,
+		"filtered target excluded by framework filter": errGrowthInvalidTarget,
+		"filtered pin excluded by framework filter":    errGrowthInvalidPin,
+		"filtered target excluded by version filter":   errGrowthInvalidTarget,
+		"real parser override on cis":                  errGrowthCISBenchmarkParserOverridesDefaultEntry,
+		"free cis benchmark":                           errGrowthInvalidCISBenchmarkBinding,
+		"invalid cis citation":                         errGrowthInvalidCISBenchmarkCitation,
+	}
+	require.Len(t, want, len(cases))
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			m := minimalServiceFixtureMap()
@@ -404,7 +580,7 @@ func TestGrowthFixture_RejectsSemanticViolations(t *testing.T) {
 			raw, err := json.Marshal(m)
 			require.NoError(t, err)
 			_, decodeErr := DecodeGrowthFixture(raw, GrowthEmbedderService)
-			require.Error(t, decodeErr)
+			require.ErrorIs(t, decodeErr, want[tc.name])
 		})
 	}
 }

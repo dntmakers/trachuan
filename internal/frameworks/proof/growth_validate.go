@@ -17,7 +17,7 @@ import (
 
 func validateGrowthPrefixes(f GrowthFixture, editionsByID map[string]GrowthEdition, controlsByEdition map[string]map[string]GrowthControl) (map[string]validatedPrefix, error) {
 	if len(f.Base) == 0 || len(f.Orders) == 0 {
-		return nil, fmt.Errorf("growth fixture requires base and orders")
+		return nil, errGrowthFixtureRequiresBaseAndOrders
 	}
 	used := map[string]bool{}
 	buildPrefix := func(ids []string) (validatedPrefix, error) {
@@ -30,10 +30,10 @@ func validateGrowthPrefixes(f GrowthFixture, editionsByID map[string]GrowthEditi
 		for _, id := range ids {
 			ed, ok := editionsByID[id]
 			if !ok {
-				return validatedPrefix{}, fmt.Errorf("unknown edition id %q", id)
+				return validatedPrefix{}, errGrowthUnknownEditionId
 			}
 			if vp.editions[id] {
-				return validatedPrefix{}, fmt.Errorf("duplicate edition id %q in prefix", id)
+				return validatedPrefix{}, errGrowthDuplicateEditionIdInPrefix
 			}
 			vp.editions[id] = true
 			used[id] = true
@@ -47,7 +47,7 @@ func validateGrowthPrefixes(f GrowthFixture, editionsByID map[string]GrowthEditi
 		for _, id := range ids {
 			ed := editionsByID[id]
 			if ed.Amends != "" && !vp.versions["fw:"+ed.Code+":"+ed.Amends] {
-				return validatedPrefix{}, fmt.Errorf("amended edition missing for %q", id)
+				return validatedPrefix{}, errGrowthAmendedEditionMissing
 			}
 		}
 		return vp, nil
@@ -60,28 +60,28 @@ func validateGrowthPrefixes(f GrowthFixture, editionsByID map[string]GrowthEditi
 	seenOrders := map[string]bool{}
 	for _, order := range f.Orders {
 		if !growthIDPattern.MatchString(order.Name) || seenOrders[order.Name] || len(order.Steps) == 0 {
-			return nil, fmt.Errorf("invalid order %q", order.Name)
+			return nil, errGrowthInvalidOrder
 		}
 		seenOrders[order.Name] = true
 		current := append([]string(nil), f.Base...)
 		for _, step := range order.Steps {
 			if !growthIDPattern.MatchString(step.Prefix) || step.Prefix == "base" || len(step.Add) == 0 {
-				return nil, fmt.Errorf("invalid order step %q", step.Prefix)
+				return nil, errGrowthInvalidOrderStep
 			}
 			if _, dup := prefixes[step.Prefix]; dup {
-				return nil, fmt.Errorf("duplicate prefix %q", step.Prefix)
+				return nil, errGrowthDuplicatePrefix
 			}
 			current = append(current, step.Add...)
 			vp, prefixErr := buildPrefix(current)
 			if prefixErr != nil {
-				return nil, fmt.Errorf("prefix %q: %w", step.Prefix, prefixErr)
+				return nil, fmt.Errorf("growth prefix: %w", prefixErr)
 			}
 			prefixes[step.Prefix] = vp
 		}
 	}
 	for id := range editionsByID {
 		if !used[id] {
-			return nil, fmt.Errorf("unused edition %q", id)
+			return nil, errGrowthUnusedEdition
 		}
 	}
 	return prefixes, nil
@@ -93,20 +93,20 @@ func validateGrowthCalibration(cases []GrowthCalibrationCase, base validatedPref
 	positives, negatives := 0, 0
 	for _, c := range cases {
 		if !growthIDPattern.MatchString(c.ID) || ids[c.ID] {
-			return nil, nil, fmt.Errorf("invalid or duplicate calibration case id %q", c.ID)
+			return nil, nil, errGrowthInvalidOrDuplicateCalibrationCaseId
 		}
 		ids[c.ID] = true
 		nq, err := normalizeQuestion(c.Question)
 		if err != nil || questions[nq] {
-			return nil, nil, fmt.Errorf("invalid or duplicate calibration question %q", c.ID)
+			return nil, nil, errGrowthInvalidOrDuplicateCalibrationQuestion
 		}
 		questions[nq] = true
 		if err := validateVectorWeights(c.Vector, synthetic, dims); err != nil {
-			return nil, nil, fmt.Errorf("calibration case %q: %w", c.ID, err)
+			return nil, nil, fmt.Errorf("growth calibration vector: %w", err)
 		}
 		if c.Negative {
 			if c.Code != "" || c.Version != "" || c.Citation != "" {
-				return nil, nil, fmt.Errorf("negative calibration case %q must have empty target", c.ID)
+				return nil, nil, errGrowthNegativeCalibrationCaseMustHaveEmptyTarget
 			}
 			negatives++
 			continue
@@ -116,63 +116,63 @@ func validateGrowthCalibration(cases []GrowthCalibrationCase, base validatedPref
 			ed := editionsByID[id]
 			if ed.Code == c.Code && ed.Version == c.Version {
 				if ed.Access != "free" {
-					return nil, nil, fmt.Errorf("calibration case %q targets licensed edition", c.ID)
+					return nil, nil, errGrowthCalibrationCaseTargetsLicensedEdition
 				}
 				if _, ok := controlsByEdition[id][c.Citation]; !ok {
-					return nil, nil, fmt.Errorf("calibration case %q citation missing", c.ID)
+					return nil, nil, errGrowthCalibrationCaseCitationMissing
 				}
 				matched = true
 				break
 			}
 		}
 		if !matched {
-			return nil, nil, fmt.Errorf("calibration case %q target absent from base", c.ID)
+			return nil, nil, errGrowthCalibrationCaseTargetAbsentFromBase
 		}
 		positives++
 	}
 	if positives == 0 || negatives == 0 {
-		return nil, nil, fmt.Errorf("calibration requires both positive and negative public cases")
+		return nil, nil, errGrowthCalibrationRequiresBothPositiveAndNegativePublicCases
 	}
 	return ids, questions, nil
 }
 
 func validateGrowthProbes(probes []GrowthProbe, prefixes map[string]validatedPrefix, licensedCodes, calIDs, calQuestions map[string]bool, synthetic bool, dims int) (map[string]GrowthProbe, error) {
 	if len(probes) == 0 {
-		return nil, fmt.Errorf("growth fixture requires at least one probe")
+		return nil, errGrowthFixtureRequiresAtLeastOneProbe
 	}
 	byID := make(map[string]GrowthProbe, len(probes))
 	queryVectors := map[string][]VectorWeight{}
 	for _, p := range probes {
 		if !growthIDPattern.MatchString(p.ID) || calIDs[p.ID] {
-			return nil, fmt.Errorf("invalid or colliding probe id %q", p.ID)
+			return nil, errGrowthInvalidOrCollidingProbeId
 		}
 		if _, dup := byID[p.ID]; dup {
-			return nil, fmt.Errorf("duplicate probe id %q", p.ID)
+			return nil, errGrowthDuplicateProbeId
 		}
 		nq, err := normalizeQuestion(p.Question)
 		if err != nil || calQuestions[nq] {
-			return nil, fmt.Errorf("invalid or colliding probe question %q", p.ID)
+			return nil, errGrowthInvalidOrCollidingProbeQuestion
 		}
 		if p.Limit < 1 || p.Limit > retrieval.MaxLimit {
-			return nil, fmt.Errorf("invalid probe limit %d on %q", p.Limit, p.ID)
+			return nil, errGrowthInvalidProbeLimit
 		}
 		if err := validateProbeCaller(p, licensedCodes); err != nil {
 			return nil, err
 		}
 		if err := validateVectorWeights(p.Vector, synthetic, dims); err != nil {
-			return nil, fmt.Errorf("probe %q: %w", p.ID, err)
+			return nil, fmt.Errorf("growth probe vector: %w", err)
 		}
 		if prior, exists := queryVectors[p.Question]; exists && !equalVectorWeights(prior, p.Vector) {
-			return nil, fmt.Errorf("conflicting synthetic vector for repeated question on %q", p.ID)
+			return nil, errGrowthConflictingSyntheticVectorForRepeatedQuestion
 		}
 		queryVectors[p.Question] = p.Vector
 		if len(p.Prefixes) == 0 || len(p.Modes) == 0 {
-			return nil, fmt.Errorf("probe %q requires prefixes and modes", p.ID)
+			return nil, errGrowthProbeRequiresPrefixesAndModes
 		}
 		seenPrefix := map[string]bool{}
 		for _, pref := range p.Prefixes {
 			if _, ok := prefixes[pref]; !ok || seenPrefix[pref] {
-				return nil, fmt.Errorf("invalid or duplicate prefix %q on probe %q", pref, p.ID)
+				return nil, errGrowthInvalidOrDuplicatePrefixOnProbe
 			}
 			seenPrefix[pref] = true
 		}
@@ -180,7 +180,7 @@ func validateGrowthProbes(probes []GrowthProbe, prefixes map[string]validatedPre
 		hasFiltered := false
 		for _, mode := range p.Modes {
 			if (mode != "open" && mode != "filtered") || seenMode[mode] {
-				return nil, fmt.Errorf("invalid or duplicate mode %q on probe %q", mode, p.ID)
+				return nil, errGrowthInvalidOrDuplicateModeOnProbe
 			}
 			seenMode[mode] = true
 			if mode == "filtered" {
@@ -199,46 +199,46 @@ func validateProbeCaller(p GrowthProbe, licensedCodes map[string]bool) error {
 	switch p.Caller {
 	case "free-only", "full":
 		if len(p.Grants) != 0 {
-			return fmt.Errorf("probe %q caller %q forbids grants", p.ID, p.Caller)
+			return errGrowthProbeCallerForbidsGrants
 		}
 	case "mixed":
 		if len(p.Grants) == 0 {
-			return fmt.Errorf("mixed probe %q requires grants", p.ID)
+			return errGrowthMixedProbeRequiresGrants
 		}
 		seen := map[string]bool{}
 		for _, code := range p.Grants {
 			if !licensedCodes[code] || seen[code] {
-				return fmt.Errorf("invalid grant %q on probe %q", code, p.ID)
+				return errGrowthInvalidGrantOnProbe
 			}
 			seen[code] = true
 		}
 	default:
-		return fmt.Errorf("invalid caller %q on probe %q", p.Caller, p.ID)
+		return errGrowthInvalidCallerOnProbe
 	}
 	return nil
 }
 
 func validateProbeFilters(p GrowthProbe, prefixes map[string]validatedPrefix, hasFiltered bool) error {
 	if hasFiltered && len(p.Filters) == 0 {
-		return fmt.Errorf("filtered probe %q requires filters", p.ID)
+		return errGrowthFilteredProbeRequiresFilters
 	}
 	if !hasFiltered && len(p.Filters) > 0 {
-		return fmt.Errorf("open-only probe %q forbids filters", p.ID)
+		return errGrowthOpenOnlyProbeForbidsFilters
 	}
 	for key, values := range p.Filters {
 		if (key != "frameworks" && key != "versions") || len(values) == 0 {
-			return fmt.Errorf("invalid filter %q on probe %q", key, p.ID)
+			return errGrowthInvalidFilterOnProbe
 		}
 		seen := map[string]bool{}
 		for _, v := range values {
 			if v == "" || seen[v] {
-				return fmt.Errorf("invalid filter value %q on probe %q", v, p.ID)
+				return errGrowthInvalidFilterValueOnProbe
 			}
 			seen[v] = true
 			for _, pref := range p.Prefixes {
 				vp := prefixes[pref]
 				if (key == "frameworks" && !vp.codes[v]) || (key == "versions" && !vp.versions[v]) {
-					return fmt.Errorf("filter %s=%q absent from prefix %q on probe %q", key, v, pref, p.ID)
+					return errGrowthFilterAbsentFromPrefixOnProbe
 				}
 			}
 		}
@@ -282,54 +282,54 @@ func validateGrowthExpectations(expectations []GrowthProbeExpectation, probesByI
 	for _, exp := range expectations {
 		key := expKey{exp.ProbeID, exp.Prefix, exp.Mode}
 		if !expectedKeys[key] {
-			return fmt.Errorf("undeclared expectation %s/%s/%s", exp.ProbeID, exp.Prefix, exp.Mode)
+			return errGrowthUndeclaredExpectation
 		}
 		if seen[key] {
-			return fmt.Errorf("duplicate expectation %s/%s/%s", exp.ProbeID, exp.Prefix, exp.Mode)
+			return errGrowthDuplicateExpectation
 		}
 		seen[key] = true
 		handles := effectiveExpectationHandles(prefixes[exp.Prefix], probesByID[exp.ProbeID], exp.Mode, editionsByID, controlsByEdition)
 		switch exp.ExpectedRoute {
 		case "lookup", "ranked":
 			if len(exp.Pins) != 0 {
-				return fmt.Errorf("route %q forbids pins on %s/%s/%s", exp.ExpectedRoute, exp.ProbeID, exp.Prefix, exp.Mode)
+				return errGrowthRouteForbidsPins
 			}
 		case "pin":
 			if len(exp.Pins) == 0 {
-				return fmt.Errorf("pin route requires pins on %s/%s/%s", exp.ProbeID, exp.Prefix, exp.Mode)
+				return errGrowthPinRouteRequiresPins
 			}
 		default:
-			return fmt.Errorf("invalid expected_route %q", exp.ExpectedRoute)
+			return errGrowthInvalidExpectedRoute
 		}
 		seenPins := map[string]bool{}
 		for _, pin := range exp.Pins {
 			if !serve.IsHandle(pin) || !handles[pin] || seenPins[pin] {
-				return fmt.Errorf("invalid pin %q on %s/%s/%s", pin, exp.ProbeID, exp.Prefix, exp.Mode)
+				return errGrowthInvalidPin
 			}
 			seenPins[pin] = true
 		}
 		switch exp.Decision {
 		case "answered":
 			if len(exp.Targets) == 0 {
-				return fmt.Errorf("answered expectation requires targets on %s/%s/%s", exp.ProbeID, exp.Prefix, exp.Mode)
+				return errGrowthAnsweredExpectationRequiresTargets
 			}
 		case "abstained":
 			if exp.ExpectedRoute != "ranked" || len(exp.Targets) != 0 {
-				return fmt.Errorf("abstained expectation invalid on %s/%s/%s", exp.ProbeID, exp.Prefix, exp.Mode)
+				return errGrowthAbstainedExpectationInvalid
 			}
 		default:
-			return fmt.Errorf("invalid decision %q", exp.Decision)
+			return errGrowthInvalidDecision
 		}
 		seenTargets := map[string]bool{}
 		for _, t := range exp.Targets {
 			if !serve.IsHandle(t.Handle) || !handles[t.Handle] || seenTargets[t.Handle] || t.MaxRank < 1 || t.MaxRank > 100 {
-				return fmt.Errorf("invalid target %q on %s/%s/%s", t.Handle, exp.ProbeID, exp.Prefix, exp.Mode)
+				return errGrowthInvalidTarget
 			}
 			seenTargets[t.Handle] = true
 		}
 	}
 	if len(seen) != len(expectedKeys) {
-		return fmt.Errorf("missing expectations: got %d, want %d", len(seen), len(expectedKeys))
+		return errGrowthMissingExpectations
 	}
 	return nil
 }
@@ -337,27 +337,27 @@ func validateGrowthExpectations(expectations []GrowthProbeExpectation, probesByI
 func validateVectorWeights(weights []VectorWeight, synthetic bool, dims int) error {
 	if !synthetic {
 		if len(weights) != 0 {
-			return fmt.Errorf("service embedder forbids synthetic vector weights")
+			return errGrowthServiceEmbedderForbidsSyntheticVectorWeights
 		}
 		return nil
 	}
 	if len(weights) == 0 {
-		return fmt.Errorf("synthetic embedder requires vector weights")
+		return errGrowthSyntheticEmbedderRequiresVectorWeights
 	}
 	seen := make(map[int]bool, len(weights))
 	normSq := 0.0
 	for _, w := range weights {
 		if w.Dim < 0 || w.Dim >= dims || seen[w.Dim] {
-			return fmt.Errorf("invalid or duplicate vector dimension %d", w.Dim)
+			return errGrowthInvalidOrDuplicateVectorDimension
 		}
 		if math.IsNaN(w.Weight) || math.IsInf(w.Weight, 0) || w.Weight == 0 {
-			return fmt.Errorf("invalid vector weight")
+			return errGrowthInvalidVectorWeight
 		}
 		seen[w.Dim] = true
 		normSq += w.Weight * w.Weight
 	}
 	if normSq <= 0 || math.IsInf(normSq, 0) {
-		return fmt.Errorf("degenerate vector norm")
+		return errGrowthDegenerateVectorNorm
 	}
 	return nil
 }
@@ -376,11 +376,11 @@ func equalVectorWeights(a, b []VectorWeight) bool {
 
 func normalizeQuestion(q string) (string, error) {
 	if !utf8.ValidString(q) || utf8.RuneCountInString(q) > 2000 || strings.ContainsRune(q, 0) {
-		return "", fmt.Errorf("invalid question")
+		return "", errGrowthInvalidQuestion
 	}
 	trimmed := strings.TrimSpace(norm.NFC.String(q))
 	if trimmed == "" {
-		return "", fmt.Errorf("empty question")
+		return "", errGrowthEmptyQuestion
 	}
 	return trimmed, nil
 }

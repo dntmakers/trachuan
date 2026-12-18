@@ -9,12 +9,14 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"danny.vn/trachuan/internal/builderurl"
 	"danny.vn/trachuan/internal/frameworks/serve"
 	"danny.vn/trachuan/internal/testpg"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 )
 
@@ -44,6 +46,48 @@ func newGrowthTestDatabase(t *testing.T, template testpg.Builder, label string) 
 	return conn
 }
 
+func growthPoolOpener(t *testing.T, conn *pgx.Conn) func(context.Context) (*pgxpool.Pool, error) {
+	t.Helper()
+	name := conn.Config().Database
+	var mu sync.Mutex
+	var opened []*pgxpool.Pool
+	t.Cleanup(func() {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, pool := range opened {
+			pool.Close()
+		}
+	})
+	return func(ctx context.Context) (*pgxpool.Pool, error) {
+		config, err := builderurl.PoolConfigFromConn(conn.Config())
+		if err != nil {
+			return nil, err
+		}
+		config.AfterConnect = func(ctx context.Context, c *pgx.Conn) error {
+			var current, comment string
+			if scanErr := c.QueryRow(ctx, `SELECT current_database(), COALESCE(shobj_description(d.oid,'pg_database'),'') FROM pg_database d WHERE d.datname=current_database()`).Scan(&current, &comment); scanErr != nil {
+				return scanErr
+			}
+			if current != name || !strings.Contains(comment, "run_key") {
+				return fmt.Errorf("growth pool marker check failed")
+			}
+			return nil
+		}
+		pool, err := pgxpool.NewWithConfig(ctx, config)
+		if err != nil {
+			return nil, err
+		}
+		if err = pool.Ping(ctx); err != nil {
+			pool.Close()
+			return nil, err
+		}
+		mu.Lock()
+		opened = append(opened, pool)
+		mu.Unlock()
+		return pool, nil
+	}
+}
+
 func TestGrowthFixture_BuildPrefixesParityAndFamilies(t *testing.T) {
 	fixture, _, err := LoadEmbeddedGrowthFixture()
 	require.NoError(t, err)
@@ -64,6 +108,7 @@ func TestGrowthFixture_BuildPrefixesParityAndFamilies(t *testing.T) {
 			Release:       rel2,
 			RecipeVersion: 2,
 			Conn:          conn2,
+			OpenPool:      growthPoolOpener(t, conn2),
 			CursorKey:     key,
 		})
 		require.NoError(t, err2)
@@ -74,6 +119,7 @@ func TestGrowthFixture_BuildPrefixesParityAndFamilies(t *testing.T) {
 			Release:       rel4,
 			RecipeVersion: 4,
 			Conn:          conn4,
+			OpenPool:      growthPoolOpener(t, conn4),
 			CursorKey:     key,
 		})
 		require.NoError(t, err4)
@@ -133,7 +179,7 @@ func TestGrowthFixture_BuildPrefixesParityAndFamilies(t *testing.T) {
 
 		if idx == 0 {
 			require.Error(t, CompareFreeOnlyParity(ctx, b2.Engine, b4.Engine, serve.Request{Query: ""}))
-			_, relErr := verifyBuiltReleaseRow(ctx, b4.pool, "20999999", 4, wantFamilies)
+			_, relErr := verifyBuiltReleaseRow(ctx, b4.pool, b4.ParserTable, "20999999", 4, wantFamilies)
 			require.Error(t, relErr)
 		}
 	}
@@ -158,12 +204,12 @@ func TestGrowthCorpus_RejectsDifferences(t *testing.T) {
 			conn2 := newGrowthTestDatabase(t, template, tc.name+"-r2")
 			conn4 := newGrowthTestDatabase(t, template, tc.name+"-r4")
 			b2, err2 := BuildGrowthPrefix(ctx, fixture, "base", GrowthBuildConfig{
-				WorkDir: t.TempDir(), Release: "20990101_1", RecipeVersion: 2, Conn: conn2, CursorKey: key,
+				WorkDir: t.TempDir(), Release: "20990101_1", RecipeVersion: 2, Conn: conn2, OpenPool: growthPoolOpener(t, conn2), CursorKey: key,
 			})
 			require.NoError(t, err2)
 			t.Cleanup(b2.Close)
 			b4, err4 := BuildGrowthPrefix(ctx, fixture, "base", GrowthBuildConfig{
-				WorkDir: t.TempDir(), Release: "20990101_2", RecipeVersion: 4, Conn: conn4, CursorKey: key,
+				WorkDir: t.TempDir(), Release: "20990101_2", RecipeVersion: 4, Conn: conn4, OpenPool: growthPoolOpener(t, conn4), CursorKey: key,
 			})
 			require.NoError(t, err4)
 			t.Cleanup(b4.Close)
@@ -187,8 +233,9 @@ func TestGrowthFixture_BuildRejectsForeignEmbedderOnSynthetic(t *testing.T) {
 		CursorKey:     []byte(strings.Repeat("g", 32)),
 		DocEmbedder:   doc,
 		QueryEmbedder: query,
+		OpenPool:      func(context.Context) (*pgxpool.Pool, error) { return nil, nil },
 	})
-	require.Error(t, err)
+	require.ErrorContains(t, err, "forbids external embedders")
 }
 
 func sortedProcessEnvironment() []string {
@@ -222,6 +269,7 @@ func TestGrowthBuild_LeavesProcessStateAndBuildsPrefixesTogether(t *testing.T) {
 				Release:       fmt.Sprintf("2099020%d_%d", i+1, 1),
 				RecipeVersion: 4,
 				Conn:          conns[i],
+				OpenPool:      growthPoolOpener(t, conns[i]),
 				CursorKey:     key,
 			})
 		}()
@@ -236,4 +284,60 @@ func TestGrowthBuild_LeavesProcessStateAndBuildsPrefixesTogether(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, wd, after)
 	require.Equal(t, env, sortedProcessEnvironment())
+}
+
+func growthStageDirectories(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	var stages []string
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), "growth-stage-") {
+			stages = append(stages, entry.Name())
+		}
+	}
+	return stages
+}
+
+func TestGrowthBuild_RemovesWorkspaceOnCloseAndOnError(t *testing.T) {
+	fixture, _, err := LoadEmbeddedGrowthFixture()
+	require.NoError(t, err)
+	template := testpg.NewBuilder(t)
+	key := []byte(strings.Repeat("g", 32))
+
+	work := t.TempDir()
+	closeConn := newGrowthTestDatabase(t, template, "stage-close")
+	opener := growthPoolOpener(t, closeConn)
+	var opens atomic.Int32
+	built, err := BuildGrowthPrefix(t.Context(), fixture, "base", GrowthBuildConfig{
+		WorkDir: work, Release: "20990301_1", RecipeVersion: 2, Conn: closeConn, CursorKey: key,
+		OpenPool: func(ctx context.Context) (*pgxpool.Pool, error) {
+			opens.Add(1)
+			return opener(ctx)
+		},
+	})
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, opens.Load(), int32(2))
+	require.Len(t, growthStageDirectories(t, work), 1)
+	built.Close()
+	require.Empty(t, growthStageDirectories(t, work))
+
+	failed := t.TempDir()
+	errorConn := newGrowthTestDatabase(t, template, "stage-error")
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err = BuildGrowthPrefix(ctx, fixture, "base", GrowthBuildConfig{
+		WorkDir: failed, Release: "20990302_1", RecipeVersion: 2, Conn: errorConn, OpenPool: growthPoolOpener(t, errorConn), CursorKey: key,
+	})
+	require.Error(t, err)
+	require.Empty(t, growthStageDirectories(t, failed))
+
+	refused := t.TempDir()
+	refusedConn := newGrowthTestDatabase(t, template, "stage-refused")
+	_, err = BuildGrowthPrefix(t.Context(), fixture, "base", GrowthBuildConfig{
+		WorkDir: refused, Release: "20990303_1", RecipeVersion: 2, Conn: refusedConn, CursorKey: key,
+		OpenPool: func(context.Context) (*pgxpool.Pool, error) { return nil, fmt.Errorf("pool refused") },
+	})
+	require.Error(t, err)
+	require.Empty(t, growthStageDirectories(t, refused))
 }

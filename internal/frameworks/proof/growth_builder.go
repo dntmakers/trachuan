@@ -13,11 +13,11 @@ import (
 	"slices"
 	"strings"
 
-	"danny.vn/trachuan/internal/builderurl"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/ocr"
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
+	"danny.vn/trachuan/internal/frameworks/releaserow"
 	"danny.vn/trachuan/internal/frameworks/serve"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/retrieval"
@@ -36,6 +36,7 @@ type GrowthBuildConfig struct {
 	DocEmbedder   build.Embedder
 	QueryEmbedder retrieval.Embedder
 	Tools         build.Config
+	OpenPool      func(context.Context) (*pgxpool.Pool, error)
 }
 
 type BuiltGrowthPrefix struct {
@@ -49,27 +50,28 @@ type BuiltGrowthPrefix struct {
 	Retrieval     steprecipe.Retrieval
 	Families      [][2]string
 	pool          *pgxpool.Pool
+	workspace     string
 }
 
 func (b *BuiltGrowthPrefix) Close() {
-	if b != nil && b.pool != nil {
-		b.pool.Close()
-		b.pool = nil
+	if b != nil && b.workspace != "" {
+		_ = os.RemoveAll(b.workspace)
+		b.workspace = ""
 	}
 }
 
-func BuildGrowthPrefix(ctx context.Context, fixture GrowthFixture, prefixName string, cfg GrowthBuildConfig) (*BuiltGrowthPrefix, error) {
-	if err := validateGrowthFixture(fixture); err != nil {
+func BuildGrowthPrefix(ctx context.Context, fixture GrowthFixture, prefixName string, cfg GrowthBuildConfig) (built *BuiltGrowthPrefix, err error) {
+	if err = validateGrowthFixture(fixture); err != nil {
 		return nil, fmt.Errorf("invalid growth fixture: %w", err)
 	}
 	prefix, ok := fixture.Prefix(prefixName)
 	if !ok {
-		return nil, fmt.Errorf("unknown growth prefix %q", prefixName)
+		return nil, errGrowthUnknownPrefix
 	}
 	if cfg.RecipeVersion != 2 && cfg.RecipeVersion != 4 {
 		return nil, fmt.Errorf("unsupported growth recipe version %d", cfg.RecipeVersion)
 	}
-	if cfg.WorkDir == "" || cfg.Release == "" || len(cfg.CursorKey) < 32 {
+	if cfg.WorkDir == "" || cfg.Release == "" || len(cfg.CursorKey) < 32 || cfg.OpenPool == nil {
 		return nil, fmt.Errorf("invalid growth build configuration")
 	}
 	docEmbedder, queryEmbedder, err := selectGrowthEmbedders(fixture, cfg)
@@ -83,6 +85,11 @@ func BuildGrowthPrefix(ctx context.Context, fixture GrowthFixture, prefixName st
 	if err != nil {
 		return nil, err
 	}
+	defer func() {
+		if err != nil {
+			_ = os.RemoveAll(workspace)
+		}
+	}()
 	parserTable, sourceFiles, err := GrowthParserTable(prefix.Editions)
 	if err != nil {
 		return nil, err
@@ -94,34 +101,34 @@ func BuildGrowthPrefix(ctx context.Context, fixture GrowthFixture, prefixName st
 	if err = runGrowthBuild(ctx, workspace, cfg, sourceDir, workDir, parserTable, docEmbedder, queryEmbedder); err != nil {
 		return nil, err
 	}
-	pool, err := growthPool(ctx, cfg.Conn)
+	pool, err := cfg.OpenPool(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("open growth pool: %w", err)
 	}
 	engine, err := serve.Open(ctx, pool, queryEmbedder, serve.Options{
 		ParserTable: parserTable,
 		CursorKey:   append([]byte(nil), cfg.CursorKey...),
 	})
 	if err != nil {
-		pool.Close()
 		return nil, fmt.Errorf("open growth engine: %w", err)
 	}
 	if engine.Release() != cfg.Release {
-		pool.Close()
-		return nil, fmt.Errorf("opened release %q does not match built release %q", engine.Release(), cfg.Release)
+		return nil, fmt.Errorf("opened release does not match built release")
 	}
 	var wantFamilies [][2]string
 	if cfg.RecipeVersion == 4 {
-		wantFamilies, err = fixture.ExpectedFamilies(prefixName)
-		if err != nil {
-			pool.Close()
+		if wantFamilies, err = fixture.ExpectedFamilies(prefixName); err != nil {
 			return nil, err
 		}
 	}
-	decoded, err := verifyBuiltReleaseRow(ctx, pool, cfg.Release, cfg.RecipeVersion, wantFamilies)
+	decoded, err := verifyBuiltReleaseRow(ctx, pool, parserTable, cfg.Release, cfg.RecipeVersion, wantFamilies)
 	if err != nil {
-		pool.Close()
 		return nil, err
+	}
+	if cfg.RecipeVersion == 4 && fixture.Embedder == GrowthEmbedderSynthetic {
+		if err = requireGrowthRetrievalGroups(decoded.Families); err != nil {
+			return nil, err
+		}
 	}
 	return &BuiltGrowthPrefix{
 		Fixture:       fixture.Name,
@@ -134,34 +141,19 @@ func BuildGrowthPrefix(ctx context.Context, fixture GrowthFixture, prefixName st
 		Retrieval:     decoded,
 		Families:      decoded.Families,
 		pool:          pool,
+		workspace:     workspace,
 	}, nil
 }
 
-func growthPool(ctx context.Context, conn *pgx.Conn) (*pgxpool.Pool, error) {
-	config, err := builderurl.PoolConfigFromConn(conn.Config())
+func verifyBuiltReleaseRow(ctx context.Context, pool *pgxpool.Pool, table parse.Table, expectedRelease string, expectedVersion int, expectedFamilies [][2]string) (steprecipe.Retrieval, error) {
+	row, err := releaserow.Read(ctx, pool, table, releaserow.Recipes)
 	if err != nil {
-		return nil, fmt.Errorf("growth pool configuration: %w", err)
-	}
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		return nil, fmt.Errorf("open growth pool: %w", err)
-	}
-	return pool, nil
-}
-
-func verifyBuiltReleaseRow(ctx context.Context, pool *pgxpool.Pool, expectedRelease string, expectedVersion int, expectedFamilies [][2]string) (steprecipe.Retrieval, error) {
-	var rel string
-	var rawRecipe []byte
-	if err := pool.QueryRow(ctx, `SELECT rel, retrieval_recipe FROM release`).Scan(&rel, &rawRecipe); err != nil {
 		return steprecipe.Retrieval{}, fmt.Errorf("read growth release row: %w", err)
 	}
-	if rel != expectedRelease {
-		return steprecipe.Retrieval{}, fmt.Errorf("release row %q does not match expected %q", rel, expectedRelease)
+	if row.Rel != expectedRelease {
+		return steprecipe.Retrieval{}, fmt.Errorf("release row does not match expected release")
 	}
-	decoded, err := steprecipe.DecodeRetrieval(rawRecipe)
-	if err != nil {
-		return steprecipe.Retrieval{}, fmt.Errorf("decode growth retrieval recipe: %w", err)
-	}
+	decoded := row.Index.Retrieval
 	if decoded.Version != expectedVersion || decoded.Status != "measured" {
 		return steprecipe.Retrieval{}, fmt.Errorf("unexpected growth retrieval recipe state")
 	}
@@ -343,28 +335,36 @@ func writeGrowthCalibrationFiles(root *os.Root, release string, calibration []Gr
 }
 
 func growthBuildConfig(workspace string, cfg GrowthBuildConfig, sourceDir, workDir string) build.Config {
-	out := cfg.Tools
-	out.SourceDir = sourceDir
-	out.WorkDir = workDir
-	out.RegistryPath = filepath.Join(workspace, "sources", "frameworks.yaml")
-	out.FloorsPath = filepath.Join(workspace, "sources", "frameworks-floors.yaml")
-	out.TempDir = filepath.Join(workDir, "tmp")
-	return out
+	tools := cfg.Tools
+	return build.Config{
+		SourceDir:     sourceDir,
+		WorkDir:       workDir,
+		RegistryPath:  filepath.Join(workspace, "sources", "frameworks.yaml"),
+		FloorsPath:    filepath.Join(workspace, "sources", "frameworks-floors.yaml"),
+		TempDir:       filepath.Join(workDir, "tmp"),
+		PgDumpPath:    tools.PgDumpPath,
+		PgDumpErr:     tools.PgDumpErr,
+		PgRestorePath: tools.PgRestorePath,
+		PgRestoreErr:  tools.PgRestoreErr,
+		PDFInfoPath:   tools.PDFInfoPath,
+		PDFInfoErr:    tools.PDFInfoErr,
+		PDFToPPMPath:  tools.PDFToPPMPath,
+		PDFToPPMErr:   tools.PDFToPPMErr,
+	}
 }
 
 func runGrowthBuild(ctx context.Context, workspace string, cfg GrowthBuildConfig, sourceDir, workDir string, table parse.Table, docEmbedder build.Embedder, queryEmbedder retrieval.Embedder) error {
 	calKey := append([]byte(nil), cfg.CursorKey...)
 	opener := func(ctx context.Context, conn *pgx.Conn) (build.CalibrationEngine, func(), error) {
-		pool, poolErr := growthPool(ctx, conn)
+		pool, poolErr := cfg.OpenPool(ctx)
 		if poolErr != nil {
 			return nil, nil, poolErr
 		}
 		engine, openErr := serve.Open(ctx, pool, queryEmbedder, serve.Options{ParserTable: table, CursorKey: calKey})
 		if openErr != nil {
-			pool.Close()
 			return nil, nil, openErr
 		}
-		return engine, pool.Close, nil
+		return engine, func() {}, nil
 	}
 	opts := build.RunOptions{
 		TrialRetrieval4: cfg.RecipeVersion == 4,

@@ -4,7 +4,7 @@ package proof
 
 import (
 	"embed"
-	"fmt"
+	"io/fs"
 	"slices"
 	"strings"
 
@@ -123,6 +123,14 @@ type GrowthPrefix struct {
 	Editions []GrowthEdition
 }
 
+func EmbeddedGrowthFS() fs.FS {
+	sub, err := fs.Sub(embeddedGrowthFS, "testdata")
+	if err != nil {
+		panic(err)
+	}
+	return sub
+}
+
 func EmbeddedGrowthFixtures() map[string][]byte {
 	data, err := embeddedGrowthFS.ReadFile("testdata/" + embeddedGrowthFixtureName)
 	if err != nil {
@@ -194,13 +202,13 @@ func (f GrowthFixture) Expectation(probeID, prefix, mode string) (GrowthProbeExp
 func (f GrowthFixture) ExpectedFamilies(prefix string) ([][2]string, error) {
 	p, ok := f.Prefix(prefix)
 	if !ok {
-		return nil, fmt.Errorf("unknown prefix %q", prefix)
+		return nil, errGrowthUnknownPrefix
 	}
 	byCode := map[string]string{}
 	for _, ed := range p.Editions {
 		family := steprecipe.RetrievalFamily(ed.Code, ed.CitationScheme == "cis-benchmark")
 		if prior, exists := byCode[ed.Code]; exists && prior != family {
-			return nil, fmt.Errorf("conflicting family for %s", ed.Code)
+			return nil, errGrowthConflictingFamily
 		}
 		byCode[ed.Code] = family
 	}

@@ -197,11 +197,7 @@ func resolveExecutable() (string, error) {
 	return resolved, nil
 }
 
-type emptyFS struct{}
-
-func (emptyFS) Open(string) (fs.File, error) { return nil, fs.ErrNotExist }
-
-func defaultFixtures() fs.FS { return emptyFS{} }
+func defaultFixtures() fs.FS { return EmbeddedGrowthFS() }
 
 func bindFixtures(fixtures fs.FS) (map[string]Member, error) {
 	if fixtures == nil {
