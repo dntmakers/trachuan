@@ -519,3 +519,69 @@ func TestSession_CancellationDropsOwnedDatabase(t *testing.T) {
 	require.False(t, f.exists(t, name))
 	require.NoError(t, session.Close())
 }
+
+func TestSession_WatcherFailureKeepsToolPostcheckBinding(t *testing.T) {
+	f := newDatabaseFixture(t)
+	session, err := Acquire(t.Context(), f.work, f.proof, f.cfg)
+	require.NoError(t, err)
+	var name, marker string
+	var toolErr error
+	restore := func() error {
+		var quoted string
+		if quoteErr := f.admin.QueryRow(context.Background(), `SELECT quote_literal($1::text)`, marker).Scan(&quoted); quoteErr != nil {
+			return quoteErr
+		}
+		_, commentErr := f.admin.Exec(context.Background(), `COMMENT ON DATABASE `+pgx.Identifier{name}.Sanitize()+` IS `+quoted)
+		return commentErr
+	}
+	err = session.WithDatabase(t.Context(), f.release, f.attempt, func(ctx context.Context, conn *pgx.Conn, resources *Resources) error {
+		if queryErr := conn.QueryRow(ctx, `SELECT current_database()`).Scan(&name); queryErr != nil {
+			return queryErr
+		}
+		if queryErr := f.admin.QueryRow(ctx, `SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname=$1`, name).Scan(&marker); queryErr != nil {
+			return queryErr
+		}
+		t.Cleanup(func() {
+			var exists bool
+			if existsErr := f.admin.QueryRow(context.Background(), `SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname=$1)`, name).Scan(&exists); existsErr != nil {
+				t.Error("check test database")
+				return
+			}
+			if exists && restore() != nil {
+				t.Error("restore test database marker")
+			}
+		})
+		toolErr = resources.WithTool(ctx, func(ctx context.Context, _ stagebuild.Config, _ string) error {
+			if _, changeErr := f.admin.Exec(ctx, `COMMENT ON DATABASE `+pgx.Identifier{name}.Sanitize()+` IS 'other'`); changeErr != nil {
+				return changeErr
+			}
+			var terminated int
+			if queryErr := f.admin.QueryRow(ctx, `SELECT count(*) FILTER (WHERE pg_catalog.pg_terminate_backend(a.pid)) FROM pg_catalog.pg_stat_activity a WHERE a.usename=$1 AND EXISTS(SELECT 1 FROM pg_catalog.pg_locks l WHERE l.pid=a.pid AND l.locktype='advisory' AND l.granted)`, mustBuilderRole(t, f.cfg.BuilderURL)).Scan(&terminated); queryErr != nil {
+				return queryErr
+			}
+			if terminated != 1 {
+				return errors.New("lock holder not terminated")
+			}
+			<-ctx.Done()
+			return ctx.Err()
+		})
+		return toolErr
+	})
+	require.ErrorIs(t, toolErr, context.Canceled)
+	require.ErrorIs(t, toolErr, ErrBinding)
+	require.ErrorContains(t, err, "build lock connection lost")
+	require.ErrorIs(t, err, ErrBinding)
+	require.ErrorIs(t, err, ErrCleanup)
+	require.True(t, f.exists(t, name))
+	require.ErrorIs(t, session.Close(), ErrCleanup)
+	j, err := openJournal(f.work, f.proof)
+	require.NoError(t, err)
+	entries, err := j.entries()
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	require.Equal(t, name, entries[0].Name)
+	require.NoError(t, j.close())
+	require.NoError(t, restore())
+	require.NoError(t, Drain(t.Context(), f.work, f.proof, f.cfg))
+	require.False(t, f.exists(t, name))
+}

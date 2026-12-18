@@ -4,6 +4,7 @@ package build
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -81,16 +82,23 @@ func TestDropTemporaryDatabase_HoldsNameLock(t *testing.T) {
 	admin, cfg, name := offlineFixture(t)
 	ctx := testwait.Context(t, t.Context())
 	require.NoError(t, writeMarker(ctx, admin, name, "expected"))
-	_, err := admin.Exec(ctx, `SELECT pg_catalog.pg_advisory_lock($1)`, advisoryKey(name))
-	require.NoError(t, err)
+	release := holdNameLock(t, admin, name)
+	dropCtx, cancelDrop := context.WithCancel(ctx)
 	done := make(chan error, 1)
-	go func() { done <- DropTemporaryDatabase(ctx, cfg, name, "expected") }()
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		done <- DropTemporaryDatabase(dropCtx, cfg, name, "expected")
+	}()
+	t.Cleanup(func() {
+		cancelDrop()
+		<-finished
+	})
 	waitForNameLock(ctx, t, admin, done, name)
 	var exists bool
 	require.NoError(t, admin.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname=$1)`, name).Scan(&exists))
 	require.True(t, exists)
-	_, err = admin.Exec(ctx, `SELECT pg_catalog.pg_advisory_unlock($1)`, advisoryKey(name))
-	require.NoError(t, err)
+	require.NoError(t, release())
 	require.NoError(t, <-done)
 	require.NoError(t, admin.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname=$1)`, name).Scan(&exists))
 	require.False(t, exists)
@@ -113,27 +121,63 @@ func reservedTemporaryDatabase(t *testing.T, admin *pgx.Conn, cfg Config, cluste
 	return name, marker
 }
 
+func holdNameLock(t *testing.T, admin *pgx.Conn, name string) func() error {
+	t.Helper()
+	_, err := admin.Exec(t.Context(), `SELECT pg_catalog.pg_advisory_lock($1)`, advisoryKey(name))
+	require.NoError(t, err)
+	var once sync.Once
+	var result error
+	release := func() error {
+		once.Do(func() {
+			if admin.IsClosed() {
+				return
+			}
+			_, result = admin.Exec(context.Background(), `SELECT pg_catalog.pg_advisory_unlock($1)`, advisoryKey(name))
+		})
+		return result
+	}
+	t.Cleanup(func() {
+		if err := release(); err != nil {
+			t.Errorf("release name lock: %v", err)
+		}
+	})
+	return release
+}
+
 func TestCreateTemporaryDatabase_HoldsNameLock(t *testing.T) {
 	admin, cfg, _ := offlineFixture(t)
 	ctx := testwait.Context(t, t.Context())
 	cluster, err := DatabaseClusterID(ctx, cfg)
 	require.NoError(t, err)
 	name, marker := reservedTemporaryDatabase(t, admin, cfg, cluster)
-	_, err = admin.Exec(ctx, `SELECT pg_catalog.pg_advisory_lock($1)`, advisoryKey(name))
-	require.NoError(t, err)
+	release := holdNameLock(t, admin, name)
+	createCtx, cancelCreate := context.WithCancel(ctx)
 	done := make(chan error, 1)
+	finished := make(chan struct{})
 	go func() {
-		_, createErr := CreateTemporaryDatabase(ctx, cfg, name, marker, cluster, func(context.Context, *pgx.Conn) error { return nil })
+		defer close(finished)
+		_, createErr := CreateTemporaryDatabase(createCtx, cfg, name, marker, cluster, func(context.Context, *pgx.Conn) error { return nil })
 		done <- createErr
 	}()
+	t.Cleanup(func() {
+		cancelCreate()
+		<-finished
+	})
 	waitForNameLock(ctx, t, admin, done, name)
 	var exists bool
 	require.NoError(t, admin.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname=$1)`, name).Scan(&exists))
 	require.False(t, exists)
-	_, err = admin.Exec(ctx, `SELECT pg_catalog.pg_advisory_unlock($1)`, advisoryKey(name))
-	require.NoError(t, err)
+	require.NoError(t, release())
 	require.NoError(t, <-done)
 	require.NoError(t, DropTemporaryDatabase(ctx, cfg, name, marker, cluster))
 	require.NoError(t, admin.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname=$1)`, name).Scan(&exists))
 	require.False(t, exists)
+}
+
+func TestReservedTemporaryDatabase_TeardownAfterEarlyExit(t *testing.T) {
+	admin, cfg, _ := offlineFixture(t)
+	cluster, err := DatabaseClusterID(testwait.Context(t, t.Context()), cfg)
+	require.NoError(t, err)
+	name, _ := reservedTemporaryDatabase(t, admin, cfg, cluster)
+	holdNameLock(t, admin, name)
 }

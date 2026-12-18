@@ -7,6 +7,7 @@ import (
 	"errors"
 	"go/ast"
 	"go/parser"
+	"go/scanner"
 	"go/token"
 	"io"
 	"io/fs"
@@ -97,7 +98,7 @@ func TestProofNames_CannotBeRenamedByRepository(t *testing.T) {
 			return readErr
 		}
 		kinds[kind]++
-		matches := findRename.FindAllIndex(data, -1)
+		matches := renameMatches(findRename, kind, data)
 		if kind != "go" {
 			for range matches {
 				sites = append(sites, rel)
@@ -193,4 +194,67 @@ func renamePatterns(t *testing.T, file *ast.File) []string {
 		})
 	}
 	return patterns
+}
+
+func renameMatches(findRename *regexp.Regexp, kind string, data []byte) [][]int {
+	if kind != "go" {
+		return findRename.FindAllIndex(data, -1)
+	}
+	fset := token.NewFileSet()
+	file := fset.AddFile("", -1, len(data))
+	var scan scanner.Scanner
+	scan.Init(file, data, nil, 0)
+	var literals, matches [][]int
+	for {
+		pos, tok, literal := scan.Scan()
+		if tok == token.EOF {
+			break
+		}
+		if tok != token.STRING {
+			continue
+		}
+		start := file.Offset(pos)
+		span := []int{start, start + len(literal)}
+		literals = append(literals, span)
+		decoded, err := strconv.Unquote(literal)
+		if err != nil {
+			decoded = literal
+		}
+		for range findRename.FindAllStringIndex(decoded, -1) {
+			matches = append(matches, span)
+		}
+	}
+	for _, match := range findRename.FindAllIndex(data, -1) {
+		inside := false
+		for _, span := range literals {
+			inside = inside || (span[0] <= match[0] && match[0] < span[1])
+		}
+		if !inside {
+			matches = append(matches, match)
+		}
+	}
+	return matches
+}
+
+func TestRenameMatches_DecodesGoStrings(t *testing.T) {
+	findRename := regexp.MustCompile(`(?i)\brename\s+to\b`)
+	for _, tc := range []struct {
+		name, source string
+		want         int
+	}{
+		{"tab", `var q = "ALTER DATABASE x RENAME\tTO y"`, 1},
+		{"hex", `var q = "ALTER DATABASE x RENAME\x20TO y"`, 1},
+		{"newline", `var q = "ALTER DATABASE x RENAME\nTO y"`, 1},
+		{"raw", "var q = `ALTER DATABASE x RENAME TO y`", 1},
+		{"interpreted", `var q = "ALTER DATABASE x RENAME TO y"`, 1},
+		{"twice", `var q = "ALTER DATABASE x RENAME TO y; ALTER DATABASE y RENAME\tTO z"`, 2},
+		{"comment", "// ALTER DATABASE x RENAME TO y\nvar q = 1", 1},
+		{"rune", `var q = 'r'`, 0},
+		{"unrelated", `var q = "RENAME x TO y"`, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := []byte("package p\n" + tc.source + "\n")
+			require.Len(t, renameMatches(findRename, "go", data), tc.want)
+		})
+	}
 }

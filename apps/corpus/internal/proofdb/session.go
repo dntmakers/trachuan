@@ -171,6 +171,9 @@ func (s *Session) WithDatabase(ctx context.Context, rel, attempt string, use fun
 	defer s.active.Done()
 	var created, closerFailed, toolFailed bool
 	defer func() {
+		if toolFailed {
+			result = errors.Join(result, ErrBinding)
+		}
 		if !created || closerFailed || toolFailed {
 			result = errors.Join(result, ErrCleanup)
 			return
@@ -201,9 +204,6 @@ func (s *Session) WithDatabase(ctx context.Context, rel, attempt string, use fun
 			resources.mu.Lock()
 			toolFailed = resources.toolFailed
 			resources.mu.Unlock()
-			if toolFailed {
-				result = errors.Join(result, ErrBinding)
-			}
 		}()
 		return use(ctx, conn, &resources)
 	})
