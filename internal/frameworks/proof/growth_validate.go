@@ -3,7 +3,6 @@
 package proof
 
 import (
-	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -74,7 +73,7 @@ func validateGrowthPrefixes(f GrowthFixture, editionsByID map[string]GrowthEditi
 			current = append(current, step.Add...)
 			vp, prefixErr := buildPrefix(current)
 			if prefixErr != nil {
-				return nil, fmt.Errorf("growth prefix: %w", prefixErr)
+				return nil, growthWrap("growth prefix", prefixErr)
 			}
 			prefixes[step.Prefix] = vp
 		}
@@ -102,7 +101,7 @@ func validateGrowthCalibration(cases []GrowthCalibrationCase, base validatedPref
 		}
 		questions[nq] = true
 		if err := validateVectorWeights(c.Vector, synthetic, dims); err != nil {
-			return nil, nil, fmt.Errorf("growth calibration vector: %w", err)
+			return nil, nil, growthWrap("growth calibration vector", err)
 		}
 		if c.Negative {
 			if c.Code != "" || c.Version != "" || c.Citation != "" {
@@ -160,7 +159,7 @@ func validateGrowthProbes(probes []GrowthProbe, prefixes map[string]validatedPre
 			return nil, err
 		}
 		if err := validateVectorWeights(p.Vector, synthetic, dims); err != nil {
-			return nil, fmt.Errorf("growth probe vector: %w", err)
+			return nil, growthWrap("growth probe vector", err)
 		}
 		if prior, exists := queryVectors[p.Question]; exists && !equalVectorWeights(prior, p.Vector) {
 			return nil, errGrowthConflictingSyntheticVectorForRepeatedQuestion

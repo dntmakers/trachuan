@@ -21,7 +21,7 @@ func CompareFreeOnlyParity(ctx context.Context, two, four *serve.Engine, req ser
 		res2, err2 := two.Search(ctx, req2, caller)
 		res4, err4 := four.Search(ctx, req4, caller)
 		if err2 != nil || err4 != nil {
-			return fmt.Errorf("growth parity search failed: %w", errors.Join(err2, err4))
+			return growthWrap("growth parity search failed", errors.Join(err2, err4))
 		}
 		if res2.Abstain != res4.Abstain || res2.Reason != res4.Reason || res2.Message != res4.Message || res2.AccessUnavailable != res4.AccessUnavailable {
 			return errGrowthParityDecision

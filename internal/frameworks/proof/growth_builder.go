@@ -62,7 +62,7 @@ func (b *BuiltGrowthPrefix) Close() {
 
 func BuildGrowthPrefix(ctx context.Context, fixture GrowthFixture, prefixName string, cfg GrowthBuildConfig) (built *BuiltGrowthPrefix, err error) {
 	if err = validateGrowthFixture(fixture); err != nil {
-		return nil, fmt.Errorf("invalid growth fixture: %w", err)
+		return nil, growthWrap("invalid growth fixture", err)
 	}
 	prefix, ok := fixture.Prefix(prefixName)
 	if !ok {
@@ -103,14 +103,14 @@ func BuildGrowthPrefix(ctx context.Context, fixture GrowthFixture, prefixName st
 	}
 	pool, err := cfg.OpenPool(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("open growth pool: %w", err)
+		return nil, growthWrap("open growth pool", err)
 	}
 	engine, err := serve.Open(ctx, pool, queryEmbedder, serve.Options{
 		ParserTable: parserTable,
 		CursorKey:   append([]byte(nil), cfg.CursorKey...),
 	})
 	if err != nil {
-		return nil, fmt.Errorf("open growth engine: %w", err)
+		return nil, growthWrap("open growth engine", err)
 	}
 	if engine.Release() != cfg.Release {
 		return nil, fmt.Errorf("opened release does not match built release")
@@ -148,7 +148,7 @@ func BuildGrowthPrefix(ctx context.Context, fixture GrowthFixture, prefixName st
 func verifyBuiltReleaseRow(ctx context.Context, pool *pgxpool.Pool, table parse.Table, expectedRelease string, expectedVersion int, expectedFamilies [][2]string) (steprecipe.Retrieval, error) {
 	row, err := releaserow.Read(ctx, pool, table, releaserow.Recipes)
 	if err != nil {
-		return steprecipe.Retrieval{}, fmt.Errorf("read growth release row: %w", err)
+		return steprecipe.Retrieval{}, growthWrap("read growth release row", err)
 	}
 	if row.Rel != expectedRelease {
 		return steprecipe.Retrieval{}, fmt.Errorf("release row does not match expected release")
@@ -179,14 +179,14 @@ func selectGrowthEmbedders(fixture GrowthFixture, cfg GrowthBuildConfig) (build.
 func checkedNonSymlinkDir(dir string) (string, error) {
 	info, err := os.Lstat(dir)
 	if err != nil {
-		return "", fmt.Errorf("inspect growth directory: %w", err)
+		return "", growthWrap("inspect growth directory", err)
 	}
 	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
 		return "", fmt.Errorf("growth directory must be a real directory")
 	}
 	checked, err := build.CheckedDirectory(dir)
 	if err != nil {
-		return "", fmt.Errorf("check growth directory: %w", err)
+		return "", growthWrap("check growth directory", err)
 	}
 	return checked, nil
 }
@@ -198,10 +198,10 @@ func createPrivateGrowthWorkspace(parent string) (string, error) {
 	}
 	workspace, err := os.MkdirTemp(checkedParent, "growth-stage-*")
 	if err != nil {
-		return "", fmt.Errorf("create private growth workspace: %w", err)
+		return "", growthWrap("create private growth workspace", err)
 	}
 	if err = os.Chmod(workspace, 0700); err != nil {
-		return "", fmt.Errorf("protect private growth workspace: %w", err)
+		return "", growthWrap("protect private growth workspace", err)
 	}
 	return checkedNonSymlinkDir(workspace)
 }
@@ -209,14 +209,14 @@ func createPrivateGrowthWorkspace(parent string) (string, error) {
 func writeExclusiveNoFollow(root *os.Root, relPath string, data []byte) error {
 	f, err := root.OpenFile(relPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL|unix.O_NOFOLLOW, 0600)
 	if err != nil {
-		return fmt.Errorf("stage growth file: %w", growthCause(err))
+		return growthWrap("stage growth file", err)
 	}
 	if _, err = f.Write(data); err != nil {
 		_ = f.Close()
-		return fmt.Errorf("write growth file: %w", growthCause(err))
+		return growthWrap("write growth file", err)
 	}
 	if err = f.Close(); err != nil {
-		return fmt.Errorf("close growth file: %w", growthCause(err))
+		return growthWrap("close growth file", err)
 	}
 	return nil
 }
@@ -228,19 +228,19 @@ func stageGrowthWorkspace(rootDir, release string, editions []GrowthEdition, sou
 	}
 	root, err := os.OpenRoot(checkedRoot)
 	if err != nil {
-		return "", "", fmt.Errorf("open growth root: %w", err)
+		return "", "", growthWrap("open growth root", err)
 	}
 	defer func() { _ = root.Close() }()
 	for _, dir := range []string{"source", "source/trachuan", "work", "sources"} {
 		if err = root.Mkdir(dir, 0700); err != nil {
-			return "", "", fmt.Errorf("create growth directory: %w", growthCause(err))
+			return "", "", growthWrap("create growth directory", err)
 		}
 	}
 	reg := registry.Registry{Frameworks: make([]registry.Framework, 0, len(editions))}
 	var titleBuf bytes.Buffer
 	titleWriter := csv.NewWriter(&titleBuf)
 	if err = titleWriter.Write([]string{"code", "version", "citation", "title"}); err != nil {
-		return "", "", fmt.Errorf("write titles header: %w", err)
+		return "", "", growthWrap("write titles header", err)
 	}
 	for _, ed := range editions {
 		name := growthSourceFileName(ed)
@@ -278,20 +278,20 @@ func stageGrowthWorkspace(rootDir, release string, editions []GrowthEdition, sou
 		reg.Frameworks = append(reg.Frameworks, fw)
 		for _, c := range ed.Controls {
 			if err = titleWriter.Write([]string{ed.Code, ed.Version, c.Citation, c.Title}); err != nil {
-				return "", "", fmt.Errorf("write title row: %w", err)
+				return "", "", growthWrap("write title row", err)
 			}
 		}
 	}
 	titleWriter.Flush()
 	if err = titleWriter.Error(); err != nil {
-		return "", "", fmt.Errorf("flush titles csv: %w", err)
+		return "", "", growthWrap("flush titles csv", err)
 	}
 	regRaw, err := yaml.Marshal(reg)
 	if err != nil {
-		return "", "", fmt.Errorf("encode growth registry: %w", err)
+		return "", "", growthWrap("encode growth registry", err)
 	}
 	if _, err = registry.ParseWithTable(bytes.NewReader(regRaw), table); err != nil {
-		return "", "", fmt.Errorf("validate growth registry: %w", err)
+		return "", "", growthWrap("validate growth registry", err)
 	}
 	if err = writeExclusiveNoFollow(root, "sources/frameworks.yaml", regRaw); err != nil {
 		return "", "", err
@@ -309,7 +309,7 @@ func writeGrowthCalibrationFiles(root *os.Root, release string, calibration []Gr
 	var csvBuf bytes.Buffer
 	w := csv.NewWriter(&csvBuf)
 	if err := w.Write([]string{"id", "question", "framework_code", "version_label", "citation_norm", "expect_abstain", "notes", "adjudication", "reason", "expect_fail"}); err != nil {
-		return fmt.Errorf("write calibration header: %w", err)
+		return growthWrap("write calibration header", err)
 	}
 	ids := make([]string, 0, len(calibration))
 	for _, c := range calibration {
@@ -319,12 +319,12 @@ func writeGrowthCalibrationFiles(root *os.Root, release string, calibration []Gr
 			row = []string{c.ID, c.Question, "absent", "", "", "true", "", "accepted", "invented calibration", "false"}
 		}
 		if err := w.Write(row); err != nil {
-			return fmt.Errorf("write calibration row: %w", err)
+			return growthWrap("write calibration row", err)
 		}
 	}
 	w.Flush()
 	if err := w.Error(); err != nil {
-		return fmt.Errorf("flush calibration csv: %w", err)
+		return growthWrap("flush calibration csv", err)
 	}
 	csvBytes := csvBuf.Bytes()
 	if err := writeExclusiveNoFollow(root, "source/trachuan/golden.csv", csvBytes); err != nil {
@@ -374,7 +374,7 @@ func runGrowthBuild(ctx context.Context, workspace string, cfg GrowthBuildConfig
 	}
 	buildCfg := growthBuildConfig(workspace, cfg, sourceDir, workDir)
 	if err := build.ProofBuildFixture(ctx, cfg.Release, buildCfg, cfg.Conn, docEmbedder, opts, opener); err != nil {
-		return fmt.Errorf("build growth prefix: %w", err)
+		return growthWrap("build growth prefix", err)
 	}
 	return nil
 }

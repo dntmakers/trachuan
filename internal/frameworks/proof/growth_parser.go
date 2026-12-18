@@ -84,7 +84,7 @@ func GrowthParserTable(editions []GrowthEdition) (parse.Table, map[string][]byte
 		files[name] = raw
 	}
 	if err := table.Validate(); err != nil {
-		return nil, nil, fmt.Errorf("validate growth parser table: %w", err)
+		return nil, nil, growthWrap("validate growth parser table", err)
 	}
 	return table, files, nil
 }
@@ -99,7 +99,7 @@ func customCISParserFunc(expectedSHA string) func(parse.PDFInputs, string, *int)
 		}
 		var payload growthCISPayload
 		if err := json.Unmarshal([]byte(in.Layout[0]), &payload); err != nil {
-			return nil, fmt.Errorf("decode synthetic CIS payload: %w", err)
+			return nil, growthWrap("decode synthetic CIS payload", err)
 		}
 		nodes := make([]parse.Node, 0, len(payload.Controls))
 		byCitation := make(map[string]int, len(payload.Controls))
@@ -130,7 +130,7 @@ func customCISParserFunc(expectedSHA string) func(parse.PDFInputs, string, *int)
 		}
 		result := &parse.Result{Nodes: nodes}
 		if err := parse.ValidateCount(result, expected); err != nil {
-			return nil, err
+			return nil, growthWrap("synthetic CIS count mismatch", err)
 		}
 		return result, nil
 	}
@@ -154,7 +154,7 @@ func encodeCISSource(ed GrowthEdition) ([]byte, error) {
 	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
-		return nil, fmt.Errorf("encode synthetic CIS source: %w", err)
+		return nil, growthWrap("encode synthetic CIS source", err)
 	}
 	return raw, nil
 }
@@ -237,7 +237,7 @@ func encodeOSCALCatalog(ed GrowthEdition) ([]byte, error) {
 	doc.Catalog.Groups = groups
 	raw, err := json.Marshal(doc)
 	if err != nil {
-		return nil, fmt.Errorf("encode oscal catalog: %w", err)
+		return nil, growthWrap("encode oscal catalog", err)
 	}
 	return raw, nil
 }

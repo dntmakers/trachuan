@@ -3,6 +3,7 @@
 package proof
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -340,4 +341,19 @@ func TestGrowthBuild_RemovesWorkspaceOnCloseAndOnError(t *testing.T) {
 	})
 	require.Error(t, err)
 	require.Empty(t, growthStageDirectories(t, refused))
+}
+
+func TestGrowthBuild_RejectsUngroupedFamiliesAtRecipe4(t *testing.T) {
+	_, raw, err := LoadEmbeddedGrowthFixture()
+	require.NoError(t, err)
+	variant, err := DecodeGrowthFixture(bytes.ReplaceAll(raw, []byte("cisbench"), []byte("cisbnch")), GrowthEmbedderSynthetic)
+	require.NoError(t, err)
+	template := testpg.NewBuilder(t)
+	conn := newGrowthTestDatabase(t, template, "ungrouped")
+	work := t.TempDir()
+	_, err = BuildGrowthPrefix(t.Context(), variant, "base", GrowthBuildConfig{
+		WorkDir: work, Release: "20990401_1", RecipeVersion: 4, Conn: conn, OpenPool: growthPoolOpener(t, conn), CursorKey: []byte(strings.Repeat("g", 32)),
+	})
+	require.ErrorIs(t, err, errGrowthRetrievalGroups)
+	require.Empty(t, growthStageDirectories(t, work))
 }

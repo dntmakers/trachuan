@@ -51,7 +51,7 @@ func NewGrowthEmbedders(f GrowthFixture) (build.Embedder, retrieval.Embedder, er
 		for _, c := range ed.Controls {
 			vec, err := expandUnitVector(c.Vector, docDims)
 			if err != nil {
-				return nil, nil, fmt.Errorf("growth control vector: %w", err)
+				return nil, nil, growthWrap("growth control vector", err)
 			}
 			controls[growthControlKey{ed.Code, ed.Version, c.Citation}] = vec
 		}
@@ -60,14 +60,14 @@ func NewGrowthEmbedders(f GrowthFixture) (build.Embedder, retrieval.Embedder, er
 	for _, c := range f.CalibrationCases {
 		vec, err := expandUnitVector(c.Vector, queryDims)
 		if err != nil {
-			return nil, nil, fmt.Errorf("growth calibration vector: %w", err)
+			return nil, nil, growthWrap("growth calibration vector", err)
 		}
 		queries[c.Question] = vec
 	}
 	for _, p := range f.Probes {
 		vec, err := expandUnitVector(p.Vector, queryDims)
 		if err != nil {
-			return nil, nil, fmt.Errorf("growth probe vector: %w", err)
+			return nil, nil, growthWrap("growth probe vector", err)
 		}
 		if prior, exists := queries[p.Question]; exists && !equalFloat32Slice(prior, vec) {
 			return nil, nil, errGrowthConflictingQueryVector
@@ -163,7 +163,7 @@ func (e growthDocEmbedder) Build(_ context.Context, key string, chunks []build.C
 	}
 	raw, err := json.Marshal(index)
 	if err != nil {
-		return build.EmbedResult{}, fmt.Errorf("encode growth vector index: %w", err)
+		return build.EmbedResult{}, growthWrap("encode growth vector index", err)
 	}
 	return build.EmbedResult{Index: raw, Vectors: vectors, Rows: len(chunks)}, nil
 }

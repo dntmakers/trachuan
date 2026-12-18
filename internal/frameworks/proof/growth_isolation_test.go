@@ -18,7 +18,8 @@ func TestGrowthBuild_UsesExplicitConfigurationAndNoDumpPath(t *testing.T) {
 	files, err := filepath.Glob("growth_*.go")
 	require.NoError(t, err)
 	require.NotEmpty(t, files)
-	forbiddenCalls := map[string]bool{"os.Chdir": true, "os.Setenv": true, "os.Unsetenv": true, "os.Getwd": true, "build.RunWithOptions": true}
+	forbiddenCalls := map[string]bool{"os.Chdir": true, "os.Setenv": true, "os.Unsetenv": true, "os.Getwd": true, "build.RunWithOptions": true,
+		"pgxpool.New": true, "pgxpool.NewWithConfig": true, "pgx.Connect": true, "pgx.ConnectConfig": true}
 	forbiddenNames := map[string]bool{"DumpPath": true, "DatabaseRequest": true}
 	fset := token.NewFileSet()
 	for _, name := range files {
@@ -73,7 +74,7 @@ func TestGrowthErrors_FormatStringsCarryNoValueVerbs(t *testing.T) {
 	files, err := filepath.Glob("growth_*.go")
 	require.NoError(t, err)
 	require.NotEmpty(t, files)
-	verb := regexp.MustCompile(`%[^%w]`)
+	verb := regexp.MustCompile(`%`)
 	fset := token.NewFileSet()
 	for _, name := range files {
 		if strings.HasSuffix(name, "_test.go") {
@@ -99,7 +100,7 @@ func TestGrowthErrors_FormatStringsCarryNoValueVerbs(t *testing.T) {
 				return true
 			}
 			if verb.MatchString(strings.ReplaceAll(lit.Value, "%%", "")) {
-				t.Errorf("%s: fmt.Errorf format carries a value verb", fset.Position(call.Pos()))
+				t.Errorf("%s: fmt.Errorf format carries a verb; wrap causes with growthWrap", fset.Position(call.Pos()))
 			}
 			return true
 		})

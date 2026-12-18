@@ -7,7 +7,9 @@ import (
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -127,3 +129,29 @@ func TestGrowthBuildPath_FileStagingErrorsNeverEchoInputValues(t *testing.T) {
 func parsePDFInputs(layout string) parse.PDFInputs { return parse.PDFInputs{Layout: []string{layout}} }
 
 func openGrowthTestRoot(dir string) (*os.Root, error) { return os.OpenRoot(dir) }
+
+func TestGrowthBuildPath_ForeignCausesNeverEchoInputValues(t *testing.T) {
+	t.Run("registry refuses alias", func(t *testing.T) {
+		editions := []GrowthEdition{{
+			ID: "a", Code: "fw-a", Version: "1", Name: "Invented", Publisher: "Invented", Language: "en", Access: "free",
+			LicenseKind: "public-domain", LicenseURL: "https://example.invalid/license", Released: "2099-01-01", Ordinal: 1,
+			Aliases: []string{buildMarker, buildMarker}, CitationScheme: "oscal-catalog", ParserID: "nist-oscal-800-53", ParserRevision: "1",
+			Controls: []GrowthControl{
+				{Citation: "A", Kind: "family", PublisherTitle: "Family", Title: "Family", Status: "active"},
+				{Citation: "A-1", Kind: "control", Parent: "A", PublisherTitle: "Control", Title: "Control", Status: "active"},
+			},
+		}}
+		table, files, err := GrowthParserTable(editions)
+		require.NoError(t, err)
+		_, _, err = stageGrowthWorkspace(t.TempDir(), "20990101", editions, files, nil, table)
+		requireNoMarker(t, err)
+		var wrapped *growthError
+		require.ErrorAs(t, err, &wrapped)
+		require.Contains(t, wrapped.Unwrap().Error(), buildMarker)
+	})
+	t.Run("work directory path", func(t *testing.T) {
+		_, err := createPrivateGrowthWorkspace(filepath.Join(t.TempDir(), buildMarker))
+		requireNoMarker(t, err)
+		require.ErrorIs(t, err, fs.ErrNotExist)
+	})
+}

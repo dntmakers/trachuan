@@ -2,10 +2,7 @@
 
 package proof
 
-import (
-	"errors"
-	"io/fs"
-)
+import "errors"
 
 var (
 	errGrowthInvalidExpectedEmbedder                               = errors.New("invalid expected embedder")
@@ -127,10 +124,15 @@ var (
 	errGrowthDecode                                                = errors.New("growth fixture has an invalid structure")
 )
 
-func growthCause(err error) error {
-	var pathErr *fs.PathError
-	if errors.As(err, &pathErr) {
-		return pathErr.Err
-	}
-	return err
+type growthError struct {
+	message string
+	cause   error
+}
+
+func (e *growthError) Error() string { return e.message }
+
+func (e *growthError) Unwrap() error { return e.cause }
+
+func growthWrap(message string, cause error) error {
+	return &growthError{message: message, cause: cause}
 }

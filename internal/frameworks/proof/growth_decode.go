@@ -293,7 +293,7 @@ func validateEditionControls(ed GrowthEdition, validator businesskey.Validator, 
 			return nil, errGrowthInvalidCISKind
 		}
 		if err := validateVectorWeights(c.Vector, synthetic, dims); err != nil {
-			return nil, fmt.Errorf("growth control vector: %w", err)
+			return nil, growthWrap("growth control vector", err)
 		}
 		byCitation[c.Citation] = c
 	}
