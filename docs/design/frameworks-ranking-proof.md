@@ -101,8 +101,7 @@ digest and recipe version, replacing the current
 [presence test](../../internal/frameworks/build/build_reader.go). Require
 [validate_release](../../deploy/github/frameworks_release.py) to reject the key
 on upload and signing even with a passing report. Removing it breaks the report
-hash binding. Test direct export, copied objects, mode edits and unchanged
-ordinary 2.
+hash binding. Test direct export, copies, mode edits and unchanged ordinary 2.
 
 Stage these private inputs before `freeze`. Repeat `--pool` once per pool, with
 the baseline release first and trial release second.
@@ -168,36 +167,29 @@ only for verification. Never resume one under a different runtime.
 Verify signed report and build hashes, quality, release and dump size and hash
 against the signed manifest. Reuse
 [checked restore](../../apps/corpus/internal/cli/frameworks_evaluate.go) with
-dump checks before and after. The ordinary `_eval` database persists. For proofs
-use
-[WithTemporaryDatabase](../../apps/corpus/internal/stage/build/offline_restore.go)
-for build, base restore, replay, fixtures, holdout and mutation copies. Use
-isolated proof names and exact ownership markers binding work root, proof,
-release and attempt. Never replace a live, ordinary build or evaluation
-database.
+dump checks before and after. The ordinary `_eval` database persists. Proofs
+create build, base restore, replay, fixture, holdout and mutation databases only
+through the create-only and drop-only
+[offline helpers](../../apps/corpus/internal/stage/build/offline_restore.go),
+never replacing any existing database. Use isolated proof names and exact
+markers binding work root, proof, release, attempt and a per-entry nonce.
 
-Record each intended database and marker in a private atomic `cleanup/` journal
-before creation. Use `frameworks_proof_<id>_<n>` with a unique integer slot per
-database. Close engines and pools, then drop owned databases under their
-advisory locks on success, error and cancellation. Verify owner and exact
-marker. On restart drain outstanding entries under the proof lock before
-validating stages, even for an abandoned run via `check`. Reconstruct allowed
-names and markers from the proof identity and refuse any other cleanup target.
-Missing databases clear their entries. Foreign or unmarked databases stay
-untouched and block completion. Fail `cleanup` on outstanding work. Compare
-[the restored row](frameworks-release-row.md#one-release-row-reader), schema,
-counts, recipes and regenerated identity against the signed projection or the
-validated local build. Fail `binding`, `restore` or `cleanup` on error.
+Create, track and drop proof databases as
+[proof databases](frameworks-ranking-proof-cases.md#proof-databases) says.
+Compare [the restored row](frameworks-release-row.md#one-release-row-reader),
+schema, counts, recipes and regenerated identity against the signed projection
+or the validated local build. Fail `binding`, `restore` or `cleanup` on error.
 
 Write `run/pools.jsonl` per release with bindings, membership, runtime deltas
 and ordered hashes by stable key. Compare signed to base, recorded to rebuilt,
-within pool and across every inclusion. Match version metadata, access, relative
-order, controls by exact handle (including text, hierarchy and order), chunks by
-handle, index and within-control ordinal (public zero), content, input hash,
-token count, raw postings and every stored float32 vector bit. Ignore database
-IDs. Reject any missing, duplicate or changed old record or undeclared entrant
-(`membership`, `control`, `chunk`, `vector`). A runtime change never excuses
-vector drift. Rebuild with the frozen pair.
+within pool and across every inclusion, every corpus table without database IDs:
+version metadata, source files, quality gaps, access and relative order
+(`membership`); controls by exact handle with text, hierarchy and order, and
+mappings with evidence and law bases (`control`); chunks by handle, index and
+within-control ordinal (public zero), content, input hash, token count and raw
+postings (`chunk`); every stored float32 vector bit (`vector`), under the
+[pool rules](frameworks-ranking-proof-cases.md#pool-comparison). A runtime
+change never excuses vector drift. Rebuild with the frozen pair.
 
 Use only complete pairs accepted by
 [DecodeDense](../../internal/frameworks/steprecipe/index.go). Today this means

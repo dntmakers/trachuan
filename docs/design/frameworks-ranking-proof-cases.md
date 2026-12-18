@@ -17,6 +17,36 @@ there without falling through. Return exit status only. Suppress usage, logs,
 child output and metrics. No private values in arguments, Git, test names,
 errors or logs.
 
+## Proof databases
+
+Record each intended database, marker and cluster identity in a private atomic
+`cleanup/` journal before creation, and sync its directory on every open. Use
+`frameworks_proof_<id>_<n>` with a unique integer slot per database. Create and
+drop each name under its advisory lock, held from the check through creation and
+marking or through the drop. Close engines and pools, then drop owned databases
+on success, error, cancellation and callback panic. Verify cluster, owner and
+exact marker on every connection and before and after each external tool. On
+restart drain outstanding entries under the proof lock before validating stages,
+even for an abandoned run via `check`. Reconstruct allowed names and markers
+from the proof identity and entry and refuse other targets. Missing databases
+clear their entries. Foreign or unmarked databases stay untouched and block
+completion. Fail `cleanup` on outstanding work. If closing fails, keep the proof
+lock until the process exits.
+
+Connect only through one loopback IP literal or one socket directory, with an
+explicit port. Refuse host lists, `hostaddr`, `target_session_attrs`, `service`
+and `servicefile` (`binding`). The build's final rename is the only database
+rename in the repository, and its names never match proof names. A test enforces
+this over every Go, SQL, shell, Makefile and CI or deploy YAML source, reading
+Go string literals and literal-only concatenations as compiled and SQL comments
+as spaces. It is lexical and catches mistakes; repository authors are trusted.
+
+These checks guard against misconfiguration, concurrent proofs, crashes and
+stale journals. The OS user running the proof and the cluster's administrators
+are trusted. An external tool such as `pg_restore` opens its own connection, so
+an endpoint they retarget during a call is caught only by the check after it,
+which fails the run (`binding`).
+
 ## Trace boundary
 
 Put the trace adapter in package `serve` under `internal/frameworks/serve/` with
@@ -127,6 +157,21 @@ Git at `1b813ac1475c4c5ed3476032495b1c1466ec6da1`.
   weights to these ranks. Break fused ties by cosine, BM25 and control order.
   Keep allowed positive scores up to the combined depths, filling spare slots
   with unseen restricted hits ranked by global rank within the filter.
+
+## Pool comparison
+
+Each source file, quality gap, mapping and its evidence belongs to one version:
+a mapping to its `from` version. The law basis is a binding and matches in every
+compared database (`control`). Reject any missing, duplicate or changed old
+record or undeclared entrant. Within a pool every row of every table matches by
+stable key. Across an inclusion skip rows of declared entrants and match old
+rows exactly, except where membership decides them. Match an old version's
+mappings to an entrant as a multiset on every column except target citation,
+resolution and database IDs; their evidence belongs to the entrant. Instead of
+comparing an old version's `mapping_unresolved` gaps, require each database's
+gaps to equal those derived from its own unresolved mappings. In every database
+a mapping is resolved exactly when both endpoint controls exist. Mappings merged
+or split by entrant canonicalization fail closed.
 
 ## Growth fixtures
 
