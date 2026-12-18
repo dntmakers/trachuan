@@ -101,8 +101,7 @@ digest and recipe version, replacing the current
 [presence test](../../internal/frameworks/build/build_reader.go). Require
 [validate_release](../../deploy/github/frameworks_release.py) to reject the key
 on upload and signing even with a passing report. Removing it breaks the report
-hash binding. Test direct export, copied objects, mode edits and unchanged
-ordinary 2.
+hash binding. Test direct export, copies, mode edits and unchanged ordinary 2.
 
 Stage these private inputs before `freeze`. Repeat `--pool` once per pool, with
 the baseline release first and trial release second.
@@ -191,13 +190,14 @@ validated local build. Fail `binding`, `restore` or `cleanup` on error.
 
 Write `run/pools.jsonl` per release with bindings, membership, runtime deltas
 and ordered hashes by stable key. Compare signed to base, recorded to rebuilt,
-within pool and across every inclusion. Match version metadata, access, relative
-order, controls by exact handle (including text, hierarchy and order), chunks by
-handle, index and within-control ordinal (public zero), content, input hash,
-token count, raw postings and every stored float32 vector bit. Ignore database
-IDs. Reject any missing, duplicate or changed old record or undeclared entrant
-(`membership`, `control`, `chunk`, `vector`). A runtime change never excuses
-vector drift. Rebuild with the frozen pair.
+within pool and across every inclusion, every corpus table without database IDs:
+version metadata, source files, quality gaps, access and relative order
+(`membership`); controls by exact handle with text, hierarchy and order, and
+mappings with evidence and law bases (`control`); chunks by handle, index and
+within-control ordinal (public zero), content, input hash, token count and raw
+postings (`chunk`); every stored float32 vector bit (`vector`), under the
+[pool rules](frameworks-ranking-proof-cases.md#pool-comparison). A runtime
+change never excuses vector drift. Rebuild with the frozen pair.
 
 Use only complete pairs accepted by
 [DecodeDense](../../internal/frameworks/steprecipe/index.go). Today this means

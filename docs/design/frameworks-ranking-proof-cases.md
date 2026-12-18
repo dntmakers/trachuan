@@ -128,6 +128,21 @@ Git at `1b813ac1475c4c5ed3476032495b1c1466ec6da1`.
   Keep allowed positive scores up to the combined depths, filling spare slots
   with unseen restricted hits ranked by global rank within the filter.
 
+## Pool comparison
+
+Each source file, quality gap, mapping and its evidence belongs to one version:
+a mapping to its `from` version. The law basis is a binding and matches in every
+compared database (`control`). Reject any missing, duplicate or changed old
+record or undeclared entrant. Within a pool every row of every table matches by
+stable key. Across an inclusion skip rows of declared entrants and match old
+rows exactly, except where membership decides them. Match an old version's
+mappings to an entrant as a multiset on every column except target citation,
+resolution and database IDs; their evidence belongs to the entrant. Instead of
+comparing an old version's `mapping_unresolved` gaps, require each database's
+gaps to equal those derived from its own unresolved mappings. In every database
+a mapping is resolved exactly when both endpoint controls exist. Mappings merged
+or split by entrant canonicalization fail closed.
+
 ## Growth fixtures
 
 `run` exercises the
