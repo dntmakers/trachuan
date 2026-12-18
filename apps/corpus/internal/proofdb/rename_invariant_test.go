@@ -59,7 +59,6 @@ func fileHead(path string) ([]byte, error) {
 func TestProofNames_CannotBeRenamedByRepository(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("..", "..", "..", ".."))
 	require.NoError(t, err)
-	findRename := regexp.MustCompile(`(?i)\brename\s+to\b`)
 	const databaseFile = "apps/corpus/internal/stage/build/database.go"
 	var sites, patterns []string
 	kinds := map[string]int{}
@@ -98,7 +97,7 @@ func TestProofNames_CannotBeRenamedByRepository(t *testing.T) {
 			return readErr
 		}
 		kinds[kind]++
-		matches := renameMatches(findRename, kind, data)
+		matches := renameMatches(kind, data)
 		if kind != "go" {
 			for range matches {
 				sites = append(sites, rel)
@@ -196,7 +195,51 @@ func renamePatterns(t *testing.T, file *ast.File) []string {
 	return patterns
 }
 
-func renameMatches(findRename *regexp.Regexp, kind string, data []byte) [][]int {
+var findRename = regexp.MustCompile(`(?i)\brename(?:\s|/\*(?s:.*?)\*/|--[^\n]*\n)+to\b`)
+
+func foldStrings(expr ast.Expr) (string, bool) {
+	switch node := expr.(type) {
+	case *ast.BasicLit:
+		if node.Kind != token.STRING {
+			return "", false
+		}
+		value, err := strconv.Unquote(node.Value)
+		return value, err == nil
+	case *ast.ParenExpr:
+		return foldStrings(node.X)
+	case *ast.BinaryExpr:
+		if node.Op != token.ADD {
+			return "", false
+		}
+		left, leftOK := foldStrings(node.X)
+		right, rightOK := foldStrings(node.Y)
+		return left + right, leftOK && rightOK
+	}
+	return "", false
+}
+
+func foldedChains(fset *token.FileSet, data []byte) (spans [][]int, decoded []string) {
+	file, err := parser.ParseFile(fset, "", data, parser.SkipObjectResolution)
+	if err != nil {
+		return nil, nil
+	}
+	ast.Inspect(file, func(node ast.Node) bool {
+		expr, isExpr := node.(ast.Expr)
+		if _, isLit := node.(*ast.BasicLit); isExpr && !isLit {
+			value, ok := foldStrings(expr)
+			if !ok {
+				return true
+			}
+			spans = append(spans, []int{fset.Position(node.Pos()).Offset, fset.Position(node.End()).Offset})
+			decoded = append(decoded, value)
+			return false
+		}
+		return true
+	})
+	return spans, decoded
+}
+
+func renameMatches(kind string, data []byte) [][]int {
 	if kind != "go" {
 		return findRename.FindAllIndex(data, -1)
 	}
@@ -204,7 +247,13 @@ func renameMatches(findRename *regexp.Regexp, kind string, data []byte) [][]int 
 	file := fset.AddFile("", -1, len(data))
 	var scan scanner.Scanner
 	scan.Init(file, data, nil, 0)
+	chains, folded := foldedChains(token.NewFileSet(), data)
 	var literals, matches [][]int
+	for i, value := range folded {
+		for range findRename.FindAllStringIndex(value, -1) {
+			matches = append(matches, chains[i])
+		}
+	}
 	for {
 		pos, tok, literal := scan.Scan()
 		if tok == token.EOF {
@@ -216,6 +265,9 @@ func renameMatches(findRename *regexp.Regexp, kind string, data []byte) [][]int 
 		start := file.Offset(pos)
 		span := []int{start, start + len(literal)}
 		literals = append(literals, span)
+		if within(chains, start) {
+			continue
+		}
 		decoded, err := strconv.Unquote(literal)
 		if err != nil {
 			decoded = literal
@@ -225,19 +277,23 @@ func renameMatches(findRename *regexp.Regexp, kind string, data []byte) [][]int 
 		}
 	}
 	for _, match := range findRename.FindAllIndex(data, -1) {
-		inside := false
-		for _, span := range literals {
-			inside = inside || (span[0] <= match[0] && match[0] < span[1])
-		}
-		if !inside {
+		if !within(literals, match[0]) {
 			matches = append(matches, match)
 		}
 	}
 	return matches
 }
 
+func within(spans [][]int, offset int) bool {
+	for _, span := range spans {
+		if span[0] <= offset && offset < span[1] {
+			return true
+		}
+	}
+	return false
+}
+
 func TestRenameMatches_DecodesGoStrings(t *testing.T) {
-	findRename := regexp.MustCompile(`(?i)\brename\s+to\b`)
 	for _, tc := range []struct {
 		name, source string
 		want         int
@@ -251,10 +307,22 @@ func TestRenameMatches_DecodesGoStrings(t *testing.T) {
 		{"comment", "// ALTER DATABASE x RENAME TO y\nvar q = 1", 1},
 		{"rune", `var q = 'r'`, 0},
 		{"unrelated", `var q = "RENAME x TO y"`, 0},
+		{"concatenation", `var q = "ALTER DATABASE x RENAME " + "TO y"`, 1},
+		{"concatenation_chain", `var q = "ALTER DATABASE x " + "RENAME" + " " + "TO y"`, 1},
+		{"concatenation_escapes", "var q = \"ALTER DATABASE x RENAME\" + \"\\tTO y\"", 1},
+		{"concatenation_raw", "var q = \"ALTER DATABASE x RENAME \" + `TO y`", 1},
+		{"concatenation_nested", `var q = ("ALTER DATABASE x RENAME " + ("T" + ("O y")))`, 1},
+		{"concatenation_counted_once", `var q = "RENAME TO a; " + "RENAME TO b"`, 2},
+		{"concatenation_with_variable", `var q = "RENAME " + x + "TO y"`, 0},
+		{"block_comment", `var q = "ALTER DATABASE x RENAME/**/TO y"`, 1},
+		{"block_comment_lines", "var q = `ALTER DATABASE x RENAME /* a\nb */ TO y`", 1},
+		{"line_comment", `var q = "ALTER DATABASE x RENAME -- c\nTO y"`, 1},
+		{"line_comment_concatenation", `var q = "ALTER DATABASE x RENAME -- c" + "\nTO y"`, 1},
+		{"comment_without_to", `var q = "ALTER DATABASE x RENAME /* TO */ y"`, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := []byte("package p\n" + tc.source + "\n")
-			require.Len(t, renameMatches(findRename, "go", data), tc.want)
+			require.Len(t, renameMatches("go", data), tc.want)
 		})
 	}
 }

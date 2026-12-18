@@ -46,8 +46,11 @@ func watchLock(ctx context.Context, conn *pgx.Conn, cancel context.CancelFunc, d
 }
 
 func watchError(result, watch error) error {
-	if watch != nil && !errors.Is(watch, context.Canceled) {
+	if watch == nil || errors.Is(watch, context.Canceled) {
+		return result
+	}
+	if result == nil {
 		return watch
 	}
-	return result
+	return errors.Join(watch, result)
 }

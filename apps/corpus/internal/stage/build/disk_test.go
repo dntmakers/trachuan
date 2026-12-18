@@ -44,3 +44,18 @@ func TestWatchError_PreservesDiskFailure(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+func TestWatchError_KeepsCallbackFailureWithWatchFailure(t *testing.T) {
+	restoreErr := errors.New("pg_restore failed")
+	diskErr := errors.New("disk full")
+	got := watchError(restoreErr, diskErr)
+	if !errors.Is(got, restoreErr) || !errors.Is(got, diskErr) {
+		t.Fatalf("got %v", got)
+	}
+	if got := watchError(restoreErr, context.Canceled); got != restoreErr {
+		t.Fatalf("cancellation replaced the callback error: %v", got)
+	}
+	if got := watchError(nil, diskErr); got != diskErr {
+		t.Fatalf("got %v", got)
+	}
+}

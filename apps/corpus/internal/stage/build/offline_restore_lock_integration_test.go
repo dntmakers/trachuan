@@ -152,19 +152,23 @@ func TestCreateTemporaryDatabase_HoldsNameLock(t *testing.T) {
 	cluster, err := DatabaseClusterID(ctx, cfg)
 	require.NoError(t, err)
 	name, marker := reservedTemporaryDatabase(t, admin, cfg, cluster)
-	release := holdNameLock(t, admin, name)
 	createCtx, cancelCreate := context.WithCancel(ctx)
 	done := make(chan error, 1)
 	finished := make(chan struct{})
+	started := false
+	t.Cleanup(func() {
+		cancelCreate()
+		if started {
+			<-finished
+		}
+	})
+	release := holdNameLock(t, admin, name)
+	started = true
 	go func() {
 		defer close(finished)
 		_, createErr := CreateTemporaryDatabase(createCtx, cfg, name, marker, cluster, func(context.Context, *pgx.Conn) error { return nil })
 		done <- createErr
 	}()
-	t.Cleanup(func() {
-		cancelCreate()
-		<-finished
-	})
 	waitForNameLock(ctx, t, admin, done, name)
 	var exists bool
 	require.NoError(t, admin.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname=$1)`, name).Scan(&exists))
