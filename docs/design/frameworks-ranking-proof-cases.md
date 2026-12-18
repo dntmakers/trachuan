@@ -38,8 +38,8 @@ explicit port. Refuse host lists, `hostaddr`, `target_session_attrs`, `service`
 and `servicefile` (`binding`). The build's final rename is the only database
 rename in the repository, and its names never match proof names. A test enforces
 this over every Go, SQL, shell, Makefile and CI or deploy YAML source, reading
-Go string literals and constant concatenations as compiled and SQL comments as
-spaces. It is lexical and catches mistakes; repository authors are trusted.
+Go string literals and literal-only concatenations as compiled and SQL comments
+as spaces. It is lexical and catches mistakes; repository authors are trusted.
 
 These checks guard against misconfiguration, concurrent proofs, crashes and
 stale journals. The OS user running the proof and the cluster's administrators

@@ -49,8 +49,11 @@ func watchError(result, watch error) error {
 	if watch == nil || errors.Is(watch, context.Canceled) {
 		return result
 	}
-	if result == nil {
+	if result == nil || errors.Is(result, context.Canceled) {
 		return watch
+	}
+	if errors.Is(result, watch) {
+		return result
 	}
 	return errors.Join(watch, result)
 }
