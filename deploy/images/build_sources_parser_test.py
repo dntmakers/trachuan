@@ -26,6 +26,23 @@ class ContainerfileParserTest(unittest.TestCase):
     def test_copy_from_another_stage_after_other_options_is_not_a_context_copy(self):
         self.assertEqual(copied("COPY --chmod=0644 --from=other internal/ ./internal/\n"), [])
 
+    def test_copy_after_the_build_does_not_cover_it(self):
+        text = GOLANG + BUILD + "COPY go.mod ./\n" + RUNTIME
+        self.assertEqual(next(build_sources.go_builds(text)).copied, [])
+
+    def test_command_substitution_and_unlisted_stage_files_are_refused(self):
+        for command in ('test -n "$(./compile -o /bin/a)"', 'test -n "`./compile`"', "apt-get install $(cat list)"):
+            with self.subTest(command=command), self.assertRaisesRegex(ValueError, "unsupported RUN"):
+                list(build_sources.go_builds(GOLANG + BUILD + "RUN " + command + "\n" + RUNTIME))
+        for origin in ("build", "0"):
+            with self.subTest(origin=origin), self.assertRaisesRegex(ValueError, "/bin/queryembed"):
+                list(build_sources.go_builds(GOLANG + BUILD + RUNTIME + f"COPY --from={origin} /bin/queryembed /app/\n"))
+
+    def test_workdir_after_a_copy_in_a_golang_stage_is_refused(self):
+        for lines in ("COPY go.mod ./\nWORKDIR /elsewhere\n", "COPY go.mod ./\nFROM build AS more\nWORKDIR /x\n"):
+            with self.subTest(lines=lines), self.assertRaisesRegex(ValueError, "WORKDIR"):
+                list(build_sources.go_builds(GOLANG + lines + BUILD + RUNTIME))
+
     def test_go_built_in_an_unknown_form_is_refused(self):
         for command in ("/usr/local/go/bin/go build -o /out/a ./x", 'sh -c "go build -o /out/a ./x"',
                         "bash scripts/build.sh", "make queryembed", 'test -n "$(make queryembed)"',
@@ -42,7 +59,7 @@ class ContainerfileParserTest(unittest.TestCase):
     def test_shipped_binaries_must_come_from_parsed_builds(self):
         for text in (GOLANG + RUNTIME, "FROM debian AS build\nRUN make a\n" + RUNTIME,
                      GOLANG + BUILD + "FROM scratch\n"):
-            with self.subTest(text=text), self.assertRaisesRegex(ValueError, "/out/"):
+            with self.subTest(text=text), self.assertRaisesRegex(ValueError, "shipped"):
                 list(build_sources.go_builds(text))
 
     def test_go_settings_in_env_and_arg_are_refused(self):

@@ -10,6 +10,10 @@ from typing import NamedTuple
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 VALUE_FLAGS = {"-o", "-tags", "-ldflags"}
+STAGE_FILES_NOT_BUILT_BY_GO = {
+    "/src/work/native/linux-arm64/libonnxruntime.so",
+    "/src/work/native/linux-arm64/libtokenizers.a",
+}
 
 
 class Build(NamedTuple):
@@ -22,46 +26,54 @@ class Build(NamedTuple):
 
 
 def go_builds(text):
-    builds, shipped, stages, stage, commands = [], set(), {}, ([], ""), []
+    builds, shipped, commands = [], set(), []
+    stages, stage = {}, {"copied": [], "go": "", "has_copy": False}
     for line in re.sub(r"\\\n", " ", re.sub(r"(?m)^\s*#.*\n", "", text)).splitlines():
         instruction, _, rest = line.strip().partition(" ")
         words = rest.split()
         if instruction == "FROM":
             words = [word for word in words if not word.startswith("--")]
             version = re.search(r"golang:([0-9.]+)", words[0])
-            stage = stages.get(words[0]) or ([], version.group(1) if version else "")
-            stage = (list(stage[0]), stage[1])
+            parent = stages.get(words[0], {"copied": [], "go": version.group(1) if version else "", "has_copy": False})
+            stage = {**parent, "copied": list(parent["copied"])}
+            stages[str(sum(name.isdigit() for name in stages))] = stage
             if len(words) == 3:
                 stages[words[2]] = stage
         elif instruction == "COPY":
             origin, sources, destination = copy_arguments(words)
-            if origin:
-                shipped.update(source for source in sources if source.startswith("/out/"))
+            stage["has_copy"] = True
+            if origin is None:
+                stage["copied"].extend(copied_sources(sources, destination))
             else:
-                stage[0].extend(copied_sources(sources, destination))
+                compiled = stages.get(origin, {}).get("go")
+                shipped.update(source for source in sources if compiled or source.startswith("/out/"))
+        elif instruction == "WORKDIR" and stage["go"] and stage["has_copy"]:
+            raise ValueError("unsupported WORKDIR after COPY in a golang stage: " + line.strip())
         elif instruction in ("ENV", "ARG"):
             names = words[:1] + [word for word in words[1:] if "=" in word]
             if any(re.match(r"(GO|CGO_)", name) for name in names):
                 raise ValueError("unsupported Go setting outside the go build line: " + line.strip())
         elif instruction == "RUN":
-            commands.append((stage, rest))
-    if any(version for (_, version), _ in commands):
-        for (copied, version), rest in commands:
+            commands.append((list(stage["copied"]), stage["go"], rest))
+    if any(version for _, version, _ in commands):
+        for copied, version, rest in commands:
             for env, words in run_commands(rest):
                 if words[0] == "go" and words[1:2] == ["build"]:
-                    builds.append(Build(list(copied), env, *build_arguments(words[2:]), version))
-    elif any(re.search(r"\bgo\s+(build|install|run)\b", rest) for _, rest in commands):
+                    builds.append(Build(copied, env, *build_arguments(words[2:]), version))
+    elif any(re.search(r"\bgo\s+(build|install|run)\b", rest) for _, _, rest in commands):
         raise ValueError("unsupported Go build outside a golang image")
     outputs = {build.output for build in builds}
+    shipped -= STAGE_FILES_NOT_BUILT_BY_GO
     if outputs != shipped:
-        raise ValueError(f"/out/ binaries shipped {sorted(shipped)} differ from parsed builds {sorted(outputs)}")
+        raise ValueError(f"files shipped from build stages {sorted(shipped)} differ from parsed builds {sorted(outputs)}")
     yield from builds
 
 
 def copy_arguments(words):
-    origin = False
+    origin = None
     while words and words[0].startswith("--"):
-        origin = words.pop(0).startswith("--from=") or origin
+        flag, _, value = words.pop(0).partition("=")
+        origin = value if flag == "--from" else origin
     *sources, destination = words
     return origin, sources, destination
 
@@ -97,7 +109,7 @@ def checked_command(words):
                              or words[:2] == ["go", "build"]
                              or words == ["go", "mod", "download"]
                              or words == ["bash", "scripts/queryembed-native.sh", "linux-arm64"])
-    if not known or any("$(" in word and re.search(r"\b(go|make|sh|bash)\b", word) or "`" in word for word in words):
+    if not known or any("$" == word[-1:] or "$(" in word or "`" in word for word in words):
         raise ValueError("unsupported RUN command in a Go build file: " + " ".join(words))
     return env, words
 
