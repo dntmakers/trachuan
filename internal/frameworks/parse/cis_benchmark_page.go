@@ -119,6 +119,11 @@ func (f cisText) alignedPages(in PDFInputs, first int, g cisGeometry) ([][]cisLi
 }
 
 func (f cisText) documentPages(in PDFInputs, first int, g cisGeometry, main, summary int, m cisMain) ([][]cisLine, error) {
+	return f.regionPages(in, first, g, cisRegions{main: main, summary: summary}, m)
+}
+
+func (f cisText) regionPages(in PDFInputs, first int, g cisGeometry, r cisRegions, m cisMain) ([][]cisLine, error) {
+	main, summary := r.main, r.summary
 	if len(in.Layout) != len(in.BBox) || len(in.BBox) == 0 {
 		return nil, fmt.Errorf("incomplete benchmark input")
 	}
@@ -127,6 +132,7 @@ func (f cisText) documentPages(in PDFInputs, first int, g cisGeometry, main, sum
 	}
 	pages := make([][]cisLine, len(in.BBox))
 	state := cisNewBlockState(&f)
+	deviation := 0.0
 	for i, page := range in.BBox {
 		number := first + i
 		if f.database && !cisDatabaseBlanks(number, in.Layout[i]) {
@@ -176,9 +182,19 @@ func (f cisText) documentPages(in PDFInputs, first int, g cisGeometry, main, sum
 				skip, top = 1, m.firstTop
 			}
 		}
-		lines, err := f.alignOwned(boxes, raw, body, owner, skip)
+		aligner := f
+		pinned := r.historyLimit != 0 && number >= r.history
+		if pinned {
+			aligner.baseline = r.historyLimit
+		}
+		lines, err := aligner.alignOwned(boxes, raw, body, owner, skip)
 		if err != nil {
 			return nil, err
+		}
+		if pinned {
+			for _, l := range lines {
+				deviation = max(deviation, l.layout.deviation)
+			}
 		}
 		if number != 1 {
 			if lines[len(lines)-1].layout.second != nil || number == main && lines[0].layout.second != nil {
@@ -202,6 +218,9 @@ func (f cisText) documentPages(in PDFInputs, first int, g cisGeometry, main, sum
 			lines[skip].layout.decision = &cisPageDecision{state.opening, state.openingLines}
 		}
 		pages[i] = lines
+	}
+	if deviation != r.historyLimit {
+		return nil, fmt.Errorf("invalid benchmark history limit")
 	}
 	if f.mapping.pageLocal && (len(state.regions) != 0 || state.previous != nil || state.pendingMapping) {
 		return nil, fmt.Errorf("incomplete benchmark body")

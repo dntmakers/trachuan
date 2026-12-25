@@ -94,7 +94,7 @@ func TestCISBenchmark_AzureComputeSectionSequence(t *testing.T) {
 			for _, h := range heads {
 				rows = append(rows, cisChecklistRow{ID: h.ID, Page: 425, Title: h.Title, Assessment: h.Assessment})
 			}
-			got, err := cisBenchmarkInventory(rows, heads, tc.sha, cisExceptions{})
+			got, err := cisBenchmarkInventory(rows, heads, tc.sha, cisExceptions{}, tc.sha == cisComputeTestSHA)
 			if (err == nil) != tc.ok || tc.ok && len(got) != 7 {
 				t.Errorf("wrong sequence: %v", err)
 			}

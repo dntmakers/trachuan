@@ -344,3 +344,33 @@ func TestCISBenchmark_GridAlignedFragments(t *testing.T) {
 		t.Fatal("reordered fragments")
 	}
 }
+
+func TestCISBenchmark_EveryGridDrift(t *testing.T) {
+	specs := cisKnownBenchmarks()
+	if len(specs) < 8 {
+		t.Fatalf("known bindings: %d", len(specs))
+	}
+	for _, spec := range specs {
+		t.Run(spec.id, func(t *testing.T) {
+			f := spec.profile().text
+			checked := 0
+			for _, origin := range f.grid.origins {
+				if origin.x == 0 {
+					continue
+				}
+				checked++
+				for name, delta := range map[string][2]float64{"valid": {0, 0}, "right": {1, 1}, "left": {-1, -1}, "wide": {0, 1}, "narrow": {0, -1}} {
+					box := pciBox{xmin: origin.x + delta[0], xmax: origin.x + f.grid.pitch + delta[1], ymin: 100, ymax: 109.189}
+					l := cisLine{page: 4, blockSize: 1, fragments: []cisFragment{{0, 0, 1, 1}}, layout: &cisLayout{raw: "  É"}, text: "É", words: []cisWord{{box, "É"}}}
+					list := -1
+					if err := cisOwnLine(&l, cisStyle{kind: cisLiteral}, &f, cisTableMatch{}, &list); (err == nil) != (name == "valid") {
+						t.Errorf("unexpected %s result at %g: %v", name, origin.x, err)
+					}
+				}
+			}
+			if checked == 0 {
+				t.Error("binding without a grid origin")
+			}
+		})
+	}
+}

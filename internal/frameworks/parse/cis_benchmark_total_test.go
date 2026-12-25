@@ -161,7 +161,7 @@ func TestCISBenchmark_RowDecision(t *testing.T) {
 	if len(rows) != 1 || rows[0] != (cisChecklistRow{ID: "1", Page: 8, Title: "Blue", Assessment: "Manual"}) {
 		t.Fatal("checklist conversion lost the owned anchors")
 	}
-	nodes, err := cisBenchmarkInventory(rows, []cisBodyHeading{{ID: "1", Title: "Blue", Page: 3, Profile: true, Assessment: "Manual"}}, cisFixtureDigest, cisExceptions{})
+	nodes, err := cisBenchmarkInventory(rows, []cisBodyHeading{{ID: "1", Title: "Blue", Page: 3, Profile: true, Assessment: "Manual"}}, cisFixtureDigest, cisExceptions{}, false)
 	if err != nil || len(nodes) != 1 || nodes[0].Citation != "1" || nodes[0].Kind != "recommendation" {
 		t.Fatalf("consumer reread row anchors: %v", err)
 	}
