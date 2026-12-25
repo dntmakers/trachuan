@@ -155,6 +155,7 @@ class JsonBoundTest(unittest.TestCase):
             ('json_parse.py', 'decoder'): 'shared bounded streaming decoder',
             ('json_parse.py', 'loads'): 'shared bounded parser preserves JSON decoder errors',
             ('corpus_projection.py', 'canonical_payload'): 'integer tokens stay text for Go parity; docs/design/release-changes-encoding.md',
+            ('embedding_pairs.py', 'parse_exact'): 'number tokens stay text for Go parity; docs/design/embedding-registry-rules.md',
             ('corpus_gap_wire.py', 'predecessor_json'): 'integer parser enforces int64',
         }
         found, counts = [], {}
