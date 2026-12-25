@@ -19,7 +19,7 @@ Image manifest version 2 adds this required field and otherwise retains the
 ```
 
 `bundle_sha256` hashes the exact `bundle.json` bytes; `bundle_size` is their
-positive integer length. `query_hash` hashes the complete evaluated query recipe
+positive integer length. `query_hash` hashes the image's complete query recipe
 using `internal/embedding` serialization, including runtime library versions.
 Version 1 forbids this field and keeps its legacy model path only during the
 bridge rollout below. Unknown versions, fields, duplicate keys and noncanonical
@@ -65,7 +65,7 @@ publications use `If-None-Match: *` for create-only writes, verified against OCI
 on 2026-12-06; Oracle does not document this behavior.
 
 The descriptor output has exactly the `query_model` shape above. The uploader
-reads the evaluated query service's complete recipe from `--recipe`: the closed
+reads the target image's complete query recipe from `--recipe` using the closed
 `{"recipe":<recipe>,"sha256":"<hash>"}` output of queryembed's
 `--describe-recipe` (below) for the same bundle. It recomputes the hash, takes
 `query_hash` from it and checks that recipe's weights, tokenizer and model
@@ -138,10 +138,13 @@ written. `Host.confirm` checks the manifest-selected descriptor or legacy path
 and the running container mount at bootstrap.
 
 After starting queryembed, require its reported recipe hash to equal the
-selected descriptor and all releases about to serve. A runtime or byte mismatch
-fails activation under the existing recovery rule. A different query hash needs
-[paired activation](corpus-release-changes.md#recipe-changes); merely installing
-model files never changes the serving recipe.
+selected descriptor exactly. A runtime or byte mismatch fails activation under
+the existing recovery rule. Each corpus must match the service unless the
+[patch rule](embedding-recipe-readers.md#one-registry) admits the stored pair. A
+proven Go patch changes the signed descriptor's `query_hash` even when it reuses
+the same verified bundle directory. Incompatible changes need
+[paired activation](corpus-release-changes.md#recipe-changes). Installing model
+files alone never changes the serving recipe.
 
 ## Retention, failure and rollout
 
@@ -175,8 +178,8 @@ After its floor gate and actual host/process/trust proofs, publish the current
 model unchanged, check its running query hash and emit an ordinary same-recipe
 v2 baseline. Prove activation and rollback, then raise and confirm a separate
 floor to that healthy pair-aware v2 sequence. That sequence supplies the
-`pair_v1` producer baseline in the shared mapping. Only then may a different
-recipe pair enable or the legacy directory be removed under updater locks; no
+`pair_v1` producer baseline in the shared mapping. Only then may an incompatible
+recipe pair activate or the legacy directory be removed under updater locks. No
 eligible retained or recovery manifest may still depend on it. A latched
 `image_v2` receipt permits v2 handling but does not turn a v1 manifest into v2.
 

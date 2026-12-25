@@ -22,8 +22,9 @@ fork `github.com/dannyota/onnxruntime/go` at a pinned tag through a `replace`
 until upstream tags releases. The binding loads the ONNX Runtime shared library
 at startup from a configured path. Both packages build only with tag `ort`;
 without it they compile to stubs whose constructors fail, so `go build ./...`,
-`go test ./...` and lint need no native libraries. Changing the ONNX Runtime or
-tokenizers version changes the query recipe.
+`go test ./...` and lint need no native libraries. Follow the
+[runtime upgrade rules](embedding-runtime-upgrades.md) for changes to Go, ONNX
+Runtime or tokenizers, including patch upgrades.
 
 `apps/queryembed/native.lock` pins the ONNX Runtime shared library and
 `libtokenizers.a` for `darwin-arm64` and `linux-arm64`, each with version,
@@ -105,9 +106,9 @@ contains, in this order, `model`, `revision`, `resolved_revision`,
 `runtime:"query"|"document"`, `backend:"onnxruntime-cpu"|"torch-mps"`,
 `precision:"int8"|"fp16"`, `token_cap`, `special_tokens:true`,
 `truncation:false`, `language`, `tokenizer_library` and `runtime_library`. The
-last three record what the service loaded as `<name> <version>`: for example
+last three record what the service loaded as `<name> <version>`, for example
 `go 1.27.3`, `daulet/tokenizers 1.27.0` and `onnxruntime 1.31.1` for the query
-service; `python 3.14.x`, `transformers 5.22.2` and `torch 2.15.0` for the
+service and `python 3.14.10`, `transformers 5.22.2` and `torch 2.15.0` for the
 document service. Hash the fixed-field UTF-8 JSON without whitespace as SHA-256.
 `tokenizer_sha256` hashes the sorted manifest of the tokenizer files.
 `weights_sha256` hashes the sorted manifest of the files that service loads for
@@ -115,13 +116,13 @@ the model: `onnx/model_int8.onnx` for the query service, `config.json` and
 `model.safetensors` for the document service. Removing or changing a file only
 the other service loads leaves a report unchanged.
 
-Callers compare all fields with the expected runtime side of `dense_recipe`.
-Document and query hashes intentionally differ, and so do their `weights_sha256`
-and `precision` (`int8` for queries, `fp16` for documents); model, resolved
-revision, tokenizer hash, pooling, normalization and dimensions must agree.
-`dense_recipe` holds both reports. A response echoes `recipe_hash`; callers
-reject any change mid-run. Recipe and model file checks happen once at startup
-and at client construction, not by downloading data during a request.
+`dense_recipe` records the exact document and query reports. Their weights and
+precision differ. Model, resolved revision, tokenizer hash, pooling,
+normalization and dimensions must agree. Clients verify the exact service pin
+and require its hash on every response. Any change mid-run fails. The
+[reader rules](embedding-recipe-readers.md) allow a proven patch only when
+matching a corpus to a serving image. Until those readers ship, the stored query
+must match the service exactly. Startup and client checks need no downloads.
 
 ## HTTP contract
 
