@@ -12,19 +12,21 @@ pass has a button to try again.
 
 | State                        | vi                                                                                         | en                                                                                          |
 | ---------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| before the first search      | Nhập câu hỏi, hoặc mã khung rồi số hiệu, ví dụ `{code} 1.1`.                               | Type a question, or a framework code and a citation, such as `{code} 1.1`.                  |
+| before the first search      | Nhập câu hỏi, hoặc mã khung rồi mã mục, ví dụ `{code} 1.1`.                                | Type a question, or a framework code and an item number, such as `{code} 1.1`.              |
 | `no_hits`                    | Không tìm thấy mục nào.                                                                    | Nothing found.                                                                              |
-| `no_hits`, second line       | Thử từ ngữ khác, hoặc tra theo mã khung và số hiệu.                                        | Try other words, or a framework code and a citation.                                        |
+| `no_hits`, second line       | Thử từ ngữ khác, hoặc tra theo mã khung và mã mục.                                         | Try other words, or a framework code and an item number.                                    |
 | `low_confidence`, above hits | **Bằng chứng yếu.** Kết quả vẫn hiện, nhưng độ khớp thấp. Kiểm tra kỹ trước khi dẫn chiếu. | **Weak evidence.** Results are shown, but the match is weak. Check carefully before citing. |
 | hits shown                   | Đang hiện {n} mục                                                                          | Showing {n} items; "Showing 1 item"                                                         |
 | after "Xem thêm"             | Đã tải thêm {n} mục                                                                        | Loaded {n} more items                                                                       |
 
 `{code}` is the code of the selected edition, or of the first edition of the
-list; "1.1" shows the form and claims no such item. With a filter, `no_hits`
-names the filter ("Đang lọc theo: {filters}." / "Filtered by: {filters}.") and
-offers "Bỏ bộ lọc" / "Clear filters", which searches again. The weak-evidence
-words and look are those of the law search. `{n}` counts the rows on the page
-and is never called a total.
+list; "1.1" shows the form and claims no such item. With an edition chosen the
+example is `1.1` alone: "Nhập câu hỏi, hoặc chỉ mã mục, ví dụ `1.1`." / "Type a
+question, or just an item number, such as `1.1`." With a filter, `no_hits` names
+the filter ("Đang lọc theo: {filters}." / "Filtered by: {filters}.") and offers
+"Bỏ bộ lọc" / "Clear filters", which searches again. The weak-evidence words and
+look are those of the law search. `{n}` counts the rows on the page and is never
+called a total.
 
 ## Loading
 
@@ -45,9 +47,18 @@ region. The button that started the load is disabled and keeps its place.
   [the pages note](web-frameworks.md#what-each-page-shows) says: clear when
   access may have changed, keep when only the release changed. If the reload
   then fails, "Thử lại" repeats the reload.
-- **`unit_too_large`, `invalid_item`** have no button: trying again gives the
-  same answer.
+- **`unit_too_large`, `invalid_item`, `text_unavailable`** and any item error
+  the page does not know have no button: trying again gives the same answer. The
+  page shows what came before the error and its fixed message.
 - Mappings, contents and gaps fail on their own and never hide the text.
+- **`account_changed`** on the search page clears the rows and the kept request,
+  then reloads the page. The reader must still learn why the page changed, so
+  the reload carries one flag in `history.state`, and the new page shows the
+  existing `account_changed` message once in its status region and removes the
+  flag. The flag names no account and holds no query. A browser may keep
+  `history.state` on disk
+  ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/History/pushState)),
+  so nothing else goes there.
 
 ## Withheld text
 
@@ -89,8 +100,10 @@ scrolls sideways. Every link and button is at least 44 px tall.
 
 Each row of the search table in both languages; a failed first load, a failed
 "Xem tiếp" followed by a successful retry with the earlier text still there, and
-a failed reload after each expiry; `Retry-After`; withheld text with and without
-`access_unavailable`; no withheld notice that depends on the length or presence
-of text; focus after the last page, a retry and a cleared filter; the status
-region's text after a search and after more rows; accessible names without
-duplicates; one `main`; one `h1` in every state.
+a failed reload after each expiry; `text_unavailable` and an unknown item error
+without a button or a second request; the account message after the reload,
+once, and gone after another reload; `Retry-After`; withheld text with and
+without `access_unavailable`; no withheld notice that depends on the length or
+presence of text; focus after the last page, a retry and a cleared filter; the
+status region's text after a search and after more rows; accessible names
+without duplicates; one `main`; one `h1` in every state.

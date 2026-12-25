@@ -9,8 +9,10 @@ and continuations are owned there.
 Input: `corpus`, `release`, `items`. An item is `{handle}` (version or control)
 or `{next}`. Item errors as in law [read](mcp-results.md#read): `invalid_item`,
 `invalid_handle`, `not_found`, `release_expired`, `invalid_next`,
-`unit_too_large`; they do not fail the call. `not_found` means the handle names
-no control in the release, which is public.
+`unit_too_large`; and, here only, `text_unavailable`, when the stored
+[text blocks](frameworks-text-blocks.md#record) of a readable control fail their
+check. They do not fail the call. `not_found` means the handle names no control
+in the release, which is public.
 
 An item emits a fixed sequence of units:
 
@@ -46,6 +48,27 @@ The engine computes neighbours at release open from the citation, kind, title
 and tree position of every control, inside the
 [partition memory bound](frameworks-results.md#format). They are the same for
 every caller, and nothing marks a neighbour as readable or withheld.
+
+## New output fields
+
+The advertised MCP output schemas are closed: they come from the Go types, and
+each object refuses unknown properties. OpenAPI objects are closed too. MCP says
+a server must return what its schema allows and a client should validate it
+([MCP tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)).
+The [additive rule](retrieval.md#mcp-tools) for output is therefore:
+
+- a new field is optional, and the same image ships the field, both schemas and
+  the generated client;
+- no field is removed, renamed or given another type or meaning;
+- a new enum value counts as a new field, and callers treat an unknown item
+  error as final.
+
+`/mcp` is stateless and sends no list change notice. A client that validates
+against a tool list from before the change refuses the new fields until it lists
+the tools again, which is the cost of closed schemas and is accepted. A contract
+test validates a real result of every framework tool, with every new field set,
+against the advertised schema, and compares each schema with its earlier copy so
+that only optional additions pass.
 
 ## Outline of an edition
 

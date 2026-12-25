@@ -97,9 +97,12 @@ law; a pinned release that is gone is `release_expired`.
 (`FW-ALPHA A.5.1`) before free text. Resolution reads public fields only: it
 looks up `citation_norm` in every version the filters allow and returns the
 matching controls in version order, newest first, with `lookup: true`, no score
-and no abstention. No match falls through to search. For a readable lookup hit,
-the snippet is the start of the control's body cut by the snippet rule; it is
-built after resolution, for authorized versions only.
+and no abstention. When `frameworks[]` or `versions[]` leaves versions of one
+framework only, a query without a code or alias that holds a digit is also tried
+as `<that code> <query>`, so `2.1.1` finds the control. It must be the whole
+query and match an existing citation. No match falls through to search. For a
+readable lookup hit, the snippet is the start of the control's body cut by the
+snippet rule; it is built after resolution, for authorized versions only.
 
 ## Search
 
@@ -211,13 +214,13 @@ cut. Framework `read` emits the full permitted value in split units.
 `corpus_status` with `corpus: "frameworks"`: `release`, `access_set_version`,
 `retrieval_recipe_status` (`placeholder` or `measured`, also on `quality_gaps`),
 and `versions`, keyed by version handle, each with `name`, `publisher`,
-`released` (omitted when unknown), `position` (1 is the
-[newest](#handles-and-identity) version of its framework in the release),
-`access`, `readable`, `controls`, `edges_resolved`, `edges_unresolved` (edges
-whose `from` end is in that version, so each edge counts once) and `lineage`. A
-readable version adds `sources`: text source and completeness per source file.
-Totals are sums over these fields. No chunk, token, vocabulary or byte count is
-reported.
+`released` (omitted when the registry has no date, stored as `-infinity`),
+`position` (1 is the [newest](#handles-and-identity) version of its framework in
+the release), `access`, `readable`, `controls`, `edges_resolved`,
+`edges_unresolved` (edges whose `from` end is in that version, so each edge
+counts once) and `lineage`. A readable version adds `sources`: text source and
+completeness per source file. Totals are sums over these fields. No chunk,
+token, vocabulary or byte count is reported.
 
 `quality_gaps` with `corpus: "frameworks"`, optional `versions[]` and `kind`. A
 gap's identity is its key (`kind`, version handle, subject citation or business
