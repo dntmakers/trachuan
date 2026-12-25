@@ -4,7 +4,8 @@ How every reader loads the
 [registry and its reports](embedding-recipe-files.md#registry) and answers
 questions about pairs. The Go loader is `internal/embedding/registry*.go`. The
 Python reader must return the same verdict and the same reason code for the same
-bytes. Neither is on main yet.
+bytes. The shared cases in `internal/embedding/testdata/registry-cases.json`
+hold both to it.
 
 ## Files
 
@@ -23,7 +24,9 @@ bytes. Neither is on main yet.
   [`internal/exactjson`](../../internal/exactjson/canonical.go) enforces for
   other signed files. Reject unpaired surrogates and a byte order mark.
 
-## Values
+## Values A value inside the 65th container
+
+counts as one level more, so that container must be empty.
 
 - An integer is a plain JSON integer. Refuse a fraction or an exponent even when
   the value is whole, such as `1.0` or `1e0`. `version` is exactly 1.
