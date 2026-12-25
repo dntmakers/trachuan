@@ -19,6 +19,8 @@ LIMITS = {'frameworks.dump': 16 * 1024**3, 'build.json': 16 * 1024**2, 'evaluate
           'release.json': 16 * 1024**2}
 SIGNABLE_PAIRS = frozenset({(2, 2)})
 ROW_STEPS = ('snapshot', 'parse', 'relate', 'chunk', 'embed')
+CASE_TEXT = ('code', 'version')
+CASE_NUMBERS = ('accepted', 'rejected', 'unverified', 'out_of_release')
 SCHEMA_SHA256 = {2: 'b23a9a9635b510c24a9ec23bcc28249d069d3e6b0d3b864e6f0a3712ad8ea351'}
 
 
@@ -71,6 +73,30 @@ def read_json(paths, name):
     if not isinstance(value, dict):
         raise ValueError('invalid JSON object: ' + name)
     return data, value, numbers
+
+
+def check_case_counts(record, name):
+    error = f'invalid {name} case_counts'
+    counts = record.get('case_counts')
+    if not isinstance(counts, list):
+        raise ValueError(error)
+    previous = None
+    for entry in counts:
+        if not isinstance(entry, dict) or set(entry) != {*CASE_TEXT, *CASE_NUMBERS}:
+            raise ValueError(error)
+        if any(not isinstance(entry[field], str) for field in CASE_TEXT):
+            raise ValueError(error)
+        if any(not integer(entry[field]) or entry[field] < 0 for field in CASE_NUMBERS):
+            raise ValueError(error)
+        key = tuple(entry[field] for field in CASE_TEXT)
+        try:
+            ''.join(key).encode('utf-8')
+        except UnicodeEncodeError as exc:
+            raise ValueError(error) from exc
+        if previous is not None and key <= previous:
+            raise ValueError(error)
+        previous = key
+    return counts
 
 
 def check_previous(previous):
@@ -214,9 +240,12 @@ def validate_release(rel, paths):
     check_readable_pair(recipe, parameters.get('retrieval_recipe'), comparison_build['retrieval_recipe'],
                         comparison_row['retrieval_recipe'])
     abstention = comparison_build['retrieval_recipe']['abstention']
+    comparison_report = parse(report_bytes, parse_float=parse_float)
+    if check_case_counts(comparison_report, 'report.json') != check_case_counts(comparison_build, 'build.json'):
+        raise ValueError('report case counts differ from build.json')
     if (build.get('calibration_sha256') != abstention['calibration_sha256'] or
             report.get('calibration_sha256') != abstention['calibration_sha256'] or
-            not same_json(parse(report_bytes, parse_float=parse_float).get('threshold'), abstention['threshold'])):
+            not same_json(comparison_report.get('threshold'), abstention['threshold'])):
         raise ValueError('frameworks calibration differs from measured retrieval recipe')
     version = schema_version(comparison_row['schema_version'])
     if schema_version(parameters['schema_version']) != version:

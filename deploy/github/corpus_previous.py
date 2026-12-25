@@ -26,6 +26,13 @@ HISTORICAL_REGISTRIES = {
 }
 
 
+def decode_object(decoder, data, name):
+    value = decoder(data)
+    if not isinstance(value, dict):
+        raise ValueError(name + ' must be a JSON object')
+    return value
+
+
 def release_key(value):
     if not isinstance(value, str) or (match := RELEASE.fullmatch(value)) is None:
         raise ValueError('invalid predecessor release name')
@@ -119,8 +126,8 @@ def finding_shape(finding, spec, rel, schema):
 
 
 def validate_previous_findings(data, manifest, current_rel):
-    obj = predecessor_json(data)
-    if not isinstance(obj, dict) or type(obj.get('schema')) is not int or obj['schema'] not in (2, 3):
+    obj = decode_object(predecessor_json, data, 'predecessor findings')
+    if type(obj.get('schema')) is not int or obj['schema'] not in (2, 3):
         raise ValueError('invalid predecessor findings schema')
     schema = obj['schema']
     keys = {'schema', 'bindings', 'detectors', 'findings', 'new', 'gone', 'carried', 'unmatched'}
@@ -279,7 +286,7 @@ def verified_previous(report, directory, client, repository, release_row=None, s
     digest = hashlib.sha256(data).hexdigest()
     if digest != previous['report_sha256'] or digest != manifest['report']['sha256']:
         raise ValueError('previous report SHA-256 differs from report or signed manifest')
-    prior = bind_previous_recipe(decode_report(data), manifest)
+    prior = bind_previous_recipe(decode_object(decode_report, data, 'previous report'), manifest)
     validate_report(report, report['country'], report['rel'], previous_report=prior, release_row=release_row)
     if opted_in:
         sidecars['previous_findings'] = load_previous_findings(manifest, report['rel'], directory, client)

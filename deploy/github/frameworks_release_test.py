@@ -20,6 +20,69 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
     def check(self, value=None, rel=REL):
         return self.module.validate_release(rel, write_objects(self.path / 'objects', value or self.value))
 
+    def check_case_counts(self, records, token, field='accepted', entries=None):
+        value = state()
+        entries = entries or [dict(code='fw-alpha', version='1.0', accepted=1, rejected=0, unverified=0, out_of_release=0)]
+        marker = 'TOKEN-MARKER'
+        for record in ('build', 'report'):
+            value[record]['case_counts'] = json.loads(json.dumps(entries))
+        for record in records:
+            if field is None:
+                value[record]['case_counts'] = marker
+            else:
+                value[record]['case_counts'][0][field] = marker
+        raw = object_bytes(bind(value))
+        build = raw['build.json'].replace(encoded(marker), token.encode())
+        report = raw['report.json'].replace(digest(raw['build.json']).encode(), digest(build).encode())
+        paths = write_objects(self.path / 'objects', value)
+        paths['build.json'].write_bytes(build)
+        paths['report.json'].write_bytes(report.replace(encoded(marker), token.encode()))
+        return self.module.validate_release(REL, paths)
+
+    def test_case_count_numbers_the_go_reader_accepts(self):
+        for token in ('0', '-0', '9223372036854775807'):
+            with self.subTest(token=token):
+                self.check_case_counts(('build', 'report'), token)
+
+    def test_case_count_numbers_the_go_reader_refuses(self):
+        tokens = ('1e400', '9' * 309, '9223372036854775808', '-1', '1.0', '1e2', 'true', '"1"', 'null', '[]', '{}')
+        for record in ('report', 'build'):
+            for field in ('accepted', 'rejected', 'unverified', 'out_of_release'):
+                for token in tokens:
+                    with self.subTest(record=record, field=field, token=token[:24]), \
+                            self.assertRaisesRegex(ValueError, f'invalid {record}.json case_counts'):
+                        self.check_case_counts((record,), token, field)
+
+    def test_case_count_text_fields_must_be_strings(self):
+        for record in ('report', 'build'):
+            for field in ('code', 'version'):
+                for token in ('1', 'true', 'null', '[]', '{}', '"\\ud800"'):
+                    with self.subTest(record=record, field=field, token=token), \
+                            self.assertRaisesRegex(ValueError, f'invalid {record}.json case_counts'):
+                        self.check_case_counts((record,), token, field)
+
+    def test_case_count_shape_is_closed(self):
+        entry = '{"code":"a","version":"1","accepted":0,"rejected":0,"unverified":0,"out_of_release":0'
+        short = entry.replace(',"out_of_release":0', '')
+        other = entry.replace('"code":"a"', '"code":"b"')
+        tokens = ('null', '{}', '1', '"counts"', 'true', '[null]', '[[]]', '[1]', f'[{short}}}]', f'[{entry},"extra":0}}]',
+                  f'[{entry.replace("accepted", "Accepted")}}}]', f'[{entry}}},{entry}}}]', f'[{other}}},{entry}}}]')
+        for record in ('report', 'build'):
+            for token in tokens:
+                with self.subTest(record=record, token=token), \
+                        self.assertRaisesRegex(ValueError, f'invalid {record}.json case_counts'):
+                    self.check_case_counts((record,), token, None)
+            with self.subTest(record=record, missing=True), \
+                    self.assertRaisesRegex(ValueError, f'invalid {record}.json case_counts'):
+                value = state()
+                del value[record]['case_counts']
+                self.check(bind(value))
+
+    def test_case_counts_must_match_the_build_manifest(self):
+        with self.assertRaisesRegex(ValueError, 'case counts differ'):
+            self.check_case_counts(('report',), '2')
+        self.check(bind(self.value))
+
     def test_build_record_root_must_be_object(self):
         for value in ('proof_mode', ['proof_mode']):
             with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'object'):
