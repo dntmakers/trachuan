@@ -396,10 +396,10 @@ def state(rel=REL, schema_version=2):
                                          retrieval_recipe=vector_values()['step_build']['parameters']['retrieval_recipe'],
                                          **{key: copy.deepcopy(row[key]) for key in
                                             ('schema_version', 'dense_recipe', 'lexical_recipe')}),
-                             retrieval_recipe=copy.deepcopy(row['retrieval_recipe']), notes=SENTINEL),
+                             retrieval_recipe=copy.deepcopy(row['retrieval_recipe']), case_counts=[], notes=SENTINEL),
                   evaluate=dict(recipe=step('evaluate', limit=8), inputs={}, outputs={}),
                   report=dict(version=1, rel=rel, quality_pass=True, previous=None, calibration_sha256=abstention['calibration_sha256'],
-                              threshold=abstention['threshold'], cases=[dict(question=SENTINEL)]))
+                              threshold=abstention['threshold'], case_counts=[], cases=[dict(question=SENTINEL)]))
     return bind(result)
 
 
