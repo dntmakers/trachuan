@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -23,9 +24,7 @@ import (
 	"danny.vn/trachuan/internal/frameworks/downstream"
 	"danny.vn/trachuan/internal/frameworks/ocr"
 	"danny.vn/trachuan/internal/frameworks/parse"
-	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/releaseverify"
-	"danny.vn/trachuan/internal/retrieval/lexical"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 )
@@ -48,6 +47,8 @@ type freezeFixture struct {
 	report             []byte
 	activeIdentity     []byte
 	golden             []byte
+	activeSchemaSHA    string
+	caseless           bool
 }
 
 func poolCodes(name string) []string {
@@ -64,12 +65,17 @@ func poolCodes(name string) []string {
 
 func newFreezeFixture(t *testing.T) *freezeFixture {
 	t.Helper()
+	return newFreezeFixtureWith(t, "")
+}
+
+func newFreezeFixtureWith(t *testing.T, activeSchemaSHA string) *freezeFixture {
+	t.Helper()
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
-	f := &freezeFixture{root: root, work: filepath.Join(root, "work"), source: filepath.Join(root, "source")}
+	f := &freezeFixture{root: root, work: filepath.Join(root, "work"), source: filepath.Join(root, "source"), activeSchemaSHA: activeSchemaSHA}
 	t.Chdir(root)
 	t.Setenv("TMPDIR", root)
 	t.Setenv("HOME", filepath.Join(root, "home"))
@@ -156,25 +162,30 @@ func (f *freezeFixture) buildOriginal(t *testing.T, rel string, codes []string, 
 	require.NoError(t, err)
 	reg, err := parseRegistry(regRaw)
 	require.NoError(t, err)
-	cases, err := build.MapGoldenCases(bytes.NewReader(f.golden), reg, controls)
-	require.NoError(t, err)
-	caseHash := sum(f.golden)
+	var cases []build.GoldenCase
+	var caseHash string
+	if !f.caseless {
+		cases, err = build.MapGoldenCases(bytes.NewReader(f.golden), reg, controls)
+		require.NoError(t, err)
+		caseHash = sum(f.golden)
+	}
 	buildDir := filepath.Join(base, "build")
 	casesRaw := encodeJSONL(t, cases)
 	writePrivate(t, filepath.Join(buildDir, "cases.jsonl"), casesRaw)
 	buildRecipe := canonicalBuildRecipe2(t)
-	draftRaw, err := json.Marshal(buildRecipe["parameters"].(map[string]any)["retrieval_recipe"])
-	require.NoError(t, err)
-	draft, err := steprecipe.DecodeRetrieval(draftRaw)
-	require.NoError(t, err)
-	calHash := steprecipe.CalibrationHash(draft, steprecipe.Dense(), lexical.Recipe1())
-	calRec, err := build.CalibrateCases(t.Context(), syntheticCalEngine{hash: calHash}, cases, caseHash)
-	require.NoError(t, err)
-	calRaw, err := json.Marshal(calRec)
-	require.NoError(t, err)
-	calRaw = append(calRaw, '\n')
-	calSHA := sum(calRaw)
-	writePrivate(t, filepath.Join(buildDir, "calibration.json"), calRaw)
+	parameters := buildRecipe["parameters"].(map[string]any)
+	if rel == activeRel && f.activeSchemaSHA != "" {
+		parameters["schema_sha256"] = f.activeSchemaSHA
+	}
+	stepOutputs := map[string]string{}
+	retrievalRecipe := parameters["retrieval_recipe"]
+	var calSHA string
+	var threshold *float64
+	if !f.caseless {
+		calSHA, threshold = calibrateFixture(t, buildDir, retrievalRecipe, cases, caseHash)
+		stepOutputs["calibration.json"] = calSHA
+		retrievalRecipe = measuredRetrieval2(*threshold, calSHA)
+	}
 	dump = []byte("invented dump " + rel)
 	writePrivate(t, filepath.Join(buildDir, "frameworks.dump"), dump)
 	idModel := identityModel(rel, codes, controls)
@@ -196,11 +207,10 @@ func (f *freezeFixture) buildOriginal(t *testing.T, rel string, codes []string, 
 	require.NoError(t, downstream.WriteChanges(&chBuf, chModel))
 	changes := chBuf.Bytes()
 	writePrivate(t, filepath.Join(buildDir, "changes.jsonl"), changes)
-	measured := measuredRetrieval2(calRec.Threshold, calSHA)
 	buildJSON, err = json.Marshal(map[string]any{
 		"dump":               map[string]any{"sha256": sum(dump), "size": len(dump)},
 		"recipe":             buildRecipe,
-		"retrieval_recipe":   measured,
+		"retrieval_recipe":   retrievalRecipe,
 		"calibration_sha256": calSHA,
 		"case_counts":        build.CountGoldenCases(cases),
 		"downstream": map[string]any{
@@ -223,6 +233,13 @@ func (f *freezeFixture) buildOriginal(t *testing.T, rel string, codes []string, 
 		require.NoError(t, json.Unmarshal(raw, &m))
 		recipeHashes[step] = build.RecipeSHA256(m["recipe"])
 	}
+	maps.Copy(stepOutputs, map[string]string{
+		"build.json":      sum(buildJSON),
+		"cases.jsonl":     sum(casesRaw),
+		"changes.jsonl":   sum(changes),
+		"frameworks.dump": sum(dump),
+		"identity.jsonl":  sum(identity),
+	})
 	buildManifestRaw, err := json.Marshal(map[string]any{
 		"recipe": buildRecipe,
 		"inputs": map[string]string{
@@ -232,14 +249,7 @@ func (f *freezeFixture) buildOriginal(t *testing.T, rel string, codes []string, 
 			"chunk/manifest.json":    stepHashes["chunk"],
 			"embed/manifest.json":    stepHashes["embed"],
 		},
-		"outputs": map[string]string{
-			"build.json":       sum(buildJSON),
-			"calibration.json": calSHA,
-			"cases.jsonl":      sum(casesRaw),
-			"changes.jsonl":    sum(changes),
-			"frameworks.dump":  sum(dump),
-			"identity.jsonl":   sum(identity),
-		},
+		"outputs": stepOutputs,
 	})
 	require.NoError(t, err)
 	buildManifestRaw = append(buildManifestRaw, '\n')
@@ -247,7 +257,7 @@ func (f *freezeFixture) buildOriginal(t *testing.T, rel string, codes []string, 
 	evalDir := filepath.Join(base, "evaluate")
 	writePrivate(t, filepath.Join(evalDir, "identity.jsonl"), identity)
 	writePrivate(t, filepath.Join(evalDir, "changes.jsonl"), changes)
-	report = buildReportBytes(t, rel, codes, cases, dump, buildJSON, identity, changes, prevDown, caseHash, calSHA, calRec.Threshold, recipeHashes, bootstrap, f)
+	report = buildReportBytes(t, rel, codes, cases, dump, buildJSON, identity, changes, prevDown, caseHash, calSHA, threshold, recipeHashes, bootstrap, f)
 	writePrivate(t, filepath.Join(evalDir, "report.json"), report)
 	evalManifestRaw, err := json.Marshal(map[string]any{
 		"recipe": evalStepRecipe(),
@@ -281,31 +291,6 @@ func (f *freezeFixture) freeze(t *testing.T) *Frozen {
 	frozen, err := Freeze(t.Context(), f.env, f.pools)
 	require.NoError(t, err)
 	return frozen
-}
-
-func signedManifest(t *testing.T, report, identity, dump, buildJSON []byte) releaseverify.Manifest {
-	t.Helper()
-	raw, err := json.Marshal(steprecipe.Dense())
-	require.NoError(t, err)
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	var dense map[string]any
-	require.NoError(t, decoder.Decode(&dense))
-	var built struct {
-		RetrievalRecipe json.RawMessage `json:"retrieval_recipe"`
-	}
-	require.NoError(t, json.Unmarshal(buildJSON, &built))
-	decoder = json.NewDecoder(bytes.NewReader(built.RetrievalRecipe))
-	decoder.UseNumber()
-	var retrieval map[string]any
-	require.NoError(t, decoder.Decode(&retrieval))
-	return releaseverify.Manifest{
-		"rel": activeRel, "sequence": json.Number("7"), "build_artifact_sha256": sum(buildJSON),
-		"report":     map[string]any{"sha256": sum(report), "quality_pass": true},
-		"dump":       map[string]any{"object": "frameworks/" + activeRel + "/frameworks.dump", "sha256": sum(dump), "size": json.Number(fmt.Sprint(len(dump)))},
-		"downstream": map[string]any{"version": json.Number("1"), "identity_sha256": sum(identity), "changes_sha256": strings.Repeat("0", 64)},
-		"recipes":    map[string]any{"dense": dense, "retrieval": retrieval},
-	}
 }
 
 func catalog(code string) []byte {
