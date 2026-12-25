@@ -40,7 +40,9 @@ class HostSuitePostgresTest(unittest.TestCase):
                     self.assertIn('install -y --no-install-recommends postgresql-18\n', install.group(0))
                     self.assertLess(install.start(), job.index(runner_lines[0]))
                     steps.add(install.group(1))
-                    if name == 'ci.yml':
+                    if name == 'images.yml':
+                        self.assertIsNone(re.search(r'(?m)^(?: {6}- | {8})if:', job))
+                    else:
                         self.assertIn("server programs\n        if: matrix.leg == 'host'\n", install.group(0))
                         self.assertIn("      - if: matrix.leg == 'host'\n        run: PYTHONDONTWRITEBYTECODE=1 "
                                       "python3 -m " + SUITE + '\n', job)

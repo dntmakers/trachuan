@@ -22,8 +22,19 @@ LEGS = {
 }
 
 
+STEP_KEYS = {'if', 'run', 'uses', 'name', 'with', 'timeout-minutes'}
+STEP_SETTINGS = {
+    SETUP_GO: {'with': {'go-version-file': 'go.mod', 'cache': False}},
+    'python3 deploy/host/check-mounts.py deploy/host/deploy-policy.json': {'timeout-minutes': 3},
+}
+
+
+def workflow():
+    return yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())
+
+
 def workflow_jobs():
-    return yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs']
+    return workflow()['jobs']
 
 
 def step_id(step):
@@ -43,7 +54,6 @@ class DeployLegsTest(unittest.TestCase):
         found = {leg: [] for leg in LEGS}
         shared = []
         for step in self.job['steps']:
-            self.assertNotIn('continue-on-error', step)
             condition = step.get('if')
             if condition == self.guard:
                 continue
@@ -56,12 +66,22 @@ class DeployLegsTest(unittest.TestCase):
         self.assertEqual(shared, [CHECKOUT])
         self.assertEqual(found, LEGS)
 
+    def test_no_setting_changes_how_the_steps_run(self):
+        self.assertNotIn('defaults', workflow())
+        self.assertNotIn('env', workflow())
+        self.assertEqual(set(self.job), {'needs', 'if', 'runs-on', 'timeout-minutes', 'strategy', 'steps'})
+        self.assertEqual(self.job['needs'], ['preflight'])
+        self.assertEqual(self.job['if'], "needs.preflight.outputs.go == 'true'")
+        self.assertEqual(self.job['runs-on'], 'ubuntu-24.04')
+        for step in self.job['steps']:
+            self.assertLessEqual(set(step), STEP_KEYS)
+            settings = {key: step[key] for key in ('with', 'timeout-minutes') if key in step}
+            self.assertEqual(settings, STEP_SETTINGS.get(step_id(step), {}), step_id(step))
+
     def test_the_matrix_names_each_leg_once_with_its_own_time_limit(self):
         self.assertEqual(self.job['strategy'], {'fail-fast': False, 'matrix': {'include': [
             {'leg': 'host', 'timeout': 20}, {'leg': 'ol9', 'timeout': 18}, {'leg': 'github', 'timeout': 12}]}})
         self.assertEqual(self.job['timeout-minutes'], '${{ matrix.timeout }}')
-        self.assertNotIn('continue-on-error', self.job)
-        self.assertNotIn('name', self.job)
 
     def test_an_unknown_leg_fails(self):
         first = self.job['steps'][0]
