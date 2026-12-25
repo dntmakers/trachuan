@@ -3,8 +3,7 @@ import os
 from pathlib import Path
 
 from corpus_dump import check_dump
-from corpus_manifest_schema import decode, decode_report
-from corpus_previous import decode_object
+from corpus_manifest_schema import decode, decode_object, decode_report
 from manifest import require_match
 from upload_source import held_file, verify_digest
 

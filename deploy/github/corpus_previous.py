@@ -9,6 +9,7 @@ import tempfile
 
 from corpus_evidence import require_predecessor
 from corpus_manifest import decode_report, validate_report
+from corpus_manifest_schema import decode_object
 from corpus_rules import has_decision
 from corpus_recipe_shapes import retrieval_recipe
 from recipe_numbers import same_json
@@ -24,16 +25,6 @@ HISTORICAL_REGISTRIES = {
     '53c5f4b2ba02ce3ffa7c98ec15b4efa4ba9878047f8af85d9ed41bdfdd639534': False,
     '26b1fc88be8a44fd4c63d51ce161794681e3fa8534530c95def3c56e5569e3f9': True,
 }
-
-
-def decode_object(decoder, data, name, required=()):
-    value = decoder(data)
-    if not isinstance(value, dict):
-        raise ValueError(name + ' must be a JSON object')
-    for field in required:
-        if field not in value:
-            raise ValueError(f'{name} is missing {field}')
-    return value
 
 
 def release_key(value):
