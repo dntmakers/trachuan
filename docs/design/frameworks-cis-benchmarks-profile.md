@@ -28,16 +28,16 @@ remeasure every region, field, band and boundary through the pinned sandboxed
 [build adapter](frameworks-parsers.md). Review differences against rendered
 pages. Update the profile before enabling a changed boundary.
 
-| Region                                | GCP     | AWS     |
-| ------------------------------------- | ------- | ------- |
-| Cover                                 | 1       | 1       |
-| `Terms of Use`                        | 2       | 2       |
-| `Table of Contents`                   | 3–6     | 3–6     |
-| `Overview` through `Acknowledgements` | 7–16    | 7–17    |
-| `Recommendations`                     | 17–365  | 18–415  |
-| `Appendix: Summary Table`             | 366–373 | 416–423 |
-| Controls appendices                   | 374–397 | 424–444 |
-| `Appendix: Change History`            | 398–399 | 445     |
+| Region                                | GCP     | AWS Foundations |
+| ------------------------------------- | ------- | --------------- |
+| Cover                                 | 1       | 1               |
+| `Terms of Use`                        | 2       | 2               |
+| `Table of Contents`                   | 3–6     | 3–6             |
+| `Overview` through `Acknowledgements` | 7–16    | 7–17            |
+| `Recommendations`                     | 17–365  | 18–415          |
+| `Appendix: Summary Table`             | 366–373 | 416–423         |
+| Controls appendices                   | 374–397 | 424–444         |
+| `Appendix: Change History`            | 398–399 | 445             |
 
 Store private measurements and rendered-page review evidence with the baseline
 at `FRAMEWORKS_WORK_DIR/cis/<code>/<version>/<source-sha256>/`. Record page
@@ -48,6 +48,10 @@ build never reads acceptance files. `TestCISBenchmark_Geometry` uses invented
 boxes at, inside and outside each bound. Private acceptance reruns the real
 binding against every page and compares the canonical record hashes. A changed
 band needs a revision and fresh review.
+
+An edition can carry reviewed constants that admit one source shape these rules
+reject. [Profile pins](frameworks-cis-profile-pins.md) owns their common rule,
+the history alignment limit and subheads inside a field.
 
 ## Regions and furniture
 
@@ -93,6 +97,16 @@ and a title-token comparison.
 reuse the subhead rule with their own inventory and the title-token comparison.
 Keep the ordinary rules everywhere else.
 
+Compare titles by the title-token setting of the profile. When set, remove the
+citation and the assessment, split both titles at ASCII spaces and line breaks,
+and require the same case-sensitive tokens in the same order for every node.
+Reject any difference, including a hyphen at a wrap; an adjustment needs its own
+reviewed rule. Set it for Azure Compute, Azure Database and Azure Storage, which
+already compare tokens, and for every edition bound after them. Azure AI and ML
+keeps its own title check. GCP, AWS Foundations, OCI and Azure Foundations leave
+the setting off until their next revision. A test over all bindings rejects any
+other binding that leaves it off.
+
 1. For each summary page require the complete header in its measured columns,
    `CIS Benchmark Recommendation` on the left and `Set Correctly` above `Yes`
    and `No` on the right. Consume it once, including its wraps. Read only
@@ -134,7 +148,7 @@ Keep the ordinary rules everywhere else.
 
 Use
 [page-local row boundaries](frameworks-cis-controls-rows.md#page-local-row-boundaries)
-for GCP, AWS and each edition whose note selects this scan.
+for GCP, AWS Foundations and each edition whose note selects this scan.
 
 ### Exceptions
 
@@ -177,9 +191,10 @@ before profiling another family.
 Follow
 [private acceptance](frameworks-parsers.md#private-acceptance-before-enabling-a-parser).
 Compare every opening, parent, field boundary, continuation, table and exclusion
-with the rendered source. Verify literal examples line by line. Set
-`expected_controls` only after independent review of all emitted nodes,
-including sections. Never derive it at build time. Save the ordered pre-title
-baseline privately and repeat on parser or extractor changes. Verify `pdf_text`
-and `text_complete` for the selected source and one reviewed paraphrase per
-node. Use invented fixtures in Git.
+with the rendered source. Verify literal examples line by line. Complete the
+independent rendered review of every [pin](frameworks-cis-profile-pins.md) and
+exclusion before the binding merges. Set `expected_controls` only after
+independent review of all emitted nodes, including sections. Never derive it at
+build time. Save the ordered pre-title baseline privately and repeat on parser
+or extractor changes. Verify `pdf_text` and `text_complete` for the selected
+source and one reviewed paraphrase per node. Use invented fixtures in Git.
