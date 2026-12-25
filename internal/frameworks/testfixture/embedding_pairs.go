@@ -2,8 +2,10 @@ package testfixture
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
@@ -39,6 +41,43 @@ func ListedPairs(t *testing.T) (reference, candidate embedding.Pair) {
 	}
 	return find("13a832d5b076a4ecac77ea73c35c5fae8fe735c7aa2763c6b74dfef65d14d5ec", "63ac35af615196ceda67fda05fb5abdbfd30128ef7275899f4cf621fcaed333c"),
 		find("9b33033e9ce96afe73fe0e709a4937e6734f4fe082fefd732ee0076323d19351", "7c6ed8c0bceeb7f0ef7e88d368bc7b354939f781bea119c1825dc1270dfda886")
+}
+
+func EmbeddedRegistry() *embedding.Registry {
+	registry, err := embedding.EmbeddedRegistry()
+	if err != nil {
+		return nil
+	}
+	return registry
+}
+
+func RegistryOf(t *testing.T, service, writer int, pairs ...embedding.PairHashes) *embedding.Registry {
+	t.Helper()
+	reference, candidate := ListedPairs(t)
+	reports := map[string]embedding.Recipe{}
+	for _, report := range []embedding.Recipe{reference.Document, reference.Query, candidate.Document, candidate.Query} {
+		reports[report.Hash()] = report
+	}
+	directory := fstest.MapFS{}
+	listed := make([]map[string]string, len(pairs))
+	for i, pair := range pairs {
+		listed[i] = map[string]string{"id": fmt.Sprintf("pair-%d", i), "document_hash": pair.Document, "query_hash": pair.Query}
+		for _, hash := range []string{pair.Document, pair.Query} {
+			report, ok := reports[hash]
+			if !ok {
+				t.Fatalf("no report has digest %s", hash)
+			}
+			directory[hash+".json"] = &fstest.MapFile{Data: encodeRecipe(t, report)}
+		}
+	}
+	directory["compatibility.json"] = &fstest.MapFile{Data: encodeRecipe(t, map[string]any{
+		"version": 1, "revision": 1, "service_pair": fmt.Sprintf("pair-%d", service), "writer_pair": fmt.Sprintf("pair-%d", writer), "pairs": listed, "classes": []any{},
+	})}
+	registry, err := embedding.LoadRegistry(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return registry
 }
 
 func DenseFor(document, query embedding.Recipe) retrieval.DenseRecipe {

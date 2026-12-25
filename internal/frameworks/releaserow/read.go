@@ -48,11 +48,26 @@ type Row struct {
 	JSON          json.RawMessage
 }
 
+func (r *Row) Pair() embedding.PairHashes {
+	return embedding.PairHashes{Document: r.Index.Dense.DocumentHash, Query: r.Index.Dense.QueryHash}
+}
+
 const columns = `SELECT singleton,kind,rel,schema_version,versions_sealed,
  snapshot_recipe,parse_recipe,relate_recipe,chunk_recipe,embed_recipe,
  dense_recipe,lexical_recipe,retrieval_recipe`
 
 func Read(ctx context.Context, db Queryer, table parse.Table, projection Projection) (*Row, error) {
+	registry, err := embedding.EmbeddedRegistry()
+	if err != nil {
+		return nil, fmt.Errorf("load embedding registry: %w", err)
+	}
+	return ReadListed(ctx, db, table, projection, registry)
+}
+
+func ReadListed(ctx context.Context, db Queryer, table parse.Table, projection Projection, registry *embedding.Registry) (*Row, error) {
+	if registry == nil {
+		return nil, errors.New("missing embedding registry")
+	}
 	var row Row
 	var singleton, sealed bool
 	var kind string
@@ -117,11 +132,7 @@ func Read(ctx context.Context, db Queryer, table parse.Table, projection Project
 	if row.Steps, err = steprecipe.DecodeSteps(row.Recipes, table, row.Index.Dense.Document); err != nil {
 		return nil, ErrSteps
 	}
-	registry, err := embedding.EmbeddedRegistry()
-	if err != nil {
-		return nil, fmt.Errorf("load embedding registry: %w", err)
-	}
-	if _, listed := registry.Lookup(embedding.PairHashes{Document: row.Index.Dense.DocumentHash, Query: row.Index.Dense.QueryHash}); !listed {
+	if _, listed := registry.Lookup(row.Pair()); !listed {
 		return nil, ErrPair
 	}
 	return &row, nil

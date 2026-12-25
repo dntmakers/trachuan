@@ -33,7 +33,7 @@ func TestOpenValidatesRecipePairs(t *testing.T) {
 		require.NoError(t, marshalErr)
 		_, execErr := engine.db.Exec(ctx, `UPDATE release SET snapshot_recipe=$1::jsonb,parse_recipe=$2::jsonb WHERE singleton`, s, p)
 		require.NoError(t, execErr)
-		_, openErr := Open(ctx, engine.db, syntheticQuery{}, Options{ParserTable: parse.Default(), CursorKey: engine.key})
+		_, openErr := Open(ctx, engine.db, syntheticQuery{}, Options{Pair: writerPin(), ParserTable: parse.Default(), CursorKey: engine.key})
 		if valid {
 			require.NoError(t, openErr)
 		} else {
