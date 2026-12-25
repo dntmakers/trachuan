@@ -1,6 +1,7 @@
 # Embedding compatibility files
 
-Version 1 formats for [runtime upgrades](embedding-runtime-upgrades.md), not
+Version 1 formats for [runtime upgrades](embedding-runtime-upgrades.md). Go and
+Python read the [registry](#registry) and its reports; the other formats are not
 implemented yet. All objects are closed. Require every listed field exactly once
 with its stated case and type. Reject nulls, duplicate keys or IDs, aliases,
 trailing data, invalid UTF-8 and unknown versions. Integers exclude booleans and
