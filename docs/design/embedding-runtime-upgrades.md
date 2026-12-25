@@ -1,12 +1,12 @@
 # Embedding runtime upgrades
 
-**Proposed, pending owner approval.** A proven language patch can ship as an
-ordinary image deploy with both corpora, vectors and evaluations unchanged.
-Until the owner approves the revisions to
+A proven language patch can ship as an ordinary image deploy with both corpora,
+vectors and evaluations unchanged. The owner approved this rule on 2026-12-25 in
 [ADR 0009](../adr/0009-dense-embedding-recipe.md#history),
 [ADR 0010](../adr/0010-retrieval-evaluation-for-agents.md#history) and
-[ADR 0011](../adr/0011-embedder-services.md#history), exact matching and the
-existing rebuild rules apply. This note records no admission or rollout.
+[ADR 0011](../adr/0011-embedder-services.md#history). It is not implemented yet:
+until its readers ship and a pair is admitted, exact matching and the existing
+rebuild rules apply. This note records no admission or rollout.
 
 ## Identity
 
@@ -74,7 +74,7 @@ explain why platform matters.
 Compare each side's exact recipe digest to the class reference. An unchanged
 side has the same producer identity and requires no public or private replay.
 For each changed side run every applicable platform and private check below,
-even when library versions look unchanged. Both sides change in this proposal.
+even when library versions look unchanged. Both sides change for this candidate.
 
 1. Freeze historical outputs with verified provenance before testing a new
    member. Install measurement toolchains side by side. Use isolated build
@@ -97,8 +97,8 @@ even when library versions look unchanged. Both sides change in this proposal.
    reference and the reviewed fixture. Run Linux native bindings in `queryembed`
    with the tiny model's own public cases. CI checks real-model outputs as data.
    It has neither production weights nor MPS. The primary reruns the actual
-   services before approval. Extend a fixture only after freezing the new
-   reference results separately.
+   services before a pair is admitted. Extend a fixture only after freezing the
+   new reference results separately.
 4. Privately inventory signed active and retained law and frameworks releases.
    This candidate requires a full Python 3.14.11 MPS replay against the signed
    law release's document vectors in addition to the frameworks replay. Use
@@ -141,13 +141,14 @@ result or difference blocks admission.
    copy installed during A cannot do that job.
 2. Freeze fresh signing and drain pending activations. Verify the proof
    inventory against signed active and retained releases and their frozen build
-   contracts. Stop on drift. After approval and proof, ship ordinary image A
-   with `corpus_release: null`, the candidate `service_pair` and the reference
-   `writer_pair`. Check every active pointer before stopping any service. Smoke
-   both kinds with the live service, even if frameworks serving is disabled.
-   Confirm live hash, image digests and unchanged pointers. Prove interruption
-   and authorized rollback to the bridge with the original releases. Keep the
-   floor and trust root unchanged. Unfreeze the reference writer only.
+   contracts. Stop on drift. After proof and review of the exact pairs, ship
+   ordinary image A with `corpus_release: null`, the candidate `service_pair`
+   and the reference `writer_pair`. Check every active pointer before stopping
+   any service. Smoke both kinds with the live service, even if frameworks
+   serving is disabled. Confirm live hash, image digests and unchanged pointers.
+   Prove interruption and authorized rollback to the bridge with the original
+   releases. Keep the floor and trust root unchanged. Unfreeze the reference
+   writer only.
    [Writer scripts](embedding-recipe-readers.md#builds-reuse-and-evaluation)
    select its exact runtimes until the writer advances. Never publish a
    candidate trial as a reference build.

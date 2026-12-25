@@ -168,8 +168,8 @@ these differences:
 - **Compatibility.** `server release-check --kind frameworks` prints
   `{"schema_versions": [...], "retrieval_recipe_versions": [...], "lexical_recipe_versions": [...], "query_recipe_hash": "..."}`;
   require listed versions, the live query pin and a compatible stored pair per
-  the [patch proposal](embedding-recipe-readers.md#one-registry), else
-  `waiting`. Without `--kind` the law output stays byte-identical.
+  the [patch rule](embedding-recipe-readers.md#one-registry), else `waiting`.
+  Without `--kind` the law output stays byte-identical.
 - **Staging.** `/srv/trachuan/data/releases/frameworks-<rel>/`, mode `0700`,
   deleted when activation ends in any state, and by every updater run that holds
   the locks, with or without a `frameworks` block.

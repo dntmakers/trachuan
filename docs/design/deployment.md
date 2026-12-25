@@ -218,12 +218,11 @@ target that the server never opens. `lexical_recipe` identifies the algorithm
 to each release, changes with every corpus refresh, and is loaded for the
 release being searched.
 
-The [proposed patch exception](embedding-runtime-upgrades.md) keeps proven
-runtime upgrades on the ordinary image path. An incompatible recipe change stops
-traffic at Caddy while the new server, embedder, model and every affected corpus
-kind activate together
-([recipe changes](corpus-release-changes.md#recipe-changes)). Rolling a bundle
-back re-signs the previous corpus releases and uses a signed
+The [patch exception](embedding-runtime-upgrades.md) keeps proven runtime
+upgrades on the ordinary image path. An incompatible recipe change stops traffic
+at Caddy while the new server, embedder, model and every affected corpus kind
+activate together ([recipe changes](corpus-release-changes.md#recipe-changes)).
+Rolling a bundle back re-signs the previous corpus releases and uses a signed
 [rollback bound to those exact hashes](paired-activation-recovery.md#authorized-rollback-after-commit).
 
 ## Backups

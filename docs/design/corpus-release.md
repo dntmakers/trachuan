@@ -145,9 +145,9 @@ the run.
 3. The [bounded helper](updater-processes.md#cgroup-boundary) runs the deployed
    server's `release-check`, which prints its served schema versions and recipes
    and the running query embedder's recipe. Only the
-   [proposed patch rule](embedding-recipe-readers.md#one-registry) permits a
-   different stored pair. Check both hashes even for document-only changes. A
-   well-formed unknown or incompatible pair returns `waiting` under
+   [patch rule](embedding-recipe-readers.md#one-registry) permits a different
+   stored pair. Check both hashes even for document-only changes. A well-formed
+   unknown or incompatible pair returns `waiting` under
    [recipe changes](corpus-release-changes.md#recipe-changes). A pinned
    image/corpus pair uses that coordinated path and its
    [recovery journal](paired-activation-recovery.md), not an independent corpus

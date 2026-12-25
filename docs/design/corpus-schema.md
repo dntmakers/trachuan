@@ -268,8 +268,8 @@ opaque algorithm names. `dense_recipe` is the compact JSON object
 `document` and `query` are exact `internal/embedding.Recipe` reports with their
 `Hash()` values. Search checks the column typmod against `dimensions` and the
 live query report against the stored one, subject only to the
-[proposed patch rule](embedding-recipe-readers.md#one-registry).
-`source_manifest_hash` hashes the frozen [upstream inventory](index.md).
+[patch rule](embedding-recipe-readers.md#one-registry). `source_manifest_hash`
+hashes the frozen [upstream inventory](index.md).
 
 `evaluation_summary` is initially `{status:"not_run",release_eligible:false}`.
 Eval reports are immutable sidecars referencing the dump hash; eval does not

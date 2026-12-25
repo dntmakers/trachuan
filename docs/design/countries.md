@@ -134,9 +134,9 @@ owner revisions to ADRs 0009 and 0011, compliance with ADR 0016, new affected
 builds and evaluations, and an extended [atomic pair](corpus-release-changes.md)
 covering every incompatible law country and frameworks. All serving engines must
 use one live query hash. Only the
-[proposed patch rule](embedding-recipe-readers.md#one-registry) allows stored
-hashes to differ from it. Never start a second model implicitly. Reuse document
-vectors only for unchanged inputs and document recipes.
+[patch rule](embedding-recipe-readers.md#one-registry) allows stored hashes to
+differ from it. Never start a second model implicitly. Reuse document vectors
+only for unchanged inputs and document recipes.
 
 ### SG candidate pools
 

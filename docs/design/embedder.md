@@ -119,10 +119,10 @@ the other service loads leaves a report unchanged.
 `dense_recipe` records the exact document and query reports. Their weights and
 precision differ. Model, resolved revision, tokenizer hash, pooling,
 normalization and dimensions must agree. Clients verify the exact service pin
-and require its hash on every response. Any change mid-run fails. The proposed
-[reader rules](embedding-recipe-readers.md) would allow a proven patch only when
-matching a corpus to a serving image. Until approval, the stored query must
-match the service exactly. Startup and client checks need no downloads.
+and require its hash on every response. Any change mid-run fails. The
+[reader rules](embedding-recipe-readers.md) allow a proven patch only when
+matching a corpus to a serving image. Until those readers ship, the stored query
+must match the service exactly. Startup and client checks need no downloads.
 
 ## HTTP contract
 

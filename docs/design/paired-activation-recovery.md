@@ -183,7 +183,7 @@ active corpus manifest hashes, with null only for absent frameworks.
 `{country,rel,manifest_sha256,artifact_digest}`; its frameworks value is the
 forward frameworks descriptor or null. Unknown fields and kinds fail. An
 existing active kind cannot be removed. Version 1 keeps corpora unchanged and
-respects the floor. Under the [patch proposal](embedding-recipe-readers.md),
+respects the floor. Under the [patch rule](embedding-recipe-readers.md),
 `manifest.py:rollback` requires equal service pairs or a shared current class.
 The host repeats this and checks every active pair against the target registry
 before shutdown. Only `pair_v1` selection enables version 2 publication and

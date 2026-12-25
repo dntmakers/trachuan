@@ -32,6 +32,14 @@ Retrieval chooses the input under the
 verbatim. It rejects inputs above 256 model tokens before embedding. The model
 was trained with 256-token queries.
 
+An image may serve an already evaluated release across a language patch only
+after the [runtime proof](../design/embedding-runtime-upgrades.md) and review of
+the exact pairs. Both complete document/query pairs must belong to one approved
+class. `language` stays in each recipe hash. Approved pairs count as the same
+dense recipe for
+[MRR comparison](../design/evaluation-mrr-tolerance.md#when-the-tolerance-applies);
+no other gate changes.
+
 ## Consequences
 
 Queries use per-channel dynamic INT8 on the OCI A1 host; documents stay FP16 on
@@ -54,10 +62,12 @@ History. INT8 is already approved; any further precision change revises this
 record and ADR 0011 with owner approval.
 
 Changing only the query recipe requires a new build and evaluation, not new
-document vectors. Keep earlier artifacts for rollback. FP16 document cost and
-input limits remain in the Decision table. No additional hosted service is
-needed. [ONNX Runtime quantization][quantization] documents the mechanism; the
-local studies, not that documentation, establish this model's trade-offs.
+document vectors. Serving an active release across an approved patch requires
+none of these, but each patch costs one proof. Keep earlier artifacts for
+rollback. FP16 document cost and input limits remain in the Decision table. No
+additional hosted service is needed. [ONNX Runtime quantization][quantization]
+documents the mechanism; the local studies, not that documentation, establish
+this model's trade-offs.
 
 [quantization]:
   https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html
@@ -127,7 +137,9 @@ local studies, not that documentation, establish this model's trade-offs.
 - 2026-11-26 Retrieval recipe 4 may restore query diacritics before embedding.
   Retrieval chooses the input text. The query embedder uses those bytes verbatim
   under its existing 256-token limit.
-- 2026-12-15 (proposed, pending owner approval). Allow an image to serve an
+- 2026-12-25: the owner approved this revision together with those to
+  [ADR 0010](0010-retrieval-evaluation-for-agents.md#history) and
+  [ADR 0011](0011-embedder-services.md#history). Allow an image to serve an
   already evaluated release across a language patch only after the
   [runtime proof](../design/embedding-runtime-upgrades.md) and review of the
   exact pairs. Keep `language` in each hash. Removing it would admit untested
@@ -135,7 +147,4 @@ local studies, not that documentation, establish this model's trade-offs.
   proof per patch but preserves signed bytes and requires no corpus switch.
   Count approved pairs as the same dense recipe for
   [MRR comparison](../design/evaluation-mrr-tolerance.md#when-the-tolerance-applies)
-  without changing any other gate. Until the owner approves this revision,
-  [ADR 0010](0010-retrieval-evaluation-for-agents.md#history) and
-  [ADR 0011](0011-embedder-services.md#history) together, exact matching and the
-  existing rebuild rules apply.
+  without changing any other gate.

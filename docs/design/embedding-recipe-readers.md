@@ -1,9 +1,9 @@
 # Embedding recipe readers
 
-Proposed implementation contract for
-[runtime upgrades](embedding-runtime-upgrades.md). Use class equality only for
-serving compatibility and the dense part of MRR report comparisons. Names below
-identify the entry points to update or preserve.
+Implementation contract for [runtime upgrades](embedding-runtime-upgrades.md),
+not implemented yet. Use class equality only for serving compatibility and the
+dense part of MRR report comparisons. Names below identify the entry points to
+update or preserve.
 
 ## One registry
 

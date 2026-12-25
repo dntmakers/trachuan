@@ -53,11 +53,11 @@ the selected database's fully initialized engine. Identity comes from that
 opened entry and engine, not merely an auth pointer read. Capture database name,
 OID, release identity and the engine's live query hash when opening its reader
 pool. Return one consistent lease generation. Under the
-[proposed patch rule](embedding-recipe-readers.md#server-and-retrieval), the
-release's stored query hash may differ and must never replace that live hash. A
-pointer change during observation returns waiting until the new selected engine
-is ready. Pending/open-failed entries have `ready:false` and null identity
-fields; a previously ready old engine must not masquerade as the new selection.
+[patch rule](embedding-recipe-readers.md#server-and-retrieval), the release's
+stored query hash may differ and must never replace that live hash. A pointer
+change during observation returns waiting until the new selected engine is
+ready. Pending/open-failed entries have `ready:false` and null identity fields;
+a previously ready old engine must not masquerade as the new selection.
 
 The probe pings auth and reads the live embedder's recipe without embedding
 text. `query.ready` requires a valid recipe response and the exact query hash

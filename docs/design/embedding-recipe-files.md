@@ -1,13 +1,12 @@
 # Embedding compatibility files
 
-Proposed version 1 formats for
-[runtime upgrades](embedding-runtime-upgrades.md). All objects are closed.
-Require every listed field exactly once with its stated case and type. Reject
-nulls, duplicate keys or IDs, aliases, trailing data, invalid UTF-8 and unknown
-versions. Integers exclude booleans and fractions. IDs are nonempty ASCII
-letters, digits, hyphens or underscores. A digest is 64 lowercase hexadecimal
-digits of SHA-256. Hash files over their exact bytes. Hash recipes using
-[report encoding](embedder.md#recipe-report).
+Version 1 formats for [runtime upgrades](embedding-runtime-upgrades.md), not
+implemented yet. All objects are closed. Require every listed field exactly once
+with its stated case and type. Reject nulls, duplicate keys or IDs, aliases,
+trailing data, invalid UTF-8 and unknown versions. Integers exclude booleans and
+fractions. IDs are nonempty ASCII letters, digits, hyphens or underscores. A
+digest is 64 lowercase hexadecimal digits of SHA-256. Hash files over their
+exact bytes. Hash recipes using [report encoding](embedder.md#recipe-report).
 
 The examples abbreviate digests, cases and arrays to show structure. They are
 illustrative and cannot authorize a release.

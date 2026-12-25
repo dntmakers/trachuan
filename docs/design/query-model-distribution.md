@@ -140,9 +140,9 @@ and the running container mount at bootstrap.
 After starting queryembed, require its reported recipe hash to equal the
 selected descriptor exactly. A runtime or byte mismatch fails activation under
 the existing recovery rule. Each corpus must match the service unless the
-[proposed patch rule](embedding-recipe-readers.md#one-registry) admits the
-stored pair. A proven Go patch changes the signed descriptor's `query_hash` even
-when it reuses the same verified bundle directory. Incompatible changes need
+[patch rule](embedding-recipe-readers.md#one-registry) admits the stored pair. A
+proven Go patch changes the signed descriptor's `query_hash` even when it reuses
+the same verified bundle directory. Incompatible changes need
 [paired activation](corpus-release-changes.md#recipe-changes). Installing model
 files alone never changes the serving recipe.
 

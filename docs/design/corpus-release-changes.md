@@ -16,9 +16,9 @@ must remain readable and stays a corpus rollback for seven days.
 
 ## Recipe changes
 
-The [proposed runtime exception](embedding-runtime-upgrades.md) allows an
-ordinary image deploy for approved, proven language patches only. The paired
-path below applies to incompatible changes.
+The [runtime exception](embedding-runtime-upgrades.md) allows an ordinary image
+deploy for approved, proven language patches only. The paired path below applies
+to incompatible changes.
 
 An image and the releases whose recipes it needs activate as one serving bundle.
 Caddy stays stopped between switching runtime and committing the pointers. The
