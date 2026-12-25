@@ -184,10 +184,9 @@ postings (`chunk`); every stored float32 vector bit (`vector`), under the
 [pool rules](frameworks-ranking-proof-cases.md#pool-comparison). A runtime
 change never excuses vector drift. Rebuild with the frozen `writer_pair`.
 
-Freeze only after [text blocks](frameworks-text-blocks.md#order) and the
-[bare citation lookup](frameworks-results.md#inputs) are merged and the recorded
-runs are made again. No verdict from an earlier parse recipe or schema carries
-over. Read a schema 2 row as one with null blocks.
+Freeze only after [text blocks](frameworks-text-blocks.md#order) are merged and
+the recorded runs are made again. No verdict from an earlier parse recipe or
+schema carries over. Read a schema 2 row as one with null blocks.
 
 Every dump in a proof, signed, recorded or rebuilt, uses the `writer_pair` of
 the compiled [registry](embedding-recipe-files.md#registry), today the

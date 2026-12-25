@@ -68,8 +68,16 @@ for that. Under the select, one line that wraps repeats the full name and
 version of the choice. A native select needs no new code for phones and
 keyboards, and one choice covers both uses: one edition, or everything.
 
-With one framework or edition chosen, its number alone, such as `2.1.1`, is a
-[lookup](frameworks-results.md#inputs).
+**Opening an item by its number.** The filter fixes one edition when a version
+is chosen, or a framework with one version in the release. The page then loads
+that edition's [outline](#contents) through the same request and store. When a
+search is sent and the whole query, without spaces at its ends, equals a
+`citation` of the outline exactly as the route returns it, the page shows one
+link above the results: "Mở mục 2.1.1" / "Open item 2.1.1", then our title when
+there is one. It goes to the control page. The page compares and changes nothing
+else: the search is sent as usual, and its hits, order and weak-evidence notice
+stay as served. Without an outline, or with several versions, there is no link.
+The link does not take focus, and the status region names it.
 
 "Tra cứu trong phiên bản này" / "Search this version" on the version and control
 pages links to `/frameworks/search?version=<version handle>`. The page selects
@@ -173,13 +181,17 @@ and when the reader leaves the `/frameworks` pages.
 ## Tests
 
 Two publishers, one framework with two versions, twelve frameworks and long
-names; one and all versions without a date; filter words with and without
-diacritics; option groups and what each option sends; `version` valid, unknown,
-malformed, repeated and signed out; no request, URL, title or storage entry that
-holds the query; the tree against the level-by-level read; 1,200 entries
-filtered without a visible delay on a phone profile; the sheet by keyboard; an
-outline 404, with no second request; neighbours at both ends, in the bar and
-after the text; focus and scroll after each kind of move; the outline,
-neighbours and titles identical for a reduced and a full caller; the link back
-after three moves between controls, one request for a hit at place 1, 30 and 60,
-a hit that is gone, a second search, an account change and revoked access.
+names; one and all versions without a date; the item link for an exact number,
+spaces around it, another letter case, a number inside a sentence, an unknown
+number, a version, a framework with one and with two versions, no filter and a
+failed outline, with the search sent unchanged each time; filter words with and
+without diacritics; option groups and what each option sends; `version` valid,
+unknown, malformed, repeated and signed out; no request, URL, title or storage
+entry that holds the query; the tree against the level-by-level read; 1,200
+entries filtered without a visible delay on a phone profile; the sheet by
+keyboard; an outline 404, with no second request; neighbours at both ends, in
+the bar and after the text; focus and scroll after each kind of move; the
+outline, neighbours and titles identical for a reduced and a full caller; the
+link back after three moves between controls, one request for a hit at place 1,
+30 and 60, a hit that is gone, a second search, an account change and revoked
+access.

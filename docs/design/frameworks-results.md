@@ -97,12 +97,9 @@ law; a pinned release that is gone is `release_expired`.
 (`FW-ALPHA A.5.1`) before free text. Resolution reads public fields only: it
 looks up `citation_norm` in every version the filters allow and returns the
 matching controls in version order, newest first, with `lookup: true`, no score
-and no abstention. When `frameworks[]` or `versions[]` leaves versions of one
-framework only, a query without a code or alias that holds a digit is also tried
-as `<that code> <query>`, so `2.1.1` finds the control. It must be the whole
-query and match an existing citation. No match falls through to search. For a
-readable lookup hit, the snippet is the start of the control's body cut by the
-snippet rule; it is built after resolution, for authorized versions only.
+and no abstention. No match falls through to search. For a readable lookup hit,
+the snippet is the start of the control's body cut by the snippet rule; it is
+built after resolution, for authorized versions only.
 
 ## Search
 
@@ -237,6 +234,10 @@ Errors are the law set with fixed messages: `invalid_request`, `invalid_handle`,
 `not_found` (read items), `release_expired`, `cursor_expired`, `invalid_next`,
 `unit_too_large`, `rate_limited` and `unavailable` (authentication or release
 failures). None of them depends on text or on whether a licensed body exists.
+The one exception is the read item error
+[`text_unavailable`](frameworks-text-blocks.md#record), which only a caller who
+may read the text can get. A reduced caller gets its ordinary reduced answer for
+the same control, byte for byte, because its read never touches the row.
 
 ## Continuations
 

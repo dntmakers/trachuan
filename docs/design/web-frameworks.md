@@ -197,11 +197,16 @@ reader's layout.
   [outline of the open edition](web-frameworks-navigation.md#contents), which
   holds only public fields. What the search page remembers for the way back is
   [the request, not the response](web-frameworks-navigation.md#back-to-results).
-- When a search answers `account_changed` the page reloads and says why
-  ([states](web-frameworks-states.md#errors)), so the server decides again and
-  nothing from the earlier account stays on screen. A version or control page
-  finds a changed access set at its next continuation, which answers
-  `invalid_next`.
+- The search page remembers the account a search was sent for. It compares it
+  with the tab's session before each request of that search and when each answer
+  arrives, and it takes an `account_changed` answer the same way. On a
+  difference it sends nothing more, removes the rows, reloads and
+  [says why](web-frameworks-states.md#errors), so the server decides again and
+  nothing from the earlier account stays on screen. It does not watch the
+  session between requests.
+- A version or control page makes no such comparison. A continuation under
+  another access set answers `invalid_next`, which clears the text before the
+  page loads again. Signing in always loads a new page.
 - The server renders the first read of a page once, and hydration reuses it
   without a second request. That data leaves memory with the page.
 - With `SERVER_FRAMEWORKS` off every route answers 404, so every page renders

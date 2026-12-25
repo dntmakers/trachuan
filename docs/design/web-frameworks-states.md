@@ -20,13 +20,15 @@ pass has a button to try again.
 | after "Xem thêm"             | Đã tải thêm {n} mục                                                                        | Loaded {n} more items                                                                       |
 
 `{code}` is the code of the selected edition, or of the first edition of the
-list; "1.1" shows the form and claims no such item. With an edition chosen the
-example is `1.1` alone: "Nhập câu hỏi, hoặc chỉ mã mục, ví dụ `1.1`." / "Type a
-question, or just an item number, such as `1.1`." With a filter, `no_hits` names
-the filter ("Đang lọc theo: {filters}." / "Filtered by: {filters}.") and offers
-"Bỏ bộ lọc" / "Clear filters", which searches again. The weak-evidence words and
-look are those of the law search. `{n}` counts the rows on the page and is never
-called a total.
+list; "1.1" shows the form and claims no such item. When the page can
+[open an item by its number](web-frameworks-navigation.md#search-filter) the
+hint is "Nhập câu hỏi, hoặc mã mục để mở thẳng, ví dụ `1.1`." / "Type a
+question, or an item number to open it directly, such as `1.1`."; before the
+outline has loaded, or without it, the first hint stays. With a filter,
+`no_hits` names the filter ("Đang lọc theo: {filters}." / "Filtered by:
+{filters}.") and offers "Bỏ bộ lọc" / "Clear filters", which searches again. The
+weak-evidence words and look are those of the law search. `{n}` counts the rows
+on the page and is never called a total.
 
 ## Loading
 
