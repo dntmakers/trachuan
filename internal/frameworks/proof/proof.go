@@ -11,6 +11,8 @@ func ImplementationFiles() []string {
 		"apps/corpus/internal/proofdb/journal_files.go",
 		"apps/corpus/internal/proofdb/resources.go",
 		"apps/corpus/internal/proofdb/session.go",
+		"internal/frameworks/build/proof_compare.go",
+		"internal/frameworks/build/proof_compare_cases.go",
 		"internal/frameworks/build/proof_custody.go",
 		"internal/frameworks/build/proof_custody_limits.go",
 		"internal/frameworks/build/proof_custody_load.go",
