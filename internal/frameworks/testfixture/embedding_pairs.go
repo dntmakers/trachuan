@@ -96,6 +96,30 @@ func PairCases(t *testing.T) []PairCase {
 		change(&dense)
 		return dense
 	}
+	for _, tc := range []struct {
+		name            string
+		document, query func(*embedding.Recipe)
+	}{
+		{"empty model on both sides", func(r *embedding.Recipe) { r.Model = "" }, func(r *embedding.Recipe) { r.Model = "" }},
+		{"document revision with a newline", func(r *embedding.Recipe) { r.Revision += "\n" }, nil},
+		{"empty query tokenizer revision", nil, func(r *embedding.Recipe) { r.TokenizerRevision = "" }},
+		{"document language with a newline", language("python 3.14.11\n"), nil},
+		{"query language without a version", nil, language("go")},
+		{"document tokenizer library with a third word", func(r *embedding.Recipe) { r.TokenizerLibrary += " x" }, nil},
+		{"query runtime library without a version", nil, func(r *embedding.Recipe) { r.RuntimeLibrary = "onnxruntime" }},
+		{"short document weights digest", func(r *embedding.Recipe) { r.WeightsSHA256 = r.WeightsSHA256[1:] }, nil},
+		{"uppercase query weights digest", nil, func(r *embedding.Recipe) { r.WeightsSHA256 = strings.Repeat("A", 64) }},
+		{"short tokenizer digest on both sides", func(r *embedding.Recipe) { r.TokenizerSHA256 = "ab" }, func(r *embedding.Recipe) { r.TokenizerSHA256 = "ab" }},
+	} {
+		document, query := newDocument, newQuery
+		if tc.document != nil {
+			tc.document(&document)
+		}
+		if tc.query != nil {
+			tc.query(&query)
+		}
+		pair(tc.name, PairBadDense, document, query)
+	}
 	add("reference report with candidate document digest", PairBadDense, edit(oldDense, func(d *retrieval.DenseRecipe) { d.DocumentHash = newDense.DocumentHash }), EmbedStepFor(oldDocument))
 	add("candidate report with reference query digest", PairBadDense, edit(newDense, func(d *retrieval.DenseRecipe) { d.QueryHash = oldDense.QueryHash }), EmbedStepFor(newDocument))
 	add("version 2", PairBadDense, edit(newDense, func(d *retrieval.DenseRecipe) { d.Version = 2 }), EmbedStepFor(newDocument))

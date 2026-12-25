@@ -117,10 +117,14 @@ func TestDecodeDense_FollowsTheRegistryPairRules(t *testing.T) {
 			require.NotContains(t, accepted(t, load(registry)), false)
 		})
 	}
-	reasons := []string{"report_number", "report_fixed", "report_runtime", "report_side", "shared_fields"}
+	reasons := []string{"report_text", "report_component", "digest", "report_number", "report_fixed", "report_runtime", "report_side", "shared_fields"}
 	seen := map[string]bool{}
 	for _, tc := range shared.Documents {
-		if !slices.Contains(reasons, tc.Reason) {
+		editsReport := false
+		for _, edit := range tc.Edits {
+			editsReport = editsReport || edit.File != "compatibility.json"
+		}
+		if !slices.Contains(reasons, tc.Reason) || tc.Reason == "digest" && !editsReport {
 			continue
 		}
 		seen[tc.Reason] = true

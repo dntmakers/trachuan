@@ -20,26 +20,14 @@ func DecodeDense(raw []byte) (retrieval.DenseRecipe, error) {
 	if err != nil {
 		return retrieval.DenseRecipe{}, err
 	}
-	document, query := dense.Document, dense.Query
-	if dense.Version != 1 || dense.DocumentHash != document.Hash() || dense.QueryHash != query.Hash() ||
-		dense.Model != document.Model || dense.Dimensions != document.Dimensions ||
-		!fixedFieldsMatch(document, embedding.DocumentRecipe1()) || !fixedFieldsMatch(query, embedding.QueryRecipe1()) ||
-		document.Model != query.Model || document.ResolvedRevision != query.ResolvedRevision ||
-		document.TokenizerSHA256 != query.TokenizerSHA256 || document.Dimensions != query.Dimensions {
+	if dense.Version != 1 || dense.DocumentHash != dense.Document.Hash() || dense.QueryHash != dense.Query.Hash() ||
+		dense.Model != dense.Document.Model || dense.Dimensions != dense.Document.Dimensions {
 		return retrieval.DenseRecipe{}, fmt.Errorf("invalid dense recipe")
 	}
-	return dense, nil
-}
-
-func fixedFieldsMatch(report, side embedding.Recipe) bool {
-	if report.Model == "" || report.Dimensions < 1 || report.TokenCap < 1 {
-		return false
+	if err = embedding.ValidatePair(dense.Document, dense.Query); err != nil {
+		return retrieval.DenseRecipe{}, fmt.Errorf("invalid dense recipe: %w", err)
 	}
-	side.Model, side.Revision, side.ResolvedRevision = report.Model, report.Revision, report.ResolvedRevision
-	side.TokenizerRevision, side.TokenizerSHA256, side.WeightsSHA256 = report.TokenizerRevision, report.TokenizerSHA256, report.WeightsSHA256
-	side.Dimensions, side.TokenCap = report.Dimensions, report.TokenCap
-	side.Language, side.TokenizerLibrary, side.RuntimeLibrary = report.Language, report.TokenizerLibrary, report.RuntimeLibrary
-	return report == side
+	return dense, nil
 }
 
 func DecodeLexical(raw []byte) (lexical.Recipe, error) {
