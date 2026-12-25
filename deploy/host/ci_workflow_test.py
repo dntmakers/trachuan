@@ -134,14 +134,14 @@ for path in json.loads(os.environ['CHANGED_PATHS']): sys.stdout.buffer.write(pat
         static = workflow.split('\n  static:\n', 1)[1].split('\n  deploy:\n', 1)[0]
         deploy = workflow.split('\n  deploy:\n', 1)[1].split('\n  integration:\n', 1)[0]
         self.assertNotIn('python3 -m unittest', static)
-        commands = re.findall(r'      - run: (.+)', deploy)
+        commands = re.findall(r'(?m)^(?:      - |        )run: (.+)', deploy)
         for command in ["PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/host -p '*_test.py'",
                         "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/images -p '*_test.py'",
                         "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/github -p '*_test.py'",
                         'bash deploy/github/actionlint.sh',
                         'bash deploy/host/render-units-test.sh',
                         'python3 deploy/host/check-mounts.py deploy/host/deploy-policy.json']:
-            self.assertIn(command, commands)
+            self.assertEqual(commands.count(command), 1, command)
         self.assertIn("if: needs.preflight.outputs.go == 'true'", deploy)
         aggregate = workflow.split('\n  ci:\n', 1)[1]
         self.assertIn('DEPLOY: ${{ needs.deploy.result }}', aggregate)
