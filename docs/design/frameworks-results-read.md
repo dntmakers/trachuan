@@ -1,0 +1,78 @@
+# Control frameworks: read results
+
+This note owns the `read` result of the
+[results contract](frameworks-results.md) and the outline route. Handles, access
+and continuations are owned there.
+
+## Read
+
+Input: `corpus`, `release`, `items`. An item is `{handle}` (version or control)
+or `{next}`. Item errors as in law [read](mcp-results.md#read): `invalid_item`,
+`invalid_handle`, `not_found`, `release_expired`, `invalid_next`,
+`unit_too_large`; they do not fail the call. `not_found` means the handle names
+no control in the release, which is public.
+
+An item emits a fixed sequence of units:
+
+1. **Head**: the public fields (`handle`, `citation`, `kind`, `path`, `title`,
+   `status`, `lineage`, `access`, `text_withheld`, `framework_name`, `previous`,
+   `following`), for every caller.
+2. For a readable control only: `title_original`, then the body, then notes,
+   then tables, one unit each; split field `text`. The body gives one unit per
+   nonempty line, without its line break, or per
+   [text block](frameworks-text-blocks.md#read-units) with `format` when the
+   release carries blocks.
+3. **Mappings**: edge units as in [mappings](frameworks-results.md#mappings), in
+   that order; split field `evidence` when present, otherwise the unit is
+   atomic.
+4. **Outline**: one unit per child control, `{citation, kind, title}`, ours
+   only; atomic.
+
+A version item emits its version entry as the head, then its outline. Caps, part
+size, the cut rule, `part`/`parts`, `not_read`, `next` and `complete` are the
+law rules. `next` binds the release, the item, its mode, `access_set_version`
+and the next unit or part. For an unreadable control the sequence contains only
+units built from public fields, so its boundaries do not depend on text.
+
+## Head fields for orientation
+
+`framework_name` is the registry name of the edition, so a control read alone
+says which framework it belongs to. `previous` and `following` are the
+neighbours in the edition's document order, a parent before its children, each
+`{citation, kind, title}` like an outline unit; the first and last control omit
+one. `following` is not the continuation `next`.
+
+The engine computes neighbours at release open from the citation, kind, title
+and tree position of every control, inside the
+[partition memory bound](frameworks-results.md#format). They are the same for
+every caller, and nothing marks a neighbour as readable or withheld.
+
+## Outline of an edition
+
+Proposed; the owner approves serving the whole tree in one response, to callers
+without access to the text as well. Each field is already an
+[approved public field](frameworks-access.md#reduced-record), and a caller can
+read the same tree today one level at a time.
+
+`GET /api/v1/frameworks/versions/{handle}/outline` returns the whole edition in
+document order: `release`, `access_set_version`, `access_unavailable` when set,
+and `entries`, each `{citation, kind, title, depth}` with `depth` 0 for a root
+and `title` ours or absent. It reads public fields only, so two callers with the
+same access to the surface get the same entries. It carries no text, length,
+count or per-entry access field. It follows the session, `no-store`, flag and
+error rules of the other [routes](frameworks-results.md#web-api).
+
+It is one response without a cursor. The largest registered edition expects
+1,216 controls ([registry](../../sources/frameworks.yaml)), an estimated 130 KB
+of JSON at about 110 bytes an entry; the implementation measures it. MCP has no
+such operation: the list would pass the read call cap, and an agent goes level
+by level or searches.
+
+## Tests
+
+The first and last control, a section followed by its first child and a last
+child followed by the next section; both neighbour fields and the outline
+byte-identical for reduced, mixed and full callers after a change of licensed
+text; a missing title absent in a neighbour and an entry; outline order and
+`depth` equal to the tree reached by reading level by level; the 404 of the flag
+rules; and no private relation read by the outline route.

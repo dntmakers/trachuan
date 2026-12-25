@@ -116,6 +116,8 @@ Record schemas, named in each manifest and versioned with its recipe:
 - `controls/1`: `code`, `version`, `citation`, `citation_norm`, `kind`, `parent`
   (citation or null), `ordinal`, `status`, `title` (ours), `title_original`,
   `body`, `notes[]`, `tables[]`, `supersedes`, `amends`.
+- `controls/2` (proposed): `controls/1` plus
+  [`body_blocks`](frameworks-text-blocks.md#storage).
 - `edges/1`, `edges/2` and `edges/3`: edge records. Choose the closed decoder
   from the sealed artifact recipe. See the
   [relate recipe and provenance rules](frameworks-links.md#mapping-evidence-provenance).
