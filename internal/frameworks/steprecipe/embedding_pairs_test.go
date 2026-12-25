@@ -1,0 +1,166 @@
+package steprecipe_test
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"danny.vn/trachuan/internal/frameworks/testfixture"
+	"github.com/stretchr/testify/require"
+)
+
+func TestEmbeddingPairs_SharedVectors(t *testing.T) {
+	generated, err := json.MarshalIndent(testfixture.PairCases(t), "", "  ")
+	require.NoError(t, err)
+	path := filepath.Join("testdata", "embedding-pairs.json")
+	if os.Getenv("UPDATE_FRAMEWORKS_RECIPE_VECTORS") == "1" {
+		require.NoError(t, os.WriteFile(path, append(generated, '\n'), 0o644))
+	}
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, string(generated)+"\n", string(data), "regenerate with UPDATE_FRAMEWORKS_RECIPE_VECTORS=1")
+}
+
+func TestDecodeDense_AcceptsEveryWellFormedPair(t *testing.T) {
+	for _, tc := range testfixture.PairCases(t) {
+		t.Run(tc.Name, func(t *testing.T) {
+			dense, err := steprecipe.DecodeDense([]byte(tc.Dense))
+			if tc.Verdict == testfixture.PairBadDense {
+				require.Error(t, err)
+				require.Zero(t, dense)
+				return
+			}
+			require.NoError(t, err)
+			encoded, err := json.Marshal(dense)
+			require.NoError(t, err)
+			require.JSONEq(t, tc.Dense, string(encoded))
+		})
+	}
+}
+
+func TestDecodeDense_RejectsDuplicateKeys(t *testing.T) {
+	reference, _ := testfixture.ListedPairs(t)
+	raw, err := json.Marshal(testfixture.DenseFor(reference.Document, reference.Query))
+	require.NoError(t, err)
+	_, err = steprecipe.DecodeDense(raw)
+	require.NoError(t, err)
+	_, err = steprecipe.DecodeDense([]byte(strings.Replace(string(raw), `"version":1`, `"version":1,"version":1`, 1)))
+	require.Error(t, err)
+}
+
+func TestDecodeDense_FollowsTheRegistryPairRules(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "embedding", "testdata", "registry-cases.json"))
+	require.NoError(t, err)
+	var shared struct {
+		Files      map[string]string            `json:"files"`
+		Registries map[string]map[string]string `json:"registries"`
+		Documents  []struct {
+			Name     string `json:"name"`
+			Registry string `json:"registry"`
+			Reason   string `json:"reason"`
+			Edits    []struct {
+				File string `json:"file"`
+				Old  string `json:"old"`
+				New  string `json:"new"`
+			} `json:"edits"`
+		} `json:"documents"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &shared))
+	accepted := func(t *testing.T, files map[string]string) []bool {
+		t.Helper()
+		reports := map[string]string{}
+		for name, text := range files {
+			if name != "compatibility.json" {
+				reports[fmt.Sprintf("%x", sha256.Sum256([]byte(text)))] = text
+			}
+		}
+		var registry struct {
+			Pairs []struct {
+				Document string `json:"document_hash"`
+				Query    string `json:"query_hash"`
+			} `json:"pairs"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(files["compatibility.json"]), &registry))
+		var verdicts []bool
+		for _, pair := range registry.Pairs {
+			document, query := reports[pair.Document], reports[pair.Query]
+			require.NotEmpty(t, document)
+			require.NotEmpty(t, query)
+			var fields struct {
+				Model      json.RawMessage `json:"model"`
+				Dimensions json.RawMessage `json:"dimensions"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(document), &fields))
+			_, decodeErr := steprecipe.DecodeDense(fmt.Appendf(nil, `{"version":1,"model":%s,"dimensions":%s,"document":%s,"document_hash":%q,"query":%s,"query_hash":%q}`,
+				fields.Model, fields.Dimensions, document, pair.Document, query, pair.Query))
+			verdicts = append(verdicts, decodeErr == nil)
+		}
+		return verdicts
+	}
+	load := func(registry string) map[string]string {
+		files := map[string]string{}
+		for name, file := range shared.Registries[registry] {
+			files[name] = shared.Files[file]
+		}
+		return files
+	}
+	for registry := range shared.Registries {
+		t.Run(registry, func(t *testing.T) {
+			require.NotContains(t, accepted(t, load(registry)), false)
+		})
+	}
+	reasons := []string{"report_number", "report_fixed", "report_runtime", "report_side", "shared_fields"}
+	seen := map[string]bool{}
+	for _, tc := range shared.Documents {
+		if !slices.Contains(reasons, tc.Reason) {
+			continue
+		}
+		seen[tc.Reason] = true
+		t.Run(tc.Name, func(t *testing.T) {
+			files := load(tc.Registry)
+			for _, edit := range tc.Edits {
+				require.Equal(t, 1, strings.Count(files[edit.File], edit.Old))
+				files[edit.File] = strings.Replace(files[edit.File], edit.Old, edit.New, 1)
+			}
+			require.Contains(t, accepted(t, files), false)
+		})
+	}
+	require.Len(t, seen, len(reasons))
+}
+
+func TestWriterRecipes_KeepTheReferencePair(t *testing.T) {
+	registry, err := embedding.EmbeddedRegistry()
+	require.NoError(t, err)
+	reference, _ := testfixture.ListedPairs(t)
+	require.Equal(t, reference, registry.Writer())
+	require.Equal(t, testfixture.DenseFor(reference.Document, reference.Query), steprecipe.Dense())
+	require.Equal(t, testfixture.EmbedStepFor(reference.Document), steprecipe.Embed())
+	require.Equal(t, map[string]any{
+		"embedding_recipe_hash": "13a832d5b076a4ecac77ea73c35c5fae8fe735c7aa2763c6b74dfef65d14d5ec",
+		"law_stage_recipe_hash": "11496930ffabf11a1ffd3b3f31cf155f616d15ef6272a5ff35373ba917a2338d",
+	}, steprecipe.Embed().Parameters)
+}
+
+func TestDecodeStep_EmbedAcceptsOnlyTheWriter(t *testing.T) {
+	for _, tc := range testfixture.PairCases(t) {
+		if tc.Verdict != testfixture.PairReadable {
+			continue
+		}
+		t.Run(tc.Name, func(t *testing.T) {
+			_, err := steprecipe.DecodeStep("embed", []byte(tc.Embed), parse.Default())
+			if tc.Name == "reference" {
+				require.NoError(t, err)
+			} else {
+				require.Error(t, err)
+			}
+		})
+	}
+}

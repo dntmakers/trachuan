@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"slices"
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
+	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"github.com/jackc/pgx/v5"
@@ -31,6 +33,7 @@ var (
 	ErrSchema   = errors.New("unsupported schema version")
 	ErrSteps    = errors.New("invalid frameworks step recipes")
 	ErrIndex    = errors.New("invalid frameworks index recipes")
+	ErrPair     = errors.New("unlisted frameworks embedding pair")
 	releaseName = regexp.MustCompile(`^[0-9]{8}(_[0-9]{1,2})?$`)
 )
 
@@ -108,11 +111,18 @@ func Read(ctx context.Context, db Queryer, table parse.Table, projection Project
 	if err = validateIdentity(kind, row.Rel, row.SchemaVersion, sealed); err != nil {
 		return nil, err
 	}
-	if row.Steps, err = steprecipe.DecodeSteps(row.Recipes, table); err != nil {
-		return nil, ErrSteps
-	}
 	if row.Index, err = steprecipe.DecodeIndex(dense, lex, row.Retrieval); err != nil {
 		return nil, ErrIndex
+	}
+	if row.Steps, err = steprecipe.DecodeSteps(row.Recipes, table, row.Index.Dense.Document); err != nil {
+		return nil, ErrSteps
+	}
+	registry, err := embedding.EmbeddedRegistry()
+	if err != nil {
+		return nil, fmt.Errorf("load embedding registry: %w", err)
+	}
+	if _, listed := registry.Lookup(embedding.PairHashes{Document: row.Index.Dense.DocumentHash, Query: row.Index.Dense.QueryHash}); !listed {
+		return nil, ErrPair
 	}
 	return &row, nil
 }
