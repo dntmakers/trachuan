@@ -24,17 +24,18 @@ import (
 
 type ssoFallbackStage struct {
 	*batchStage
-	pool  *pgxpool.Pool
-	id    int64
-	guard context.Context
-	done  chan error
+	pool     *pgxpool.Pool
+	id       int64
+	guard    context.Context
+	finished chan struct{}
+	writeErr error
 }
 
 func (s *ssoFallbackStage) Rows(context.Context, Env, artifact.Result) (func(context.Context, pgx.Tx, int64) error, error) {
 	return func(ctx context.Context, _ pgx.Tx, _ int64) error {
 		go func() {
-			_, err := s.pool.Exec(s.guard, `UPDATE run SET state='cancelling' WHERE id=$1`, s.id)
-			s.done <- err
+			defer close(s.finished)
+			_, s.writeErr = s.pool.Exec(s.guard, `UPDATE run SET state='cancelling' WHERE id=$1`, s.id)
 		}()
 		ticker := time.NewTicker(time.Millisecond)
 		defer ticker.Stop()
@@ -55,26 +56,91 @@ func (s *ssoFallbackStage) Rows(context.Context, Env, artifact.Result) (func(con
 	}, nil
 }
 
-func TestRunBatch_SSOFallbackCommitSeesCancellation(t *testing.T) {
+func (s *ssoFallbackStage) awaitWriter() error {
+	select {
+	case <-s.finished:
+		return s.writeErr
+	case <-s.guard.Done():
+		return fmt.Errorf("cancelling writer did not finish: %w", s.guard.Err())
+	}
+}
+
+type ssoRollbackKey struct{}
+
+type ssoRollbackTracer struct{ after func() error }
+
+func (*ssoRollbackTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	return context.WithValue(ctx, ssoRollbackKey{}, data.SQL == "rollback")
+}
+
+func (tracer *ssoRollbackTracer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
+	if rollback, _ := ctx.Value(ssoRollbackKey{}).(bool); rollback {
+		_ = tracer.after()
+	}
+}
+
+func ssoFallbackSetup(t *testing.T) (Env, *ssoFallbackStage) {
+	t.Helper()
 	env, id, base := batchSetup(t)
 	batchExec(t, env.DB, `UPDATE run SET country='sg' WHERE id=$1`, id)
 	base.process = func(context.Context, Env, Run, Item) (Output, error) {
 		return Output{State: "done", Artifact: &artifact.Result{InputHash: strings.Repeat("a", 64), SHA256: strings.Repeat("b", 64), Path: "test"}}, nil
 	}
-	guard := testwait.Context(t, context.Background())
-	st := &ssoFallbackStage{batchStage: base, pool: env.DB, id: id, guard: guard, done: make(chan error, 1)}
-	result, err := RunBatch(guard, env, st, BatchInput{RunID: id, Generation: 2, Stage: "fetch"}, 1, BatchConfig{HeartbeatEvery: time.Second, MaxAttempts: 1}, func(...any) {})
-	select {
-	case updateErr := <-st.done:
-		if updateErr != nil {
-			t.Fatal(updateErr)
-		}
-	case <-guard.Done():
-		t.Fatal("cancelling writer did not finish")
+	return env, &ssoFallbackStage{batchStage: base, pool: env.DB, id: id, guard: testwait.Context(t, context.Background()), finished: make(chan struct{})}
+}
+
+func (s *ssoFallbackStage) run(env Env) (BatchResult, error) {
+	return RunBatch(s.guard, env, s, BatchInput{RunID: s.id, Generation: 2, Stage: "fetch"}, 1, BatchConfig{HeartbeatEvery: time.Second, MaxAttempts: 1}, func(...any) {})
+}
+
+func TestRunBatch_SSOFallbackCommitSeesCancellation(t *testing.T) {
+	env, st := ssoFallbackSetup(t)
+	cfg := env.DB.Config()
+	cfg.ConnConfig.Tracer = &ssoRollbackTracer{after: st.awaitWriter}
+	traced, err := pgxpool.NewWithConfig(st.guard, cfg)
+	if err != nil {
+		t.Fatal(err)
 	}
-	state, gaps := batchState(t, env.DB, id)
-	if err != nil || !result.Cancelling || state != "pending" || gaps != 0 {
+	defer traced.Close()
+	result, err := st.run(Env{DB: traced, Artifacts: env.Artifacts})
+	if writeErr := st.awaitWriter(); writeErr != nil {
+		t.Fatal(writeErr)
+	}
+	state, gaps := batchState(t, env.DB, st.id)
+	if err != nil || !result.Cancelling || result.Gap != 0 || state != "pending" || gaps != 0 {
 		t.Fatalf("result=%+v state=%s gaps=%d err=%v", result, state, gaps, err)
+	}
+}
+
+func TestRunBatch_SSOFallbackCommitPrecedesCancellation(t *testing.T) {
+	env, st := ssoFallbackSetup(t)
+	sibling, err := env.DB.Begin(st.guard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sibling.Rollback(context.Background()) }()
+	if _, err = sibling.Exec(st.guard, `SELECT id FROM run WHERE id=$1 FOR SHARE`, st.id); err != nil {
+		t.Fatal(err)
+	}
+	result, err := st.run(env)
+	state, gaps := batchState(t, env.DB, st.id)
+	if err != nil || result != (BatchResult{Gap: 1}) || state != "gap" || gaps != 1 {
+		t.Fatalf("result=%+v state=%s gaps=%d err=%v", result, state, gaps, err)
+	}
+	if err = sibling.Rollback(st.guard); err != nil {
+		t.Fatal(err)
+	}
+	if err = st.awaitWriter(); err != nil {
+		t.Fatal(err)
+	}
+	closed, err := CloseStage(st.guard, env, st, StageInput{RunID: st.id, Generation: 2, Stage: "fetch"}, "extract")
+	if err != nil || !closed.Cancelling {
+		t.Fatalf("close=%+v err=%v", closed, err)
+	}
+	result, err = st.run(env)
+	state, gaps = batchState(t, env.DB, st.id)
+	if err != nil || result != (BatchResult{Cancelling: true}) || state != "gap" || gaps != 1 || st.calls != 1 {
+		t.Fatalf("replay result=%+v state=%s gaps=%d calls=%d err=%v", result, state, gaps, st.calls, err)
 	}
 }
 
