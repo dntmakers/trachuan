@@ -107,11 +107,12 @@ the baseline release first and trial release second.
 
 - `input/baseline.json` holds `active` (`rel`, `sequence`, `manifest_sha256`)
   from an independent check of [production](frameworks-release.md#upload) and
-  `recorded` mapping `two` and `eight` to the original local recipe 2 trial
-  releases. In each original run, including active, require
-  `build/frameworks.dump`, `build/build.json`, `evaluate/report.json`,
-  `evaluate/identity.jsonl` and `snapshot/trachuan/golden.csv` there. Never
-  infer active status from a signature.
+  `recorded` mapping `two` and `eight` to local recipe 2 releases that the
+  ordinary build recorded and sealed earlier. Every one, including active, must
+  use `writer_pair`. In each, require `build/frameworks.dump`,
+  `build/build.json`, `evaluate/report.json`, `evaluate/identity.jsonl` and
+  `snapshot/trachuan/golden.csv` there. Never infer active status from a
+  signature.
 - The coordinator supplies
   [free examples](frameworks-ranking-proof-cases.md#growth-fixtures).
 - The owner supplies
@@ -131,7 +132,7 @@ before measuring to prevent choosing pools, rules or cases from results.
   release IDs.
 - `baseline` binds the staged selection,
   [verified pair](signed-release-inputs.md#trust-and-verification), signed
-  report, identity and dump, and original trial manifests through evaluation.
+  report, identity and dump, and recorded run manifests through evaluation.
   Require each snapshot's [predecessor](frameworks-snapshot.md) to match the
   same signed bytes. Bind each pool's golden CSV, review, mapped labels and
   targets, titles, law inputs and both unchanged floor files through its
@@ -139,10 +140,10 @@ before measuring to prevent choosing pools, rules or cases from results.
 - `recipes` binds each pool's build and retrieval drafts including families,
   calibration policy and step recipes. `runtime` binds the executable digest,
   complete document and query [runtime recipes](embedder.md#recipe-report) and
-  hashes, plus predecessor and recorded pairs separately. `fixtures` binds the
-  complete growth corpus and expectations. `holdout` binds the owner input.
-  `rules` fixes this protocol's version, callers, modes, limit, comparisons and
-  required gates. Derive these from the binary, with no override flags.
+  hashes, and the one pair of every dump. `fixtures` binds the complete growth
+  corpus and expectations. `holdout` binds the owner input. `rules` fixes this
+  protocol's version, callers, modes, limit, comparisons and required gates.
+  Derive these from the binary, with no override flags.
 
 Each subsequent command verifies the freeze against those sources and the
 compiled policy before reading results. Recheck runtime identities when using
@@ -188,18 +189,19 @@ mappings with evidence and law bases (`control`); chunks by handle, index and
 within-control ordinal (public zero), content, input hash, token count and raw
 postings (`chunk`); every stored float32 vector bit (`vector`), under the
 [pool rules](frameworks-ranking-proof-cases.md#pool-comparison). A runtime
-change never excuses vector drift. Rebuild with the frozen pair.
+change never excuses vector drift. Rebuild with the frozen `writer_pair`.
 
-Use only complete pairs accepted by
-[DecodeDense](../../internal/frameworks/steprecipe/index.go). Today this means
-exactly `steprecipe.Dense()` for every dump. Use `CORPUS_QUERY_EMBEDDER_URL` as
-in build. A second loopback endpoint `FRAMEWORKS_PROOF_PREVIOUS_QUERY_URL` is
-permitted only after owner approval and delivery of the paired runtime reader.
-Under that proposal `SupportedRecipePair` admits Python 3.14.11 with Go 1.27.5
-for new builds and Python 3.14.10 with Go 1.27.3 only for historical
-verification. Check full recipes and hashes including both runtimes. Never mix
-pairs, relabel vectors or override validation. Refuse missing services or
-unsupported pairs (`runtime`).
+Every dump in a proof, signed, recorded or rebuilt, uses the `writer_pair` of
+the compiled [registry](embedding-recipe-files.md#registry), today the
+reference. `freeze` refuses a run built with any other pair, listed or not, and
+even one in the same class, as an invalid selection (`freeze`). Record that
+pool's recipe 2 run again with the ordinary build under `writer_pair` before
+freezing, from the original trial's snapshot digest, so that only the pair
+changes and no pool is chosen from results. After the writer advances, a proof
+needs an active signed release of the new pair. Use one query endpoint,
+`CORPUS_QUERY_EMBEDDER_URL`, as in build. Require its complete report and hash
+to equal the pair's query. Never relabel vectors or override validation. Refuse
+a missing or different service and one that changes mid-run (`runtime`).
 
 [Evaluation](../../apps/corpus/internal/cli/frameworks_evaluate.go) creates a
 [query cache](../../internal/frameworks/evaluate/query_cache.go) per call.
