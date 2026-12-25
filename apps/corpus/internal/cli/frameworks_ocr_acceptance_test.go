@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/parse"
 
 	"github.com/stretchr/testify/require"
@@ -29,8 +30,9 @@ func TestAcceptance_FailureDiagnostic(t *testing.T) {
 		{[]string{"example", "1", "extra"}, 2},
 		{[]string{"example", "1"}, 1},
 	} {
+		cfg, cfgErr := build.ConfigFromEnv()
 		var out, errout bytes.Buffer
-		if status := runAcceptance(context.Background(), tc.args, &out, &errout, parse.Default()); status != tc.want || out.Len() != 0 || errout.Len() == 0 {
+		if status := runAcceptance(context.Background(), tc.args, &out, &errout, parse.Default(), cfg, cfgErr); status != tc.want || out.Len() != 0 || errout.Len() == 0 {
 			t.Fatalf("args %v status %d stdout %q diagnostic %q", tc.args, status, out.String(), errout.String())
 		}
 	}
@@ -78,8 +80,8 @@ func TestAcceptance_ProcessOutput(t *testing.T) {
 	source := filepath.Join(root, "apps/corpus/internal/cli/frameworks_ocr_acceptance.go")
 	replacement := filepath.Join(dir, "acceptance.go")
 	fake := `package cli
-import ("context";"fmt";"io";"os";"danny.vn/trachuan/internal/frameworks/parse")
-func runAcceptance(_ context.Context, args []string, out, errout io.Writer, _ parse.Table) int { if len(args)>0 && args[0]=="retarget" { link, other := os.Getenv("ACCEPTANCE_TEST_LINK"), os.Getenv("ACCEPTANCE_TEST_OTHER"); _ = os.Remove(link); _ = os.Symlink(other, link); _,_=fmt.Fprintln(errout,"synthetic retarget "+os.Getenv("FRAMEWORKS_WORK_DIR")); return 1 }; if len(args)>0 && args[0]=="fail" { _,_=fmt.Fprintln(errout,"synthetic private failure"); return 1 }; _,_=fmt.Fprint(os.Stderr,"private diagnostic"); _,_=fmt.Fprintln(out,"0123456789abcdef0123456789abcdef"); return 0 }
+import ("context";"fmt";"io";"os";"danny.vn/trachuan/internal/frameworks/build";"danny.vn/trachuan/internal/frameworks/parse")
+func runAcceptance(_ context.Context, args []string, out, errout io.Writer, _ parse.Table, _ build.Config, _ error) int { if len(args)>0 && args[0]=="retarget" { link, other := os.Getenv("ACCEPTANCE_TEST_LINK"), os.Getenv("ACCEPTANCE_TEST_OTHER"); _ = os.Remove(link); _ = os.Symlink(other, link); _,_=fmt.Fprintln(errout,"synthetic retarget "+os.Getenv("FRAMEWORKS_WORK_DIR")); return 1 }; if len(args)>0 && args[0]=="fail" { _,_=fmt.Fprintln(errout,"synthetic private failure"); return 1 }; _,_=fmt.Fprint(os.Stderr,"private diagnostic"); _,_=fmt.Fprintln(out,"0123456789abcdef0123456789abcdef"); return 0 }
 `
 	if err = os.WriteFile(replacement, []byte(fake), 0600); err != nil {
 		t.Fatal(err)
@@ -190,7 +192,8 @@ func TestAcceptance_ReportsPublishedRunOnFailure(t *testing.T) {
 	}
 }
 
-func TestAcceptance_RegistryIsRegularFile(t *testing.T) {
+func symlinkedRegistryConfig(t *testing.T) (build.Config, error) {
+	t.Helper()
 	t.Setenv("TMPDIR", os.TempDir())
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -211,10 +214,32 @@ func TestAcceptance_RegistryIsRegularFile(t *testing.T) {
 	t.Chdir(base)
 	t.Setenv("FRAMEWORKS_SOURCE_DIR", filepath.Join(base, "source"))
 	t.Setenv("FRAMEWORKS_WORK_DIR", filepath.Join(base, "work"))
+	return build.ConfigFromEnv()
+}
+
+func TestAcceptance_RegistryIsRegularFile(t *testing.T) {
+	cfg, cfgErr := symlinkedRegistryConfig(t)
 	var out, errout bytes.Buffer
-	if status := runAcceptance(context.Background(), []string{"example", "1"}, &out, &errout, parse.Default()); status != 1 || out.Len() != 0 || !strings.Contains(errout.String(), "regular file") {
+	if status := runAcceptance(context.Background(), []string{"example", "1"}, &out, &errout, parse.Default(), cfg, cfgErr); status != 1 || out.Len() != 0 || !strings.Contains(errout.String(), "regular file") {
 		t.Fatalf("status %d stdout %q diagnostic %q", status, out.String(), errout.String())
 	}
+}
+
+func TestAcceptance_UsesDispatcherConfig(t *testing.T) {
+	cfg, cfgErr := symlinkedRegistryConfig(t)
+	require.NoError(t, cfgErr)
+	t.Chdir(t.TempDir())
+	t.Setenv("FRAMEWORKS_SOURCE_DIR", "")
+	t.Setenv("FRAMEWORKS_WORK_DIR", "")
+	var out, errout bytes.Buffer
+	status := runAcceptance(context.Background(), []string{"example", "1"}, &out, &errout, parse.Default(), cfg, nil)
+	require.Equal(t, 1, status)
+	require.Contains(t, errout.String(), "regular file")
+	errout.Reset()
+	status = runAcceptance(context.Background(), []string{"example", "1"}, &out, &errout, parse.Default(), cfg, errors.New("dispatcher configuration refused"))
+	require.Equal(t, 1, status)
+	require.Contains(t, errout.String(), "dispatcher configuration refused")
+	require.Zero(t, out.Len())
 }
 
 func TestFrameworkChildEnv_ResolvedWorkRootOnlyForAcceptance(t *testing.T) {

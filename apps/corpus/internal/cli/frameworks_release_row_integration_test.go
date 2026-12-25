@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"danny.vn/trachuan/internal/builderurl"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -45,7 +46,11 @@ func TestFrameworksReleaseRow_InventedReleaseIgnoresWorkshop(t *testing.T) {
 	if err = json.Unmarshal(row["extensions"], &extensions); err != nil || len(extensions) != 1 || extensions["vector"] == "" {
 		t.Fatal("wrong extension metadata")
 	}
-	cfg, err := frameworksReleaseRowConfig(builder, rel)
+	canonical, err := builderurl.Canonical(builder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := frameworksReleaseRowConfig(canonical, rel)
 	if err != nil {
 		t.Fatal(err)
 	}

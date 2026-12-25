@@ -61,8 +61,7 @@ A release database `frameworks_<rel>` uses schema 2:
   [framework links](frameworks-links.md#relate-and-schema-version-2).
 - `chunk`, embeddings and lexical postings, split by index (body, public).
 - `quality_gap`: key, class and blocking flag; the kinds are exactly the gap
-  kind table in [build](frameworks-build.md#gaps-and-signing), enforced by the
-  schema.
+  kind table in [build](frameworks-build-signing.md), enforced by the schema.
 
 Amend schema 2 in place for the first signed release. After the first signature,
 use a new schema version for any DDL change. Schema 1 was never signed and no

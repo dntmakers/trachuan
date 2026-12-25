@@ -79,32 +79,6 @@ func resolveLawSignatureVerifier(verify predecessorVerifier) predecessorVerifier
 	return releaseverify.Verify
 }
 
-func defaultLawRestoreConfig(work string) (lawinput.RestoreConfig, error) {
-	if work == "" {
-		return lawinput.RestoreConfig{}, fmt.Errorf("work directory is required")
-	}
-	checkedWork, err := checkedDir(work)
-	if err != nil {
-		return lawinput.RestoreConfig{}, err
-	}
-	tmp, err := checkedDir(filepath.Join(checkedWork, "tmp"))
-	if err != nil {
-		return lawinput.RestoreConfig{}, err
-	}
-	if !contained(tmp, checkedWork) {
-		return lawinput.RestoreConfig{}, unsafePathError{fmt.Errorf("temporary directory outside work directory")}
-	}
-	if err = makeDirectory(tmp); err != nil {
-		return lawinput.RestoreConfig{}, err
-	}
-	return lawinput.NewRestoreConfig(
-		os.Getenv("CORPUS_BUILDER_DATABASE_URL"),
-		os.Getenv("CORPUS_BUILDER_TEMPLATE"),
-		os.Getenv("CORPUS_PG_RESTORE"),
-		tmp,
-	), nil
-}
-
 func lawKnowledgeInput(country string) string {
 	return "sources/" + country + "-knowledge.yaml"
 }
@@ -164,8 +138,11 @@ func lawInputLimit(name string) int64 {
 	return -1
 }
 
-func discoverLawKnowledge(extraTargets map[string][]lawinput.Target) ([]neededLawCountry, error) {
-	checkedSources, err := checkedDir("sources")
+func discoverLawKnowledge(sourcesPath string, extraTargets map[string][]lawinput.Target) ([]neededLawCountry, error) {
+	if sourcesPath == "" {
+		return nil, fmt.Errorf("sources directory is required")
+	}
+	checkedSources, err := checkedDir(sourcesPath)
 	if err != nil {
 		return nil, err
 	}
@@ -244,12 +221,12 @@ func discoverLawKnowledge(extraTargets map[string][]lawinput.Target) ([]neededLa
 	return needed, nil
 }
 
-func prepareLawInputs(ctx context.Context, work string, selections []lawinput.Selection, opts lawRunOptions) ([]frozenLawCountry, error) {
+func prepareLawInputs(ctx context.Context, cfg Config, selections []lawinput.Selection, opts lawRunOptions) ([]frozenLawCountry, error) {
 	selected, err := validateLawSelections(selections)
 	if err != nil {
 		return nil, err
 	}
-	needed, err := discoverLawKnowledge(opts.extraTargets)
+	needed, err := discoverLawKnowledge(filepath.Dir(cfg.RegistryPath), opts.extraTargets)
 	if err != nil {
 		return nil, err
 	}
@@ -272,7 +249,7 @@ func prepareLawInputs(ctx context.Context, work string, selections []lawinput.Se
 	if len(needed) == 0 {
 		return nil, nil
 	}
-	cfg, err := defaultLawRestoreConfig(work)
+	restoreCfg, err := lawRestoreConfig(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -280,7 +257,7 @@ func prepareLawInputs(ctx context.Context, work string, selections []lawinput.Se
 	restore := resolveLawInputRestorer(opts.restore)
 	frozen := make([]frozenLawCountry, 0, len(needed))
 	for _, need := range needed {
-		item, itemErr := prepareOneLawCountry(ctx, need, selByCountry[need.country], cfg, verify, restore)
+		item, itemErr := prepareOneLawCountry(ctx, need, selByCountry[need.country], restoreCfg, verify, restore)
 		if itemErr != nil {
 			return nil, itemErr
 		}

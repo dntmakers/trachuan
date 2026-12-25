@@ -90,6 +90,9 @@ corpus frameworks build "$REL"
 corpus frameworks release-row "$REL"
 ```
 
+The builder URL and the shell follow the
+[local corpus](corpus-local.md#run-a-release) connection rules.
+
 The `embed` step calls the document embedder at `CORPUS_EMBEDDER_URL` (default
 `http://127.0.0.1:8092`) and `evaluate` the Go query embedder at
 `CORPUS_QUERY_EMBEDDER_URL` (default `http://127.0.0.1:8091`,

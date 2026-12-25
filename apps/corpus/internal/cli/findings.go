@@ -84,7 +84,7 @@ func loadFindings(ctx context.Context, cc, rel string) (evidence.File, error) {
 	if err != nil {
 		return evidence.File{}, fmt.Errorf("load configuration: %w", err)
 	}
-	poolConfig, err := releaseRowPoolConfig(cfg.DatabaseURL, "")
+	poolConfig, err := releaseRowPoolConfig(workshopPoolParser, cfg.DatabaseURL, "")
 	if err != nil {
 		return evidence.File{}, err
 	}

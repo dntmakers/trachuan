@@ -22,6 +22,7 @@ type runState struct {
 }
 
 type RunOptions struct {
+	Config                Config
 	TrialRetrieval4       bool
 	snapshotOnly          bool
 	modeOverride          string
@@ -54,10 +55,12 @@ func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Emb
 	if !regexp.MustCompile(`^[0-9]{8}(_[0-9]{1,2})?$`).MatchString(rel) {
 		return fmt.Errorf("invalid release id")
 	}
-	source, work, err := prepare()
+	cfg, err := prepareConfig(options.Config)
 	if err != nil {
 		return err
 	}
+	options.Config = cfg
+	work := cfg.WorkDir
 	if err = CheckReleaseEntry(work, rel); err != nil {
 		return err
 	}
@@ -92,7 +95,7 @@ func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Emb
 		return hide("create run id", err)
 	}
 	options.validateReleaseRecipe = true
-	request := DatabaseRequest{WorkDir: work, Rel: rel, RunID: fmt.Sprintf("%x", id)}
+	request := DatabaseRequest{WorkDir: work, TempDir: cfg.TempDir, Rel: rel, RunID: fmt.Sprintf("%x", id)}
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed", "build", "evaluate"} {
 		if err = ctx.Err(); err != nil {
 			return fmt.Errorf("%s: %w", step, err)
@@ -102,7 +105,7 @@ func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Emb
 				return fmt.Errorf("%s: %w", step, err)
 			}
 		}
-		if err = runStep(ctx, base, step, request, source, out, embedder, database, options, calibration...); err != nil {
+		if err = runStep(ctx, base, step, request, cfg.SourceDir, out, embedder, database, options, calibration...); err != nil {
 			return options.stepFailure(step, err)
 		}
 		if step == "snapshot" && options.snapshotOnly {
@@ -118,6 +121,18 @@ func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Emb
 	return nil
 }
 func runStep(ctx context.Context, base, step string, request DatabaseRequest, source string, out io.Writer, embedder Embedder, database Database, options RunOptions, calibration ...CalibrationOpener) error {
+	if options.Config.SourceDir == "" || !filepath.IsAbs(options.Config.SourceDir) {
+		return fmt.Errorf("source directory is required")
+	}
+	if options.Config.WorkDir == "" || !filepath.IsAbs(options.Config.WorkDir) {
+		return fmt.Errorf("work directory is required")
+	}
+	if options.Config.RegistryPath == "" || !filepath.IsAbs(options.Config.RegistryPath) {
+		return fmt.Errorf("registry path is required")
+	}
+	if options.Config.TempDir == "" || !filepath.IsAbs(options.Config.TempDir) {
+		return fmt.Errorf("temporary directory is required")
+	}
 	plan, err := prepareStep(ctx, base, step, embedder, options)
 	if err != nil {
 		return err
@@ -149,7 +164,7 @@ func runStep(ctx context.Context, base, step string, request DatabaseRequest, so
 
 	switch step {
 	case "snapshot":
-		inputs, err = snapshotForRun(ctx, base, tmp, source, request, options, stage, pair, registryData)
+		inputs, err = snapshotForRun(ctx, base, tmp, request, options, stage, pair, registryData)
 	case "parse":
 		err = parseStepWith(ctx, base, tmp, options.PDFRuntime, parseInputs)
 	case "relate":

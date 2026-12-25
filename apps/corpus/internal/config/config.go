@@ -7,6 +7,8 @@ import (
 	"math"
 	"strconv"
 	"time"
+
+	"danny.vn/trachuan/internal/builderurl"
 )
 
 // Config holds the settings used by corpus commands.
@@ -67,6 +69,13 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	if cfg.DatabaseURL == "" {
 		return Config{}, errors.New("CORPUS_DATABASE_URL is required")
+	}
+	if cfg.BuilderDatabaseURL != "" {
+		canonical, err := builderurl.Canonical(cfg.BuilderDatabaseURL)
+		if err != nil {
+			return Config{}, fmt.Errorf("invalid CORPUS_BUILDER_DATABASE_URL: %w", err)
+		}
+		cfg.BuilderDatabaseURL = canonical
 	}
 	rateText := defaultValue(getenv("CORPUS_VBPL_RPS"), "16")
 	rate, err := strconv.ParseFloat(rateText, 64)

@@ -19,7 +19,7 @@ func TestProofSnapshot_RejectsDanglingAndLoopingReleaseLinks(t *testing.T) {
 			require.NoError(t, os.MkdirAll(work, 0700))
 			require.NoError(t, os.Symlink(target, filepath.Join(work, "20990101")))
 			opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
-			err := ProofSnapshot(t.Context(), "20990101", opts)
+			err := testProofSnapshot(t.Context(), "20990101", opts)
 			require.Equal(t, "unsafe_path", ProofFailureCode(err))
 			_, lock, err := OpenRelease(work, "20990101", false)
 			if lock != nil {

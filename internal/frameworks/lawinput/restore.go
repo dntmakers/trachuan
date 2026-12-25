@@ -22,14 +22,12 @@ type RestoreConfig struct {
 	Template    string
 	PgRestore   string
 	TempDir     string
+	ConfigErr   error
 }
 
 func NewRestoreConfig(builderURL, template, pgRestore, tempDir string) RestoreConfig {
 	if template == "" {
 		template = "corpus_template"
-	}
-	if pgRestore == "" {
-		pgRestore = "pg_restore"
 	}
 	return RestoreConfig{
 		BuilderURL:  builderURL,
@@ -70,6 +68,12 @@ func Restore(ctx context.Context, verified *Verified, targets []Target, cfg Rest
 	if err = checkNoSymlinkDirectory(cfg.TempDir); err != nil {
 		return Result{}, err
 	}
+	if cfg.ConfigErr != nil {
+		return Result{}, fmt.Errorf("restore law input: %w", cfg.ConfigErr)
+	}
+	if cfg.PgRestore == "" {
+		return Result{}, errMissingPgRestore
+	}
 
 	lrCfg := lawreview.Config{
 		BuilderURL:  cfg.BuilderURL,
@@ -83,9 +87,6 @@ func Restore(ctx context.Context, verified *Verified, targets []Target, cfg Rest
 	}
 	if lrCfg.Template == "" {
 		lrCfg.Template = "corpus_template"
-	}
-	if lrCfg.PgRestore == "" {
-		lrCfg.PgRestore = "pg_restore"
 	}
 
 	release := lawreview.Release{
@@ -115,6 +116,8 @@ func Restore(ctx context.Context, verified *Verified, targets []Target, cfg Rest
 	out.Projection = projection
 	return out, nil
 }
+
+var errMissingPgRestore = errors.New("restore law input: pg_restore path is required")
 
 var errUnverifiedRelease = errors.New("missing verified law release")
 

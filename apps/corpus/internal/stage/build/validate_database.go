@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"danny.vn/trachuan/apps/corpus/internal/stage"
+	"danny.vn/trachuan/internal/builderurl"
 	"danny.vn/trachuan/internal/corpusdb"
 	"danny.vn/trachuan/internal/exactjson"
 
@@ -21,7 +22,7 @@ func incompleteDatabase(err error) bool {
 }
 
 func validateDatabase(ctx context.Context, cfg Config, name string, record BuildRecord) error {
-	c, err := pgx.ParseConfig(cfg.BuilderURL)
+	c, err := builderurl.ConnConfig(cfg.BuilderURL)
 	if err != nil {
 		return fmt.Errorf("parse builder configuration: %w", err)
 	}

@@ -15,6 +15,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/stage/build"
 	"danny.vn/trachuan/apps/corpus/internal/store"
+	"danny.vn/trachuan/internal/builderurl"
 	"danny.vn/trachuan/internal/retrieval"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -127,7 +128,11 @@ func (s *Stage) evaluateBuild(ctx context.Context, env stage.Env, run stage.Run,
 	if err != nil {
 		return evaluation.Report{}, evaluation.Cache{}, err
 	}
-	pool, err := pgxpool.New(ctx, db.URL)
+	poolConfig, err := builderurl.PoolConfig(db.URL)
+	if err != nil {
+		return evaluation.Report{}, evaluation.Cache{}, fmt.Errorf("open corpus database: %w", err)
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
 		return evaluation.Report{}, evaluation.Cache{}, fmt.Errorf("open corpus database: %w", err)
 	}

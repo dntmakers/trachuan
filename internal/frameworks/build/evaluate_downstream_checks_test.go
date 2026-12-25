@@ -206,7 +206,7 @@ func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {
 	t.Run("fails closed without seam when callback skipped", func(t *testing.T) {
 		work := fixture(t)
 		opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, projectDownstream: syntheticDownstreamProjector}
-		err := RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, skippingInspectEvaluator{}, opts)
+		err := testRunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, skippingInspectEvaluator{}, opts)
 		require.ErrorIs(t, err, ErrRestoredNotInspected)
 		require.NoDirExists(t, filepath.Join(work, "20990101", "evaluate"))
 		_, statErr := os.Stat(filepath.Join(work, "20990101", "build", "build.json"))
@@ -221,7 +221,7 @@ func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {
 			projectDownstream: syntheticDownstreamProjector,
 			inspectRestored:   syntheticRestoredInspector,
 		}
-		err := RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, skippingInspectEvaluator{}, opts)
+		err := testRunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, skippingInspectEvaluator{}, opts)
 		require.ErrorIs(t, err, ErrRestoredNotInspected)
 		require.NoDirExists(t, filepath.Join(work, "20990101", "evaluate"))
 	})
@@ -241,7 +241,7 @@ func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {
 				return syntheticRestoredInspector(ctx, conn, data, built, buildIDBytes, buildChBytes, previous, binding, rel)
 			},
 		}
-		err := RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, doubleInspectFailSecondEvaluator{}, opts)
+		err := testRunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, doubleInspectFailSecondEvaluator{}, opts)
 		require.Equal(t, 2, calls)
 		require.ErrorIs(t, err, ErrRestoredNotInspected)
 		require.NoDirExists(t, filepath.Join(work, "20990101", "evaluate"))
@@ -259,7 +259,7 @@ func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {
 				return res, err
 			},
 		}
-		err := RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
+		err := testRunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
 		require.ErrorContains(t, err, "restored edges check failed")
 		require.NoDirExists(t, filepath.Join(work, "20990101", "evaluate"))
 	})
@@ -276,7 +276,7 @@ func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {
 				return res, err
 			},
 		}
-		err := RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
+		err := testRunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
 		require.ErrorContains(t, err, "evaluated downstream check failed")
 		require.NoDirExists(t, filepath.Join(work, "20990101", "evaluate"))
 	})
@@ -284,7 +284,7 @@ func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {
 	t.Run("nil connection reaching real inspector returns hidden evaluate database error", func(t *testing.T) {
 		work := fixture(t)
 		opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, projectDownstream: syntheticDownstreamProjector}
-		err := RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
+		err := testRunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "evaluate database")
 		require.NotContains(t, err.Error(), "database connection unavailable")
@@ -299,7 +299,7 @@ func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {
 			projectDownstream: syntheticDownstreamProjector,
 			inspectRestored:   syntheticRestoredInspector,
 		}
-		err := RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, hiddenErrorEvaluator{}, opts)
+		err := testRunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, hiddenErrorEvaluator{}, opts)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "evaluate database")
 		require.NotContains(t, err.Error(), "SENSITIVE_EVALUATE_ERROR_99")
@@ -317,7 +317,7 @@ func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {
 				return restoredInspection{}, errors.New(secret)
 			},
 		}
-		err := RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
+		err := testRunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "evaluate database")
 		require.NotContains(t, err.Error(), secret)

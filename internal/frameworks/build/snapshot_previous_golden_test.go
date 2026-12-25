@@ -43,7 +43,9 @@ func TestSnapshotPreviousGolden_FrozenOnceWhenNeeded(t *testing.T) {
 			base := filepath.Join(work, "20990102")
 			require.NoError(t, os.MkdirAll(base, 0700))
 			req := DatabaseRequest{RunID: "invented", WorkDir: work, Rel: "20990102"}
-			run := func() error { return runStep(t.Context(), base, "snapshot", req, source, io.Discard, nil, nil, opts) }
+			run := func() error {
+				return testRunStep(t.Context(), base, "snapshot", req, source, io.Discard, nil, nil, opts)
+			}
 			require.NoError(t, run())
 			snap, err := readSnapshotParseInputs(base, parse.Default())
 			require.NoError(t, err)

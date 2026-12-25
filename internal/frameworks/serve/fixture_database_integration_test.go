@@ -114,6 +114,8 @@ func buildFixtureWithCases(t *testing.T, changed, extended, calibrated bool, add
 	}
 	var progress bytes.Buffer
 	fixtureOptions := testframeworks.RunOptions()
+	fixtureOptions.Config, err = build.ConfigFromEnv()
+	require.NoError(t, err)
 	fixtureOptions.ParserTable = parse.Default()
 	err = build.RunWithOptions(ctx, "20990101", &progress, syntheticEmbedder{}, fixtureDatabase{conn: conn}, fixtureOptions, openFixtureCalibration)
 	if err == nil && extended {

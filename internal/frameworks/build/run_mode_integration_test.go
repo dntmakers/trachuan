@@ -36,7 +36,7 @@ func interruptTrialSnapshot(t *testing.T, base string) {
 	defer cancel()
 	capture := cancelSnapshot{&fakeCapture{selection: []byte("trial only")}, cancel}
 	opts := RunOptions{TrialRetrieval4: true, ParserTable: parse.Default(), OCRCapture: capture}
-	require.ErrorIs(t, RunWithOptions(ctx, filepath.Base(base), io.Discard, fakeEmbedder{}, nil, opts), context.Canceled)
+	require.ErrorIs(t, testRunWithOptions(ctx, filepath.Base(base), io.Discard, fakeEmbedder{}, nil, opts), context.Canceled)
 	require.NoDirExists(t, filepath.Join(base, "snapshot"))
 	temp, err := filepath.Glob(filepath.Join(base, ".tmp-snapshot-*"))
 	require.NoError(t, err)
@@ -62,7 +62,7 @@ func ordinaryFixtureHashes(t *testing.T, interrupted bool) map[string]string {
 	require.NoError(t, os.WriteFile("sources/frameworks-floors.yaml", []byte(floors), 0600))
 	db := sourceTestDatabase{conn: frameworkDB(t)}
 	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
-	require.NoError(t, RunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, fourDatabase{db}, opts, opener))
+	require.NoError(t, testRunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, fourDatabase{db}, opts, opener))
 	require.True(t, readRows[EvaluationReport](t, filepath.Join(base, "evaluate/report.json"))[0].QualityPass)
 	leftovers, err := filepath.Glob(filepath.Join(base, ".tmp-*"))
 	require.NoError(t, err)

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 
+	"danny.vn/trachuan/internal/builderurl"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/releaserow"
@@ -21,18 +22,24 @@ func validFrameworksRelease(rel string) bool {
 	return regexp.MustCompile(`^[0-9]{8}(_[0-9]{1,2})?$`).MatchString(rel)
 }
 
-func runFrameworksReleaseRow(ctx context.Context, rel string, stderr io.Writer) int {
-	return runFrameworksReleaseRowWith(ctx, rel, stderr, func(ctx context.Context, rel, snapshotHash string) ([]byte, error) {
-		return readFrameworksReleaseRow(ctx, os.Getenv("CORPUS_BUILDER_DATABASE_URL"), rel, snapshotHash)
+func runFrameworksReleaseRow(ctx context.Context, rel string, stderr io.Writer, cfg build.Config, cfgErr error) int {
+	if cfgErr != nil {
+		_, _ = fmt.Fprintln(stderr, cfgErr)
+		return 1
+	}
+	return runFrameworksReleaseRowWith(ctx, rel, cfg.WorkDir, stderr, func(ctx context.Context, rel, snapshotHash string) ([]byte, error) {
+		if cfg.BuilderDatabaseErr != nil {
+			return nil, cfg.BuilderDatabaseErr
+		}
+		return readFrameworksReleaseRow(ctx, cfg.BuilderDatabaseURL, rel, snapshotHash)
 	})
 }
 
-func runFrameworksReleaseRowWith(ctx context.Context, rel string, stderr io.Writer, load func(context.Context, string, string) ([]byte, error)) int {
+func runFrameworksReleaseRowWith(ctx context.Context, rel, work string, stderr io.Writer, load func(context.Context, string, string) ([]byte, error)) int {
 	fail := func(code int, err error) int { _, _ = fmt.Fprintln(stderr, err); return code }
 	if !validFrameworksRelease(rel) {
 		return fail(2, errors.New("invalid frameworks release"))
 	}
-	work := os.Getenv("FRAMEWORKS_WORK_DIR")
 	if work == "" {
 		return fail(1, errors.New("FRAMEWORKS_WORK_DIR is required"))
 	}
@@ -99,7 +106,7 @@ func frameworksReleaseRowConfig(builderURL, rel string) (*pgxpool.Config, error)
 	if err := localFrameworkDatabase(builderURL); err != nil {
 		return nil, err
 	}
-	cfg, err := pgxpool.ParseConfig(builderURL)
+	cfg, err := builderurl.PoolConfig(builderURL)
 	if err != nil {
 		return nil, errors.New("invalid frameworks builder URL")
 	}

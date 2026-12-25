@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"reflect"
 	"strings"
 
@@ -27,7 +26,14 @@ type frameworkEmbedder struct {
 }
 
 func newFrameworkEmbedder() *frameworkEmbedder {
-	address := os.Getenv("CORPUS_EMBEDDER_URL")
+	cfg, err := build.ConfigFromEnv()
+	if err != nil {
+		return &frameworkEmbedder{expected: embedding.DocumentRecipe1(), configErr: err}
+	}
+	return newFrameworkEmbedderWithURL(cfg.EmbedderURL)
+}
+
+func newFrameworkEmbedderWithURL(address string) *frameworkEmbedder {
 	if address == "" {
 		address = "http://127.0.0.1:8092"
 	}

@@ -51,10 +51,12 @@ func stageLinkReview(ctx context.Context, prefix string, options RunOptions, fn 
 	if err = ctx.Err(); err != nil {
 		return err
 	}
-	source, work, err := prepare()
+	cfg, err := prepareConfig(options.Config)
 	if err != nil {
 		return err
 	}
+	options.Config = cfg
+	work := cfg.WorkDir
 	id := make([]byte, 16)
 	if _, err = rand.Read(id); err != nil {
 		return hide("create run id", err)
@@ -83,12 +85,12 @@ func stageLinkReview(ctx context.Context, prefix string, options RunOptions, fn 
 	options.state = &runState{}
 	options.validateReleaseRecipe = true
 	options.skipPredecessor = true
-	request := DatabaseRequest{WorkDir: work, RunID: runID}
+	request := DatabaseRequest{WorkDir: work, TempDir: cfg.TempDir, RunID: runID}
 	for _, step := range []string{"snapshot", "parse"} {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return fmt.Errorf("%s: %w", step, ctxErr)
 		}
-		if stepErr := runStep(ctx, base, step, request, source, io.Discard, nil, nil, options); stepErr != nil {
+		if stepErr := runStep(ctx, base, step, request, cfg.SourceDir, io.Discard, nil, nil, options); stepErr != nil {
 			return fmt.Errorf("%s: %w", step, stepErr)
 		}
 	}

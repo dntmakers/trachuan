@@ -40,14 +40,14 @@ func resolvePredecessorVerifier(verify predecessorVerifier) predecessorVerifier 
 	return releaseverify.Verify
 }
 
-func snapshotForRun(ctx context.Context, base, dir, sourceDir string, request DatabaseRequest, options RunOptions, stage *stagedOutputs, pair recipePair, data []byte) (map[string]*string, error) {
+func snapshotForRun(ctx context.Context, base, dir string, request DatabaseRequest, options RunOptions, stage *stagedOutputs, pair recipePair, data []byte) (map[string]*string, error) {
 	rel := request.Rel
 	if rel == "" {
 		if candidate := filepath.Base(base); releaseverify.ValidFrameworksRelease(candidate) {
 			rel = candidate
 		}
 	}
-	inputs, err := snapshotWithPredecessor(ctx, dir, sourceDir, request.WorkDir, rel, options.ParserTable, stage, pair, options.OCRCapture, options.OCRPageCounter, data, options.verifyPredecessor, options.skipPredecessor, options.LawReleases, options.law)
+	inputs, err := snapshotWithConfig(ctx, dir, options.Config, rel, options.ParserTable, stage, pair, options.OCRCapture, options.OCRPageCounter, data, options.verifyPredecessor, options.skipPredecessor, options.LawReleases, options.law)
 	if err != nil {
 		return nil, err
 	}

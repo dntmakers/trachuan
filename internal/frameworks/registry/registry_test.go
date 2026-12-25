@@ -88,26 +88,25 @@ func TestRead_VerifiesSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("FRAMEWORKS_SOURCE_DIR", dir)
-	got, err := reg.Read("file.txt", parse.Default())
+	got, err := reg.ReadAt(dir, "file.txt", parse.Default())
 	if err != nil || !bytes.Equal(got, data) {
 		t.Fatalf("Read = %q, %v", got, err)
 	}
 	for _, path := range []string{"unknown", "../file.txt", filepath.Join(dir, "file.txt"), "."} {
-		if _, err := reg.Read(path, parse.Default()); err == nil {
+		if _, err := reg.ReadAt(dir, path, parse.Default()); err == nil {
 			t.Errorf("Read(%q) succeeded", path)
 		}
 	}
 	if err := os.WriteFile(filepath.Join(dir, "file.txt"), []byte("wrong"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := reg.Read("file.txt", parse.Default()); err == nil {
+	if _, err := reg.ReadAt(dir, "file.txt", parse.Default()); err == nil {
 		t.Error("size mismatch accepted")
 	}
 	if err := os.WriteFile(filepath.Join(dir, "file.txt"), bytes.Repeat([]byte("x"), len(data)), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := reg.Read("file.txt", parse.Default()); err == nil {
+	if _, err := reg.ReadAt(dir, "file.txt", parse.Default()); err == nil {
 		t.Error("hash mismatch accepted")
 	}
 	if err := os.Remove(filepath.Join(dir, "file.txt")); err != nil {
@@ -116,7 +115,7 @@ func TestRead_VerifiesSource(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "file.txt"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := reg.Read("file.txt", parse.Default()); err == nil {
+	if _, err := reg.ReadAt(dir, "file.txt", parse.Default()); err == nil {
 		t.Error("directory accepted")
 	}
 	if err := os.Remove(filepath.Join(dir, "file.txt")); err != nil {
@@ -129,7 +128,7 @@ func TestRead_VerifiesSource(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(dir, "file.txt")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := reg.Read("file.txt", parse.Default()); err == nil {
+	if _, err := reg.ReadAt(dir, "file.txt", parse.Default()); err == nil {
 		t.Error("escaping symlink accepted")
 	}
 }

@@ -32,7 +32,7 @@ type releaseRun struct {
 }
 
 func readReleaseRun(ctx context.Context, cc, rel, url string, row map[string]json.RawMessage, artifacts artifact.Store) (releaseRun, error) {
-	cfg, err := releaseRowPoolConfig(url, "")
+	cfg, err := releaseRowPoolConfig(workshopPoolParser, url, "")
 	if err != nil {
 		return releaseRun{}, err
 	}

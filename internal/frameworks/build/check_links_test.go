@@ -135,7 +135,7 @@ func TestCheckLinks_NoEntries(t *testing.T) {
 				law:         refusingLawSeams(&counts),
 			}
 			var out bytes.Buffer
-			err := CheckLinks(context.Background(), &out, opts)
+			err := testCheckLinks(context.Background(), &out, opts)
 			require.NoError(t, err)
 			require.Equal(t, "{\"law_releases\":[],\"records\":[]}\n", out.String())
 			require.Zero(t, counts.verify)
@@ -184,7 +184,7 @@ func TestCheckLinks_OneAdmittedEntry(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	err := CheckLinks(context.Background(), &out, opts)
+	err := testCheckLinks(context.Background(), &out, opts)
 	require.NoError(t, err)
 	require.Equal(t, 1, counts.verify)
 	require.Equal(t, 1, counts.restore)
@@ -302,7 +302,7 @@ func TestCheckLinks_StaleReasons(t *testing.T) {
 			}
 
 			var out bytes.Buffer
-			err := CheckLinks(context.Background(), &out, opts)
+			err := testCheckLinks(context.Background(), &out, opts)
 			require.ErrorIs(t, err, ErrLinksStale)
 			require.Equal(t, 1, counts.verify)
 			require.Equal(t, 1, counts.restore)
@@ -364,7 +364,7 @@ func TestCheckLinks_ValidationErrors(t *testing.T) {
 		}
 
 		var out bytes.Buffer
-		err := CheckLinks(context.Background(), &out, opts)
+		err := testCheckLinks(context.Background(), &out, opts)
 		require.ErrorContains(t, err, "validate control-law links")
 		require.Empty(t, out.String())
 		require.Equal(t, 1, counts.verify)
@@ -396,7 +396,7 @@ func TestCheckLinks_ValidationErrors(t *testing.T) {
 		}
 
 		var out bytes.Buffer
-		err := CheckLinks(context.Background(), &out, opts)
+		err := testCheckLinks(context.Background(), &out, opts)
 		require.ErrorContains(t, err, "parse knowledge vn")
 		require.Empty(t, out.String())
 		require.Zero(t, counts.verify)
@@ -420,7 +420,7 @@ func TestCheckLinks_SelectionRefusals(t *testing.T) {
 			law:         refusingLawSeams(&counts),
 		}
 		var out bytes.Buffer
-		err := CheckLinks(context.Background(), &out, opts)
+		err := testCheckLinks(context.Background(), &out, opts)
 		require.ErrorContains(t, err, "missing law release selection for country vn")
 		require.Empty(t, out.String())
 		require.Zero(t, counts.verify)
@@ -439,7 +439,7 @@ func TestCheckLinks_SelectionRefusals(t *testing.T) {
 			law:         refusingLawSeams(&counts),
 		}
 		var out bytes.Buffer
-		err := CheckLinks(context.Background(), &out, opts)
+		err := testCheckLinks(context.Background(), &out, opts)
 		require.ErrorContains(t, err, "extra law release selection for country vn")
 		require.Empty(t, out.String())
 		require.Zero(t, counts.verify)
@@ -476,7 +476,7 @@ func TestCheckLinks_CancellationDuringRestoreCleansScratch(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	err := CheckLinks(ctx, &out, opts)
+	err := testCheckLinks(ctx, &out, opts)
 	require.ErrorContains(t, err, "restore law release vn")
 	require.Empty(t, out.String())
 	require.Equal(t, 1, counts.verify)
@@ -529,7 +529,7 @@ func TestCheckLinks_StdoutWriteError(t *testing.T) {
 				law:         lawOpts,
 			}
 
-			err := CheckLinks(context.Background(), failingWriter{err: errors.New("secret write failure")}, opts)
+			err := testCheckLinks(context.Background(), failingWriter{err: errors.New("secret write failure")}, opts)
 			require.ErrorContains(t, err, "write link check report")
 			require.NotErrorIs(t, err, ErrLinksStale)
 			require.NotContains(t, err.Error(), "secret write failure")
@@ -561,7 +561,7 @@ func TestCheckLinks_SkipsStagedPredecessorWhileBuildStillVerifies(t *testing.T) 
 	}
 
 	var out bytes.Buffer
-	require.NoError(t, CheckLinks(context.Background(), &out, opts))
+	require.NoError(t, testCheckLinks(context.Background(), &out, opts))
 	require.Equal(t, "{\"law_releases\":[],\"records\":[]}\n", out.String())
 	require.Zero(t, predCalls)
 	requireNoScratchDirs(t, work, "release-inputs", "tmp")
@@ -570,7 +570,7 @@ func TestCheckLinks_SkipsStagedPredecessorWhileBuildStillVerifies(t *testing.T) 
 	require.NoError(t, os.MkdirAll(base, 0700))
 	base, err = checkedDir(base)
 	require.NoError(t, err)
-	err = runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "build", WorkDir: work, Rel: "20990102"}, source, &bytes.Buffer{}, nil, nil, opts)
+	err = testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "build", WorkDir: work, Rel: "20990102"}, source, &bytes.Buffer{}, nil, nil, opts)
 	require.ErrorContains(t, err, "verify previous release")
 	require.Equal(t, 1, predCalls)
 }

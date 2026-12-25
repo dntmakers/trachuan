@@ -9,6 +9,7 @@ import (
 	"time"
 
 	stagebuild "danny.vn/trachuan/apps/corpus/internal/stage/build"
+	"danny.vn/trachuan/internal/builderurl"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -42,7 +43,7 @@ func (r *Resources) OpenPool(ctx context.Context) (*pgxpool.Pool, error) {
 	r.active.Add(1)
 	r.mu.Unlock()
 	defer r.active.Done()
-	cfg, err := pgxpool.ParseConfig(r.cfg.BuilderURL)
+	cfg, err := builderurl.PoolConfig(r.cfg.BuilderURL)
 	if err != nil {
 		return nil, ErrCleanup
 	}

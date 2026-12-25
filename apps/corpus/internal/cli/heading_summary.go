@@ -32,12 +32,12 @@ func runHeadingScan(ctx context.Context, args []string, stdout, stderr io.Writer
 	return 0
 }
 
-func headingPool(ctx context.Context, variable, database string) (*pgxpool.Pool, error) {
+func headingPool(ctx context.Context, parse poolParser, variable, database string) (*pgxpool.Pool, error) {
 	url := os.Getenv(variable)
 	if url == "" {
 		return nil, fmt.Errorf("%s is required", variable)
 	}
-	cfg, err := pgxpool.ParseConfig(url)
+	cfg, err := parse(url)
 	if err != nil {
 		return nil, fmt.Errorf("invalid %s", variable)
 	}
@@ -66,7 +66,7 @@ func headingRelease(ctx context.Context, db headingReleaseDB, cc, rel string) (s
 }
 
 func headingScan(ctx context.Context, cc, rel, name string, stdout io.Writer) error {
-	db, err := headingPool(ctx, "CORPUS_BUILDER_DATABASE_URL", name)
+	db, err := headingPool(ctx, builderPoolParser, "CORPUS_BUILDER_DATABASE_URL", name)
 	if err != nil {
 		return err
 	}
@@ -75,7 +75,7 @@ func headingScan(ctx context.Context, cc, rel, name string, stdout io.Writer) er
 	if err != nil {
 		return err
 	}
-	workshop, err := headingPool(ctx, "CORPUS_DATABASE_URL", "")
+	workshop, err := headingPool(ctx, workshopPoolParser, "CORPUS_DATABASE_URL", "")
 	if err != nil {
 		return err
 	}
@@ -137,7 +137,7 @@ func runHeadingExclusions(ctx context.Context, args []string, stdout, stderr io.
 		_, _ = fmt.Fprintln(stderr, err)
 		return 1
 	}
-	db, err := headingPool(ctx, "CORPUS_BUILDER_DATABASE_URL", name)
+	db, err := headingPool(ctx, builderPoolParser, "CORPUS_BUILDER_DATABASE_URL", name)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
 		return 1

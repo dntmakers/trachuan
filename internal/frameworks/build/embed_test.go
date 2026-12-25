@@ -386,7 +386,11 @@ func testDefaultRun(ctx context.Context, rel string, out io.Writer, embedder Emb
 }
 
 func testCaptureRun(ctx context.Context, rel string, out io.Writer, embedder Embedder, database Database, capture OCRCapture, calibration ...CalibrationOpener) error {
-	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: capture}
+	cfg, err := ConfigFromEnv()
+	if err != nil {
+		return err
+	}
+	opts := RunOptions{Config: cfg, ParserTable: parse.Default(), OCRCapture: capture}
 	if _, ok := database.(interface{ syntheticDownstream() bool }); ok {
 		opts.projectDownstream = syntheticDownstreamProjector
 		opts.inspectRestored = syntheticRestoredInspector

@@ -128,6 +128,10 @@ func frameworkBuildFixture(t *testing.T, rel string) *pgxpool.Pool {
 		builtFrameworksSources(t)
 		var progress bytes.Buffer
 		fixtureOptions := testframeworks.RunOptions()
+		fixtureOptions.Config, err = build.ConfigFromEnv()
+		if err != nil {
+			t.Fatalf("resolve frameworks build config: %v", err)
+		}
 		fixtureOptions.ParserTable = parse.Default()
 		err = build.RunWithOptions(t.Context(), rel, &progress, builtFrameworksEmbedder{}, builtFrameworks{conn: conn}, fixtureOptions)
 		_ = conn.Close(context.Background())

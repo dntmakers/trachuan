@@ -310,7 +310,7 @@ func runStepsUpTo(t *testing.T, env typedRelateEnv, steps []string) {
 	opts.state = &runState{}
 	req := DatabaseRequest{WorkDir: env.work, Rel: "20990101", RunID: "testrun"}
 	for _, step := range steps {
-		require.NoError(t, runStep(context.Background(), env.base, step, req, env.source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts), step)
+		require.NoError(t, testRunStep(context.Background(), env.base, step, req, env.source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts), step)
 	}
 }
 
@@ -357,7 +357,7 @@ func TestRelate_AllThreeKindsAndExactArtifacts(t *testing.T) {
 		lawTargets:    []lawinput.ProjectedTarget{target},
 	})
 	var out bytes.Buffer
-	require.NoError(t, RunWithOptions(context.Background(), "20990101", &out, fakeEmbedder{}, fakeDatabase{}, env.opts))
+	require.NoError(t, testRunWithOptions(context.Background(), "20990101", &out, fakeEmbedder{}, fakeDatabase{}, env.opts))
 	require.Contains(t, out.String(), "evaluate complete")
 
 	relateManifest := readRows[manifest](t, filepath.Join(env.base, "relate/manifest.json"))[0]
@@ -509,7 +509,7 @@ func TestRelate_StaleEntriesReasonsAndValidationError(t *testing.T) {
 		opts := badEnv.opts
 		opts.state = &runState{}
 		req := DatabaseRequest{WorkDir: badEnv.work, Rel: "20990101", RunID: "badrun"}
-		err := runStep(context.Background(), badEnv.base, "relate", req, badEnv.source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
+		err := testRunStep(context.Background(), badEnv.base, "relate", req, badEnv.source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
 		require.ErrorContains(t, err, "validate control-law links")
 		require.NoDirExists(t, filepath.Join(badEnv.base, "relate"))
 	})
@@ -662,7 +662,7 @@ func TestRelate_VerifyArtifactRejectsEveryTamperOnResumeAndLoad(t *testing.T) {
 			opts := env.opts
 			opts.state = &runState{}
 			req := DatabaseRequest{WorkDir: env.work, Rel: "20990101", RunID: "resume"}
-			err := runStep(context.Background(), env.base, "relate", req, env.source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
+			err := testRunStep(context.Background(), env.base, "relate", req, env.source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
 			require.ErrorContains(t, err, tc.wantErr)
 
 			frozen, err := readSnapshotParseInputs(env.base, parse.Default())
@@ -754,7 +754,7 @@ func TestRelate_ResumePreservesRecipe4And5AndRefusesInvalidDispatch(t *testing.T
 		require.NoError(t, err)
 		opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector, state: &runState{}}
 		var out bytes.Buffer
-		require.NoError(t, runStep(context.Background(), realBase, "relate", DatabaseRequest{WorkDir: realWork, Rel: "20990101", RunID: "r4"}, realSource, &out, fakeEmbedder{}, fakeDatabase{}, opts))
+		require.NoError(t, testRunStep(context.Background(), realBase, "relate", DatabaseRequest{WorkDir: realWork, Rel: "20990101", RunID: "r4"}, realSource, &out, fakeEmbedder{}, fakeDatabase{}, opts))
 		require.Contains(t, out.String(), "relate skipped")
 		infoAfter, err := os.Stat(edgesPath)
 		require.NoError(t, err)
@@ -777,7 +777,7 @@ func TestRelate_ResumePreservesRecipe4And5AndRefusesInvalidDispatch(t *testing.T
 		opts := env.opts
 		opts.state = &runState{}
 		var out bytes.Buffer
-		require.NoError(t, runStep(context.Background(), env.base, "relate", DatabaseRequest{WorkDir: env.work, Rel: "20990101", RunID: "r5"}, env.source, &out, fakeEmbedder{}, fakeDatabase{}, opts))
+		require.NoError(t, testRunStep(context.Background(), env.base, "relate", DatabaseRequest{WorkDir: env.work, Rel: "20990101", RunID: "r5"}, env.source, &out, fakeEmbedder{}, fakeDatabase{}, opts))
 		require.Contains(t, out.String(), "relate skipped")
 		infoAfter, err := os.Stat(edgesPath)
 		require.NoError(t, err)
@@ -871,7 +871,7 @@ func TestRelate_ResumePreservesRecipe4And5AndRefusesInvalidDispatch(t *testing.T
 
 				opts := env.opts
 				opts.state = &runState{}
-				err := runStep(context.Background(), env.base, "relate", DatabaseRequest{WorkDir: env.work, Rel: "20990101", RunID: "r5-tamper"}, env.source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
+				err := testRunStep(context.Background(), env.base, "relate", DatabaseRequest{WorkDir: env.work, Rel: "20990101", RunID: "r5-tamper"}, env.source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
 				require.ErrorContains(t, err, tc.wantErr)
 
 				frozen, err := readSnapshotParseInputs(env.base, parse.Default())
@@ -920,7 +920,7 @@ func TestRelate_ResumePreservesRecipe4And5AndRefusesInvalidDispatch(t *testing.T
 
 				opts := env.opts
 				opts.state = &runState{}
-				err := runStep(context.Background(), env.base, "relate", DatabaseRequest{WorkDir: env.work, Rel: "20990101", RunID: "r5-c1"}, env.source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
+				err := testRunStep(context.Background(), env.base, "relate", DatabaseRequest{WorkDir: env.work, Rel: "20990101", RunID: "r5-c1"}, env.source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
 				require.ErrorContains(t, err, tc.wantErr)
 
 				frozen, err := readSnapshotParseInputs(env.base, parse.Default())
@@ -956,7 +956,7 @@ func TestRelate_ResumePreservesRecipe4And5AndRefusesInvalidDispatch(t *testing.T
 
 				opts := env.opts
 				opts.state = &runState{}
-				err = runStep(context.Background(), env.base, "relate", DatabaseRequest{WorkDir: env.work, Rel: "20990101", RunID: "bad-dispatch"}, env.source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
+				err = testRunStep(context.Background(), env.base, "relate", DatabaseRequest{WorkDir: env.work, Rel: "20990101", RunID: "bad-dispatch"}, env.source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
 				require.ErrorContains(t, err, "unsupported relate recipe")
 
 				frozen, err := readSnapshotParseInputs(env.base, parse.Default())
@@ -977,7 +977,7 @@ func TestRelate_ReviewedRowForDirectSourceRefused(t *testing.T) {
 	opts := env.opts
 	opts.state = &runState{}
 	req := DatabaseRequest{WorkDir: env.work, Rel: "20990101", RunID: "direct-refuse"}
-	err := runStep(context.Background(), env.base, "relate", req, env.source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
+	err := testRunStep(context.Background(), env.base, "relate", req, env.source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
 	require.ErrorContains(t, err, "reviewed key not allowed for direct source")
 	require.NoDirExists(t, filepath.Join(env.base, "relate"))
 }

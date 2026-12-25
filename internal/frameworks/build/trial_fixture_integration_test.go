@@ -18,7 +18,7 @@ import (
 func TestTrialRetrievalFour_RequiresReviewedCases(t *testing.T) {
 	work := fixture(t)
 	opts := RunOptions{TrialRetrieval4: true, ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
-	err := RunWithOptions(t.Context(), "20990101", io.Discard, fakeEmbedder{}, sourceTestDatabase{frameworkDB(t)}, opts)
+	err := testRunWithOptions(t.Context(), "20990101", io.Discard, fakeEmbedder{}, sourceTestDatabase{frameworkDB(t)}, opts)
 	require.ErrorContains(t, err, "requires reviewed cases")
 	require.NoDirExists(t, filepath.Join(work, "20990101/build"))
 }
@@ -74,7 +74,7 @@ func TrialRetrievalFourForTest(t *testing.T, allFree, filteredError bool, opener
 		require.NoError(t, extensionErr)
 		db := trialEvaluator{dumpingDatabase{conn}, t, copies, evaluate}
 		active = db.conn
-		return RunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, db, opts, opener)
+		return testRunWithOptions(t.Context(), rel, io.Discard, fakeEmbedder{}, db, opts, opener)
 	}
 	if !allFree {
 		const prior = "20990101"
@@ -137,7 +137,9 @@ func TrialRetrievalFourForTest(t *testing.T, allFree, filteredError bool, opener
 	require.Equal(t, !allFree, evidence.Pass, "%+v", evidence)
 	require.Equal(t, !allFree, report.PreviousDiff.Pass, "%+v", report.PreviousDiff)
 	require.Equal(t, !allFree, report.QualityPass)
-	resume := func(id string) error { return RunWithOptions(t.Context(), id, io.Discard, fakeEmbedder{}, nil, opts) }
+	resume := func(id string) error {
+		return testRunWithOptions(t.Context(), id, io.Discard, fakeEmbedder{}, nil, opts)
+	}
 	require.NoError(t, resume(rel))
 	if !allFree {
 		require.ErrorContains(t, resume("20990101"), "run mode")

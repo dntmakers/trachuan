@@ -11,22 +11,26 @@ import (
 	"danny.vn/trachuan/internal/frameworks/ocr"
 )
 
-func runAcceptance(ctx context.Context, args []string, out, errout io.Writer, table parse.Table) int {
+func runAcceptance(ctx context.Context, args []string, out, errout io.Writer, table parse.Table, cfg build.Config, cfgErr error) int {
 	if len(args) != 2 {
 		_, _ = fmt.Fprintln(errout, "usage: corpus frameworks ocr acceptance <code> <version>")
 		return 2
 	}
-	source, work, err := build.PrepareSafety()
+	if cfgErr != nil {
+		_, _ = fmt.Fprintln(errout, cfgErr)
+		return 1
+	}
+	prepared, err := build.PrepareConfig(cfg)
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
-	reg, err := build.SourceRegistry(table)
+	reg, err := build.SourceRegistryAt(prepared.RegistryPath, table)
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, err)
 		return 1
 	}
-	run, err := ocr.AcceptEdition(ctx, source, work, reg, args[0], args[1], agentOptions(source, reg))
+	run, err := ocr.AcceptEdition(ctx, prepared.SourceDir, prepared.WorkDir, reg, args[0], args[1], agentOptions(prepared, reg))
 	return reportAcceptance(out, errout, run, err)
 }
 

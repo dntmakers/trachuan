@@ -17,21 +17,21 @@ import (
 )
 
 type Config struct {
-	BuilderURL, Template, PgDump, PgRestore string
-	DatabaseDiskPath                        string
-	MinFreeBeforeBytes                      uint64
-	MinFreeDuringBytes                      uint64
-	diskCheck                               func(string, uint64) error
-	Embedder                                retrieval.Embedder
-	Suite                                   evaluation.Suite
-	Corrections                             CorrectionsInput
-	HeadingExclusions                       HeadingExclusionsInput
-	Taxonomy                                TaxonomyInput
-	Knowledge                               KnowledgeInput
-	Reports                                 ReportsInput
-	Now                                     func() time.Time
-	Versions                                Versions
-	Calibrate                               func(context.Context, *pgxpool.Pool, retrieval.Release) (evaluation.Calibration, error)
+	BuilderURL, Template, PgDump, PgRestore, TempDir string
+	DatabaseDiskPath                                 string
+	MinFreeBeforeBytes                               uint64
+	MinFreeDuringBytes                               uint64
+	diskCheck                                        func(string, uint64) error
+	Embedder                                         retrieval.Embedder
+	Suite                                            evaluation.Suite
+	Corrections                                      CorrectionsInput
+	HeadingExclusions                                HeadingExclusionsInput
+	Taxonomy                                         TaxonomyInput
+	Knowledge                                        KnowledgeInput
+	Reports                                          ReportsInput
+	Now                                              func() time.Time
+	Versions                                         Versions
+	Calibrate                                        func(context.Context, *pgxpool.Pool, retrieval.Release) (evaluation.Calibration, error)
 }
 
 type Stage struct{ cfg Config }
