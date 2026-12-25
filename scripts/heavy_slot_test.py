@@ -48,6 +48,8 @@ ls "$TEST_ROOT/active" | wc -l >>"$TEST_ROOT/counts"
 rmdir "$TEST_ROOT/active/$$"
 """
 
+CLOSED_STREAMS = ("<&-", ">&-", "2>&-", "<&- >&- 2>&-")
+
 OPEN_FILES = """
 import os, stat
 for fd in range(3, 256):
@@ -99,9 +101,10 @@ class HeavySlotTests:
         self.assertFalse(locks.is_relative_to(SHARED_LOCKS.resolve()), locks)
         return env
 
-    def start(self, *command, script=SCRIPT, **extra):
+    def start(self, *command, script=SCRIPT, redirects="", **extra):
         process = subprocess.Popen(
-            [self.shell, str(script), *command], env=self.environment(**extra),
+            [self.shell, "-c", f'exec "$@" {redirects}', "start", self.shell, str(script), *command],
+            env=self.environment(**extra),
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             start_new_session=True)
         self.processes.append(process)
@@ -262,6 +265,70 @@ class HeavySlotTests:
         self.assertEqual((code, err), (0, b""))
         self.assertEqual([int(line) for line in out.split()],
                          [(self.locks / "heavy1.lock").stat().st_ino])
+
+    def test_closed_streams_with_a_free_slot(self):
+        for redirects in CLOSED_STREAMS:
+            scripts = (SCRIPT,) if redirects == CLOSED_STREAMS[-1] else (self.unqueued, SCRIPT)
+            for script in scripts:
+                with self.subTest(redirects=redirects, script=script.name):
+                    before = len(self.log())
+                    code, _, _ = self.run_script(
+                        "/bin/sh", "-c", RECORD + "; exit 42", "record", "job",
+                        script=script, redirects=redirects)
+                    self.assertEqual((code, self.log()[before:]), (42, ["job"]))
+
+    def test_closed_streams_while_waiting(self):
+        holder = self.hold("holder")
+        names, waiters = [], []
+        for i, redirects in enumerate(CLOSED_STREAMS):
+            names += [f"closed{i}", f"open{i}"]
+            waiters.append(self.queue(f"closed{i}", redirects=redirects))
+            waiters.append(self.queue(f"open{i}"))
+        for redirects in CLOSED_STREAMS:
+            with self.subTest(redirects=redirects):
+                late = self.start("true", redirects=redirects, SLOT_WAIT="0")
+                self.assertEqual(late.wait(timeout=HANG_GUARD), 75)
+        self.assertEqual(len(self.tickets()), len(waiters))
+        self.release("holder")
+        self.finish(holder, *waiters)
+        self.assertEqual(self.log(), ["holder", *names])
+
+    def test_failing_liveness_check_counts_as_alive(self):
+        holder = self.hold("holder")
+        first = self.queue("first")
+        real = shutil.which("flock")
+        broken = self.root / "broken"
+        broken.mkdir()
+        stub = broken / "flock"
+        stub.write_text(f"""#!/bin/sh
+case " $* " in *" -s "*) exit 1 ;; esac
+exec "{real}" "$@"
+""", encoding="utf-8")
+        stub.chmod(0o755)
+        path = f"{broken}{os.pathsep}{self.environment()['PATH']}"
+        first.send_signal(signal.SIGSTOP)
+        try:
+            self.release("holder")
+            self.finish(holder)
+            code, _, _ = self.run_script("true", PATH=path, SLOT_WAIT="0")
+        finally:
+            first.send_signal(signal.SIGCONT)
+        self.assertEqual(code, 75)
+        self.finish(first)
+
+    def test_open_descriptors_reach_the_command_or_are_refused(self):
+        data = self.root / "data"
+        data.write_text("payload", encoding="utf-8")
+        code, out, _ = self.run_script(
+            self.shell, "-c", "cat <&199", redirects=f"199<'{data}'")
+        self.assertEqual((code, out), (0, b"payload"))
+        for number in range(200, 204):
+            with self.subTest(number=number):
+                code, out, err = self.run_script(
+                    "echo", "ran", redirects=f"{number}<'{data}'")
+                self.assertEqual((code, out), (2, b""))
+                self.assertEqual(
+                    err, f"heavy-slot: file descriptor {number} is in use; close it first\n".encode())
 
     def test_group_signal_reaches_the_command(self):
         command = 'trap "echo term >>\\"$TEST_ROOT/log\\"; exit 0" TERM\n' + HOLD
