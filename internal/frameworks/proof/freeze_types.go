@@ -20,6 +20,7 @@ type Frozen struct {
 	ManifestMember Member                       `json:"-"`
 	Raw            []byte                       `json:"-"`
 	Inputs         map[string]Member            `json:"-"`
+	Evidence       map[string]FrozenEvidence    `json:"-"`
 	Pools          []FrozenPool                 `json:"pools"`
 	Baseline       FrozenBaseline               `json:"baseline"`
 	Recipes        map[string]FrozenPoolRecipes `json:"recipes"`
@@ -27,6 +28,13 @@ type Frozen struct {
 	Fixtures       FrozenFixtures               `json:"fixtures"`
 	Holdout        FrozenHoldout                `json:"holdout"`
 	Rules          Rules                        `json:"rules"`
+}
+
+type FrozenEvidence struct {
+	Cases     []build.GoldenCase
+	Report    *build.EvaluationReport
+	ReportRaw []byte
+	Golden    []byte
 }
 
 type FrozenPool struct {

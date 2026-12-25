@@ -21,6 +21,13 @@ type proofRuntimeError struct{ cause error }
 func (e proofRuntimeError) Error() string   { return "runtime" }
 func (e proofRuntimeError) Unwrap() []error { return []error{ErrProofRuntime, e.cause} }
 
+func runtimeFailure(ctx context.Context, err error) error {
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr
+	}
+	return proofRuntimeError{cause: StepFailure(CodeRuntime, err)}
+}
+
 type checkedQuerySource struct {
 	source retrieval.Embedder
 	recipe embedding.Recipe
@@ -29,24 +36,18 @@ type checkedQuerySource struct {
 func (s checkedQuerySource) Recipe(context.Context) (embedding.Recipe, error) { return s.recipe, nil }
 func (s checkedQuerySource) Embed(ctx context.Context, text string) (embedding.Vector, error) {
 	r, err := s.source.Recipe(ctx)
-	if ctx.Err() != nil {
-		return embedding.Vector{}, ctx.Err()
-	}
-	if err != nil {
-		return embedding.Vector{}, proofRuntimeError{cause: err}
+	if err != nil || ctx.Err() != nil {
+		return embedding.Vector{}, runtimeFailure(ctx, err)
 	}
 	if r != s.recipe {
 		return embedding.Vector{}, ErrProofRuntime
 	}
 	v, err := s.source.Embed(ctx, text)
-	if ctx.Err() != nil {
-		return embedding.Vector{}, ctx.Err()
-	}
-	if err != nil {
-		return embedding.Vector{}, proofRuntimeError{cause: err}
+	if err != nil || ctx.Err() != nil {
+		return embedding.Vector{}, runtimeFailure(ctx, err)
 	}
 	if err := serve.ValidateProofVector(v, s.recipe); err != nil {
-		return embedding.Vector{}, proofRuntimeError{cause: err}
+		return embedding.Vector{}, runtimeFailure(ctx, err)
 	}
 	return v, nil
 }
@@ -91,11 +92,8 @@ func NewPinnedQueryCache(ctx context.Context, denseJSON []byte, source retrieval
 		}
 	}
 	recipe, err := source.Recipe(ctx)
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-	if err != nil {
-		return nil, proofRuntimeError{cause: err}
+	if err != nil || ctx.Err() != nil {
+		return nil, runtimeFailure(ctx, err)
 	}
 	if recipe != dense.Query {
 		return nil, ErrProofRuntime
@@ -170,10 +168,7 @@ func (c *PinnedQueryCache) PrepareRequired(ctx context.Context, cases []evaluate
 	}
 	for _, item := range cases {
 		if _, err := c.Embed(ctx, item.Question); err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			return proofRuntimeError{cause: err}
+			return runtimeFailure(ctx, err)
 		}
 	}
 	return nil

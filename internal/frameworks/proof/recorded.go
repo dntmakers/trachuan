@@ -15,7 +15,7 @@ import (
 	"danny.vn/trachuan/internal/frameworks/downstream"
 )
 
-func verifyRecordedRun(ctx context.Context, work string, env Env, rel string, inputs map[string]Member) (FrozenRecordedRun, json.RawMessage, [][2]string, error) {
+func verifyRecordedRun(ctx context.Context, work string, env Env, rel string, inputs map[string]Member, evidence map[string]FrozenEvidence) (FrozenRecordedRun, json.RawMessage, [][2]string, error) {
 	dumpKey := rel + "/build/frameworks.dump"
 	buildKey := rel + "/build/build.json"
 	reportKey := rel + "/evaluate/report.json"
@@ -79,6 +79,7 @@ func verifyRecordedRun(ctx context.Context, work string, env Env, rel string, in
 	if err != nil {
 		return FrozenRecordedRun{}, nil, nil, err
 	}
+	evidence[rel] = FrozenEvidence{Cases: info.Cases, Report: &info.Report, ReportRaw: info.ReportRaw, Golden: info.Golden}
 	inputs[dumpKey] = dumpMember
 	inputs[buildKey] = buildMember
 	inputs[reportKey] = reportMember

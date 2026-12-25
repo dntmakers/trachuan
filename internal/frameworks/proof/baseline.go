@@ -109,7 +109,7 @@ func checkReleasePairEntries(work, rel string) error {
 	return nil
 }
 
-func verifyActiveBaseline(ctx context.Context, work string, env Env, sel stagedActive, inputs map[string]Member) (FrozenActiveBaseline, json.RawMessage, [][2]string, error) {
+func verifyActiveBaseline(ctx context.Context, work string, env Env, sel stagedActive, inputs map[string]Member, evidence map[string]FrozenEvidence) (FrozenActiveBaseline, json.RawMessage, [][2]string, error) {
 	if err := checkReleasePairEntries(work, sel.Rel); err != nil {
 		return FrozenActiveBaseline{}, nil, nil, err
 	}
@@ -206,6 +206,11 @@ func verifyActiveBaseline(ctx context.Context, work string, env Env, sel stagedA
 	if err != nil {
 		return FrozenActiveBaseline{}, nil, nil, err
 	}
+	signedRun, err := build.ReadProofSignedCases(goldenBytes, reportBytes)
+	if err != nil {
+		return FrozenActiveBaseline{}, nil, nil, err
+	}
+	evidence[sel.Rel] = FrozenEvidence{Cases: signedRun.Cases, Report: &signedRun.Report, ReportRaw: signedRun.ReportRaw, Golden: signedRun.Golden}
 	inputs[manifestKey] = manifestMember
 	inputs[bundleKey] = bundleMember
 	inputs[dumpKey] = dumpMember
