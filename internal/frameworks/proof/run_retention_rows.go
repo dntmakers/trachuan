@@ -16,20 +16,21 @@ import (
 
 const maxRetentionLine = 64 << 10
 
-var retentionFields = []string{"version", "release", "case_id", "target", "mode", "caller", "free_rank", "rank", "error", "pass", "reason"}
+var retentionFields = []string{"version", "release", "case_id", "target", "mode", "caller", "free_rank", "free_error", "rank", "error", "pass", "reason"}
 
 type RetentionRow struct {
-	Version  int    `json:"version"`
-	Release  string `json:"release"`
-	CaseID   string `json:"case_id"`
-	Target   string `json:"target"`
-	Mode     string `json:"mode"`
-	Caller   string `json:"caller"`
-	FreeRank int    `json:"free_rank"`
-	Rank     int    `json:"rank"`
-	Error    bool   `json:"error"`
-	Pass     bool   `json:"pass"`
-	Reason   string `json:"reason"`
+	Version   int    `json:"version"`
+	Release   string `json:"release"`
+	CaseID    string `json:"case_id"`
+	Target    string `json:"target"`
+	Mode      string `json:"mode"`
+	Caller    string `json:"caller"`
+	FreeRank  int    `json:"free_rank"`
+	FreeError bool   `json:"free_error"`
+	Rank      int    `json:"rank"`
+	Error     bool   `json:"error"`
+	Pass      bool   `json:"pass"`
+	Reason    string `json:"reason"`
 }
 
 func (r RetentionRow) key() string {
@@ -39,7 +40,7 @@ func (r RetentionRow) key() string {
 func retentionRow(release string, result evaluate.RetentionResult) RetentionRow {
 	row := RetentionRow{
 		Version: 1, Release: release, CaseID: result.CaseID, Target: result.Target, Mode: result.Mode, Caller: result.Caller,
-		FreeRank: result.FreeRank, Rank: result.Rank, Error: result.Error, Pass: result.Pass,
+		FreeRank: result.FreeRank, FreeError: result.FreeError, Rank: result.Rank, Error: result.Error, Pass: result.Pass,
 	}
 	if !row.Pass {
 		row.Reason = CodeRetention
@@ -106,7 +107,7 @@ func matchesRetention(row, expected RetentionRow) bool {
 		return row == expected
 	}
 	result, valid := evaluate.RetentionResult{
-		CaseID: expected.CaseID, Target: expected.Target, Mode: expected.Mode, Caller: expected.Caller, FreeRank: expected.FreeRank,
+		CaseID: expected.CaseID, Target: expected.Target, Mode: expected.Mode, Caller: expected.Caller, FreeRank: expected.FreeRank, FreeError: expected.FreeError,
 	}.Settle(row.Rank, row.Error)
 	return valid && row == retentionRow(expected.Release, result)
 }

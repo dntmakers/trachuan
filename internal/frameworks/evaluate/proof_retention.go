@@ -14,12 +14,12 @@ var ErrRetentionRoster = errors.New("retention roster mismatch")
 type RetentionResult struct {
 	CaseID, Target, Mode, Caller string
 	FreeRank, Rank               int
-	Error, Pass                  bool
+	FreeError, Error, Pass       bool
 }
 
 func (r RetentionResult) Settle(rank int, failed bool) (RetentionResult, bool) {
 	r.Rank, r.Error = rank, failed
-	r.Pass = !failed && (rank > 0 || r.FreeRank == 0)
+	r.Pass = !failed && !r.FreeError && (rank > 0 || r.FreeRank == 0)
 	return r, validRetentionRank(rank, failed)
 }
 
@@ -43,7 +43,7 @@ func RetentionRoster(cases []GoldenCase, scored []CaseResult, mixed []string) ([
 		for _, mode := range retentionModes() {
 			free, freeScored := s.CaseSets["public"][mode]
 			full, fullScored := s.CaseSets["licensed"][mode]
-			result := RetentionResult{CaseID: c.ID, Target: c.Target, Mode: mode, Caller: RetentionFullCaller, FreeRank: free.Rank}
+			result := RetentionResult{CaseID: c.ID, Target: c.Target, Mode: mode, Caller: RetentionFullCaller, FreeRank: free.Rank, FreeError: free.Error}
 			settled, valid := result.Settle(full.Rank, full.Error)
 			if !freeScored || !fullScored || !valid || !validRetentionRank(free.Rank, free.Error) {
 				return nil, ErrRetentionRoster

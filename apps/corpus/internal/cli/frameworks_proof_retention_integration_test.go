@@ -35,17 +35,25 @@ func TestProofDatabase_RetentionSearchFailuresKeepTheirCode(t *testing.T) {
 	for _, name := range names {
 		in.Report.Invariant.Callers = append(in.Report.Invariant.Callers, build.InvariantCaller{Caller: name})
 	}
-	collect := func(ctx context.Context, search retentionSearch) ([]proof.RetentionRow, error) {
+	collected := 0
+	collect := func(ctx context.Context, search retentionSearch, after func(context.Context, proof.RestoredDatabase)) ([]proof.RetentionRow, error) {
 		var rows []proof.RetentionRow
-		err := f.database.Restore(ctx, f.release, f.dump, func(ctx context.Context, _ proof.RestoredDatabase) error {
+		err := f.database.Restore(ctx, f.release, f.dump, func(ctx context.Context, db proof.RestoredDatabase) error {
 			var err error
 			rows, err = proof.CollectRetention(ctx, search, in)
+			collected = len(rows)
+			after(ctx, db)
 			return err
 		})
-		return rows, err
+		if err != nil {
+			return nil, err
+		}
+		return rows, nil
 	}
 
-	rows, err := collect(t.Context(), func(context.Context) error { return serve.ErrInvalidRequest })
+	nothing := func(context.Context, proof.RestoredDatabase) {}
+
+	rows, err := collect(t.Context(), func(context.Context) error { return serve.ErrInvalidRequest }, nothing)
 	require.NoError(t, err)
 	require.Len(t, rows, 6)
 	for _, row := range rows {
@@ -53,14 +61,25 @@ func TestProofDatabase_RetentionSearchFailuresKeepTheirCode(t *testing.T) {
 		require.Equal(t, row.Caller != "full", row.Error)
 	}
 
-	rows, err = collect(t.Context(), func(context.Context) error { return serve.ErrUnavailable })
+	rows, err = collect(t.Context(), func(context.Context) error { return serve.ErrUnavailable }, nothing)
 	require.Equal(t, proof.CodeRestore, proof.Code(err))
 	require.ErrorIs(t, err, serve.ErrUnavailable)
 	require.Nil(t, rows)
 
+	rows, err = collect(t.Context(), func(context.Context) error { return serve.ErrInvalidRequest }, func(ctx context.Context, db proof.RestoredDatabase) {
+		engine, closeEngine, openErr := db.OpenEngine(ctx)
+		require.NoError(t, openErr)
+		closeEngine()
+		_, searchErr := engine.Search(ctx, serve.Request{Query: "needle", Limit: 8}, serve.Caller{Readable: func(string, string) bool { return true }})
+		require.Error(t, searchErr)
+	})
+	require.Equal(t, 6, collected)
+	require.Equal(t, proof.CodeRestore, proof.Code(err))
+	require.Nil(t, rows)
+
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	rows, err = collect(ctx, func(context.Context) error { cancel(); return serve.ErrInvalidRequest })
+	rows, err = collect(ctx, func(context.Context) error { cancel(); return serve.ErrInvalidRequest }, nothing)
 	require.Equal(t, proof.CodeCancelled, proof.Code(err))
 	require.Nil(t, rows)
 	f.requireClean(t)

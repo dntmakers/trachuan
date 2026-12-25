@@ -62,6 +62,10 @@ func TestDecodeRetention_ClosesEveryRow(t *testing.T) {
 	lines, want := retentionLines(t)
 	require.Contains(t, string(lines[retainedFull]), `"caller":"full"`)
 	require.Contains(t, string(lines[retainedFull]), `"free_rank":0`)
+	for _, line := range lines[:3] {
+		require.Contains(t, string(line), `"free_error":true`)
+		require.Contains(t, string(line), `"mode":"filtered","pass":false,"rank":1,"reason":"retention"`)
+	}
 	require.Contains(t, string(lines[retainedMixed]), `"caller":"fw-b"`)
 	require.Contains(t, string(lines[lostFull]), `"case_id":"free-b"`)
 	require.Contains(t, string(lines[failedMixed]), `"error":true`)
@@ -84,6 +88,11 @@ func TestDecodeRetention_ClosesEveryRow(t *testing.T) {
 		{"free rank of a full row", CodeEvidence, keptFull, putJSON("free_rank", 1)},
 		{"free rank of a mixed row", CodeEvidence, keptMixed, putJSON("free_rank", 1)},
 		{"free rank removed to pass", CodeEvidence, lostMixed, both(putJSON("free_rank", 0), pass)},
+		{"free error", CodeEvidence, keptMixed, putJSON("free_error", true)},
+		{"free error removed", CodeEvidence, 0, putJSON("free_error", false)},
+		{"free error marked passed", CodeEvidence, 1, pass},
+		{"free error of a full row marked passed", CodeEvidence, 0, pass},
+		{"free error removed to pass", CodeEvidence, 1, both(putJSON("free_error", false), pass)},
 		{"full rank", CodeEvidence, keptFull, putJSON("rank", 1)},
 		{"full loss", CodeEvidence, keptFull, lose},
 		{"full error", CodeEvidence, keptFull, both(lose, putJSON("error", true))},

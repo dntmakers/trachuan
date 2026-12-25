@@ -141,6 +141,8 @@ func retentionInputEdits() []retentionInputEdit {
 			callers[1], callers[2] = callers[2], callers[1]
 		}},
 		{"other first caller", CodeEvidence, func(in *RetentionInput) { in.Report.Invariant.Callers[0].Caller = "full" }},
+		{"licensed code named full", CodeEvidence, func(in *RetentionInput) { *in = retentionInput(in.Release, "full", "fw-b") }},
+		{"licensed code named free-only", CodeEvidence, func(in *RetentionInput) { *in = retentionInput(in.Release, "free-only", "fw-b") }},
 		{"repeated caller", CodeEvidence, func(in *RetentionInput) { in.Report.Invariant.Callers[2] = in.Report.Invariant.Callers[1] }},
 		{"coverage", CodeEvidence, func(in *RetentionInput) { in.Report.Invariant.MixedCoverage = "not_applicable" }},
 		{"missing outcome", CodeEvidence, func(in *RetentionInput) { in.Scored = in.Scored[1:] }},

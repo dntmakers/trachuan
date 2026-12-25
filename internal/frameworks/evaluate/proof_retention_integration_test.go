@@ -18,6 +18,9 @@ type filteredLoss struct {
 
 func (e filteredLoss) Search(ctx context.Context, req serve.Request, c serve.Caller) (serve.Response, error) {
 	alpha, gamma := c.Readable("fw-alpha", "licensed"), c.Readable("fw-gamma", "licensed")
+	if e.caller == "free-only" && !alpha && !gamma && len(req.Filters) > 0 {
+		return serve.Response{}, serve.ErrInvalidRequest
+	}
 	loses := e.caller == RetentionFullCaller && alpha && gamma || e.caller == "fw-alpha" && alpha && !gamma
 	if loses && len(req.Filters) > 0 {
 		return serve.Response{}, nil
@@ -44,6 +47,7 @@ func TestProofRetention_AgreesWithTheInvariant(t *testing.T) {
 	}{
 		{"retained", base, nil},
 		{"full filtered loss", filteredLoss{base, RetentionFullCaller}, []string{RetentionFullCaller}},
+		{"free filtered error", filteredLoss{base, "free-only"}, []string{RetentionFullCaller, "fw-alpha", "fw-gamma"}},
 		{"mixed filtered loss", filteredLoss{base, "fw-alpha"}, []string{"fw-alpha"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -54,7 +58,8 @@ func TestProofRetention_AgreesWithTheInvariant(t *testing.T) {
 			failed := map[string]bool{}
 			var lost []string
 			for _, row := range rows {
-				require.Positive(t, row.FreeRank)
+				require.Equal(t, tc.name == "free filtered error" && row.Mode == "filtered", row.FreeError)
+				require.Equal(t, row.FreeError, row.FreeRank == 0)
 				if !row.Pass {
 					failed[row.Caller+" "+row.CaseID+" "+row.Mode] = true
 					lost = append(lost, row.Caller)

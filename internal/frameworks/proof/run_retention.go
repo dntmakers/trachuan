@@ -51,12 +51,19 @@ func (in RetentionInput) mixedCallers() ([]string, error) {
 	for _, caller := range in.Report.Invariant.Callers {
 		callers = append(callers, caller.Caller)
 	}
-	if len(callers) > 0 {
-		if names, coverage := build.InvariantCallers(callers[1:]); slices.Equal(names, callers) && coverage == in.Report.Invariant.MixedCoverage {
-			return callers[1:], nil
-		}
+	incomplete := fail(CodeEvidence, errors.New("incomplete invariant callers"))
+	if len(callers) == 0 {
+		return nil, incomplete
 	}
-	return nil, fail(CodeEvidence, errors.New("incomplete invariant callers"))
+	mixed := callers[1:]
+	names, coverage := build.InvariantCallers(mixed)
+	if !slices.Equal(names, callers) || coverage != in.Report.Invariant.MixedCoverage {
+		return nil, incomplete
+	}
+	if slices.Contains(mixed, callers[0]) || slices.Contains(mixed, evaluate.RetentionFullCaller) {
+		return nil, fail(CodeEvidence, errors.New("mixed caller uses a reserved name"))
+	}
+	return mixed, nil
 }
 
 func retentionFailure(err error) error {

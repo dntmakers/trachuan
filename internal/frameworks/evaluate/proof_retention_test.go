@@ -111,6 +111,9 @@ func TestProofRetention_FailsLostHitsAndErrors(t *testing.T) {
 		{"mixed in both modes", lost("alpha", "", serve.Response{}, nil), []RetentionResult{{Mode: "open", Caller: "alpha", FreeRank: 2}, {Mode: "filtered", Caller: "alpha", FreeRank: 2}}},
 		{"invalid mixed request", lost("alpha", "open", retentionHits(), serve.ErrInvalidRequest), []RetentionResult{{Mode: "open", Caller: "alpha", FreeRank: 2, Error: true}}},
 		{"invalid full request", lost("full", "open", retentionHits(), serve.ErrInvalidRequest), []RetentionResult{{Mode: "open", Caller: "full", FreeRank: 2, Error: true}}},
+		{"free error in one mode", lost("free-only", "open", serve.Response{}, serve.ErrInvalidRequest), []RetentionResult{
+			{Mode: "open", Caller: "full", FreeError: true, Rank: 2}, {Mode: "open", Caller: "alpha", FreeError: true, Rank: 2}, {Mode: "open", Caller: "beta", FreeError: true, Rank: 2},
+		}},
 		{"free miss", lost("free-only", "", serve.Response{}, nil), nil},
 		{"miss for every caller", func(_, question, _ string) (serve.Response, error) {
 			if question == "first" {
