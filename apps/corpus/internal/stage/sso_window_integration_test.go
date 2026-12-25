@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -27,16 +28,21 @@ type ssoFallbackStage struct {
 	pool     *pgxpool.Pool
 	id       int64
 	guard    context.Context
+	start    sync.Once
+	started  bool
 	finished chan struct{}
 	writeErr error
 }
 
 func (s *ssoFallbackStage) Rows(context.Context, Env, artifact.Result) (func(context.Context, pgx.Tx, int64) error, error) {
 	return func(ctx context.Context, _ pgx.Tx, _ int64) error {
-		go func() {
-			defer close(s.finished)
-			_, s.writeErr = s.pool.Exec(s.guard, `UPDATE run SET state='cancelling' WHERE id=$1`, s.id)
-		}()
+		s.start.Do(func() {
+			s.started = true
+			go func() {
+				defer close(s.finished)
+				_, s.writeErr = s.pool.Exec(s.guard, `UPDATE run SET state='cancelling' WHERE id=$1`, s.id)
+			}()
+		})
 		ticker := time.NewTicker(time.Millisecond)
 		defer ticker.Stop()
 		for {
@@ -48,6 +54,8 @@ func (s *ssoFallbackStage) Rows(context.Context, Env, artifact.Result) (func(con
 				return &pgconn.PgError{Code: "23514", Message: "test data error"}
 			}
 			select {
+			case <-s.finished:
+				return fmt.Errorf("cancelling writer finished before it was seen blocked: %v", s.writeErr)
 			case <-s.guard.Done():
 				return fmt.Errorf("wait for cancelling writer: %w", s.guard.Err())
 			case <-ticker.C:
@@ -67,15 +75,19 @@ func (s *ssoFallbackStage) awaitWriter() error {
 
 type ssoRollbackKey struct{}
 
-type ssoRollbackTracer struct{ after func() error }
+type ssoRollbackTracer struct {
+	stage *ssoFallbackStage
+	held  bool
+	err   error
+}
 
 func (*ssoRollbackTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
 	return context.WithValue(ctx, ssoRollbackKey{}, data.SQL == "rollback")
 }
 
 func (tracer *ssoRollbackTracer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
-	if rollback, _ := ctx.Value(ssoRollbackKey{}).(bool); rollback {
-		_ = tracer.after()
+	if rollback, _ := ctx.Value(ssoRollbackKey{}).(bool); rollback && tracer.stage.started && !tracer.held {
+		tracer.held, tracer.err = true, tracer.stage.awaitWriter()
 	}
 }
 
@@ -96,19 +108,23 @@ func (s *ssoFallbackStage) run(env Env) (BatchResult, error) {
 func TestRunBatch_SSOFallbackCommitSeesCancellation(t *testing.T) {
 	env, st := ssoFallbackSetup(t)
 	cfg := env.DB.Config()
-	cfg.ConnConfig.Tracer = &ssoRollbackTracer{after: st.awaitWriter}
+	tracer := &ssoRollbackTracer{stage: st}
+	cfg.ConnConfig.Tracer = tracer
 	traced, err := pgxpool.NewWithConfig(st.guard, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer traced.Close()
 	result, err := st.run(Env{DB: traced, Artifacts: env.Artifacts})
-	if writeErr := st.awaitWriter(); writeErr != nil {
-		t.Fatal(writeErr)
+	if err != nil {
+		t.Fatalf("result=%+v err=%v", result, err)
+	}
+	if !tracer.held || tracer.err != nil {
+		t.Fatalf("rollback held=%v for started=%v writer: err=%v result=%+v", tracer.held, st.started, tracer.err, result)
 	}
 	state, gaps := batchState(t, env.DB, st.id)
-	if err != nil || !result.Cancelling || result.Gap != 0 || state != "pending" || gaps != 0 {
-		t.Fatalf("result=%+v state=%s gaps=%d err=%v", result, state, gaps, err)
+	if !result.Cancelling || result.Gap != 0 || state != "pending" || gaps != 0 {
+		t.Fatalf("result=%+v state=%s gaps=%d", result, state, gaps)
 	}
 }
 
