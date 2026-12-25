@@ -67,6 +67,12 @@ that authorized preparation.
 Value equality decides whether two artifacts agree; it never relaxes what is
 signed. Each release path states what its signer compares as bytes.
 
+Go matches JSON keys without regard to letter case, and the last match wins. The
+frameworks signer therefore refuses a `report.json` or `build.json` in which two
+keys of one object differ only by letter case. It also checks the shape of
+`case_counts` in both files as the Go report reader does, and is stricter than
+the Go build reader, which accepts an alias or an omitted zero count there.
+
 ## Spelling at first signing
 
 Released updaters compare recipes as bytes, both with the restored release row

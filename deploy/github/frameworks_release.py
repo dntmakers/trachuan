@@ -65,6 +65,30 @@ def object_size(path, name):
     return size
 
 
+def fold_char(char):
+    folded = char.casefold()
+    if len(folded) == 1:
+        return folded
+    lowered = char.lower()
+    return lowered if len(lowered) == 1 else char
+
+
+def fold_name(key):
+    return ''.join(map(fold_char, key))
+
+
+def check_key_aliases(value, name):
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, dict):
+            if len({fold_name(key) for key in item}) != len(item):
+                raise ValueError(name + ' keys differ only by letter case')
+            pending.extend(item.values())
+        elif isinstance(item, list):
+            pending.extend(item)
+
+
 def read_json(paths, name):
     object_size(paths[name], name)
     data = paths[name].read_bytes()
@@ -72,6 +96,8 @@ def read_json(paths, name):
     value, numbers = decode(data), decode_floats(data)
     if not isinstance(value, dict):
         raise ValueError('invalid JSON object: ' + name)
+    if name in ('report.json', 'build.json'):
+        check_key_aliases(value, name)
     return data, value, numbers
 
 
@@ -87,6 +113,8 @@ def check_case_counts(record, name):
         if any(not isinstance(entry[field], str) for field in CASE_TEXT):
             raise ValueError(error)
         if any(not integer(entry[field]) or entry[field] < 0 for field in CASE_NUMBERS):
+            raise ValueError(error)
+        if not any(entry[field] for field in CASE_NUMBERS):
             raise ValueError(error)
         key = tuple(entry[field] for field in CASE_TEXT)
         try:
@@ -193,7 +221,7 @@ def check_readable_pair(recipe, draft, measured, row):
 def check_build_record(value):
     if not isinstance(value, dict):
         raise ValueError('frameworks build record must be an object')
-    if 'proof_mode' in value:
+    if any(fold_name(key) == 'proof_mode' for key in value):
         raise ValueError('frameworks proof mode is not signable')
 
 

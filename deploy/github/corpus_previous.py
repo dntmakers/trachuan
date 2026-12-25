@@ -26,10 +26,13 @@ HISTORICAL_REGISTRIES = {
 }
 
 
-def decode_object(decoder, data, name):
+def decode_object(decoder, data, name, required=()):
     value = decoder(data)
     if not isinstance(value, dict):
         raise ValueError(name + ' must be a JSON object')
+    for field in required:
+        if field not in value:
+            raise ValueError(f'{name} is missing {field}')
     return value
 
 
