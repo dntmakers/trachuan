@@ -1,9 +1,8 @@
 # Control frameworks: text blocks
 
-Proposed; the owner approves [schema 3](#storage). This note owns how a stored
-control body keeps the difference between a field label, prose, fixed-pitch text
-and a table, from the parser to the read result. The page side is
-[framework text on the website](web-frameworks-text.md).
+This note owns how a stored control body keeps the difference between a field
+label, prose, fixed-pitch text and a table, from the parser to the read result.
+The page side is [framework text on the website](web-frameworks-text.md).
 
 ## What is known and where it is lost
 
