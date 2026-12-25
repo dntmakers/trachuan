@@ -33,6 +33,12 @@ const (
 	CodeInternal       = "internal"
 )
 
+const (
+	CodePairedRank       = "paired_rank"
+	CodePairedAbstention = "paired_abstention"
+	CodeFilter           = "filter"
+)
+
 type Failure struct {
 	code  string
 	cause error
@@ -141,7 +147,8 @@ func codeRank(code string) int {
 		return 2
 	case CodeUnsafePath:
 		return 3
-	case CodeMembership, CodeControl, CodeChunk, CodeVector, CodeReplayMismatch, CodeFreeOnlyParity:
+	case CodeMembership, CodeControl, CodeChunk, CodeVector, CodeReplayMismatch, CodeFreeOnlyParity,
+		CodePairedRank, CodePairedAbstention, CodeFilter:
 		return 5
 	case CodeBuild:
 		return 6
@@ -156,7 +163,8 @@ func codeRank(code string) int {
 func allowlistedCode(code string) string {
 	switch code {
 	case CodeUsage, CodeUnsafePath, CodeLocked, CodeInputChanged, CodeBinding, CodeRuntime, CodeRestore, CodeCleanup, CodeIO, CodeCancelled, CodeFreeze,
-		CodeBuild, CodeEvidence, CodeMembership, CodeControl, CodeChunk, CodeVector, CodeReplayMismatch, CodeFreeOnlyParity, CodeInternal:
+		CodeBuild, CodeEvidence, CodeMembership, CodeControl, CodeChunk, CodeVector, CodeReplayMismatch, CodeFreeOnlyParity, CodeInternal,
+		CodePairedRank, CodePairedAbstention, CodeFilter:
 		return code
 	}
 	return CodeInternal

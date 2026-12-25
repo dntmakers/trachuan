@@ -58,6 +58,8 @@ func ImplementationFiles() []string {
 		"internal/frameworks/proof/replay_former_types.go",
 		"internal/frameworks/proof/replay_former_validate.go",
 		"internal/frameworks/proof/roots.go",
+		"internal/frameworks/proof/run_comparison_rows.go",
+		"internal/frameworks/proof/run_comparisons.go",
 		"internal/frameworks/proof/run_types.go",
 		"internal/frameworks/proof/vector_rows.go",
 		"internal/frameworks/serve/proof_vector.go",
