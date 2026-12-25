@@ -163,6 +163,76 @@ func TestDecodeComparisons_ClosesEveryRow(t *testing.T) {
 	}
 }
 
+func TestDecodeComparisons_RefusesForeignTextAndNegativeCounts(t *testing.T) {
+	m := newMatrix()
+	m.set("20990116", "negative-a", "licensed", "open", matrixAnswer)
+	in := m.inputs(t)
+	encoded, err := EncodeComparisons(in.compare(t))
+	require.NoError(t, err)
+	lines := bytes.SplitAfter(encoded, []byte("\n"))
+	const failed = 2
+	line := bytes.TrimSuffix(lines[failed], []byte("\n"))
+	require.Contains(t, string(line), `"licensed paired abstention: Open balanced accuracy declined."`)
+	decode := func(edit func(map[string]any)) ([]ComparisonRow, error) {
+		edited := slices.Clone(lines)
+		edited[failed] = append(editJSON(t, line, edit), '\n')
+		return DecodeComparisons(bytes.NewReader(slices.Concat(edited...)), in.frozen, in.pins)
+	}
+	rows, err := decode(func(map[string]any) {})
+	require.NoError(t, err)
+	require.Len(t, rows, 9)
+	const (
+		set    = "paired_abstention.case_sets.licensed."
+		public = "paired_abstention.case_sets.public."
+		mode   = "previous_diff.case_sets.public.modes.open."
+	)
+	reason := func(text string) func(map[string]any) {
+		return both(putJSON("paired_abstention.reason", text), putJSON("previous_diff.reason", text))
+	}
+	flip := func(key, value string) func(map[string]any) {
+		return func(row map[string]any) {
+			sets, _ := jsonAt(row, set+"flips")
+			sets["flips"].([]any)[0].(map[string]any)[key] = value
+		}
+	}
+	bothFail := both(putJSON(public+"pass", false), putJSON(public+"reason", "Missing paired class."))
+	rows, err = decode(both(bothFail, reason("public paired abstention: Missing paired class.")))
+	require.NoError(t, err)
+	require.Len(t, rows, 9)
+	edits := map[string]func(map[string]any){
+		"reason of the later set": bothFail,
+		"reason":                  reason("private-question"),
+		"reason suffix":           reason("licensed paired abstention: Open balanced accuracy declined. private-question"),
+		"reason of other set":     reason("public paired abstention: Open balanced accuracy declined."),
+		"set reason":              both(putJSON(set+"reason", "private-question"), reason("licensed paired abstention: private-question")),
+		"set reason only":         putJSON(set+"reason", "Missing paired class."),
+		"positives":               putJSON(set+"positives", -1),
+		"negatives":               putJSON(set+"negatives", -1),
+		"passed positives":        putJSON(public+"positives", -1),
+		"passed negatives":        putJSON(public+"negatives", -1),
+		"flip class":              flip("class", "private-question"),
+		"flip mode":               flip("mode", "private-question"),
+		"flip direction":          flip("direction", "private-question"),
+		"positive flip mode":      both(flip("class", "positive"), flip("mode", "private-question")),
+		"gains":                   putJSON("filter.public.gains", -1),
+	}
+	for _, metric := range []string{"previous_recall_at_8", "current_recall_at_8", "previous_mrr_at_8", "current_mrr_at_8"} {
+		edits[metric+" noise"] = putJSON(mode+metric+".noise", "private-question")
+		edits[metric+" status"] = putJSON(mode+metric+".status", "private-question")
+		edits[metric+" status without a value"] = putJSON(mode+metric+".value", nil)
+		edits[metric+" value without a status"] = putJSON(mode+metric+".status", "unavailable")
+		edits[metric+" numerator"] = putJSON(mode+metric+".numerator", -1)
+		edits[metric+" denominator"] = putJSON(mode+metric+".denominator", -1)
+	}
+	for name, edit := range edits {
+		t.Run(name, func(t *testing.T) {
+			rows, err := decode(edit)
+			require.Equal(t, CodeEvidence, Code(err))
+			require.Nil(t, rows)
+		})
+	}
+}
+
 func TestDecodeComparisons_BindsPins(t *testing.T) {
 	in := newMatrix().inputs(t)
 	encoded, err := EncodeComparisons(in.compare(t))

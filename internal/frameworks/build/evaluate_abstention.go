@@ -11,6 +11,20 @@ import (
 
 const pairedAbstentionOutput = "paired-abstention.json"
 
+const (
+	ChangedQuestionReason = "Shared case question changed."
+	duplicateCaseReason   = "Duplicate current case."
+	invalidOutcomeReason  = "Missing or invalid paired outcome."
+	missingClassReason    = "Missing paired class."
+	declinedReason        = "Open balanced accuracy declined."
+)
+
+func PairedSetReasons() []string {
+	return []string{duplicateCaseReason, invalidOutcomeReason, missingClassReason, declinedReason}
+}
+
+func PairedSetFailure(set, reason string) string { return set + " paired abstention: " + reason }
+
 type pairedEvidence struct {
 	Version int                      `json:"version"`
 	Pass    bool                     `json:"pass"`
@@ -59,7 +73,7 @@ func pairedAbstention(frozen *snapshotParseInputs, prev previousReport, r Evalua
 			return result
 		}
 		if changed {
-			result.Reason = "Shared case question changed."
+			result.Reason = ChangedQuestionReason
 			return result
 		}
 	}
@@ -76,7 +90,7 @@ func pairedAbstention(frozen *snapshotParseInputs, prev previousReport, r Evalua
 		if !comparison.Pass {
 			result.Pass = false
 			if result.Reason == "" {
-				result.Reason = set + " paired abstention: " + comparison.Reason
+				result.Reason = PairedSetFailure(set, comparison.Reason)
 			}
 		}
 	}
@@ -129,7 +143,7 @@ func compareAbstention(old map[string]CaseResult, rows []CaseResult, set string)
 	var previous, current openCounts
 	for i, c := range rows {
 		if i > 0 && rows[i-1].ID == c.ID {
-			out.Reason = "Duplicate current case."
+			out.Reason = duplicateCaseReason
 			return out
 		}
 		p, ok := old[c.ID]
@@ -148,7 +162,7 @@ func compareAbstention(old map[string]CaseResult, rows []CaseResult, set string)
 		for _, mode := range modes {
 			a, b := p.CaseSets[set][mode], c.CaseSets[set][mode]
 			if !validAbstention(a) || !validAbstention(b) {
-				out.Reason = "Missing or invalid paired outcome."
+				out.Reason = invalidOutcomeReason
 				continue
 			}
 			if a.Abstention != b.Abstention {
@@ -164,14 +178,14 @@ func compareAbstention(old map[string]CaseResult, rows []CaseResult, set string)
 		return out
 	}
 	if out.Negatives == 0 || out.Positives == 0 {
-		out.Reason = "Missing paired class."
+		out.Reason = missingClassReason
 		return out
 	}
 	out.Previous = previous.rates(out.Positives, out.Negatives)
 	out.Current = current.rates(out.Positives, out.Negatives)
 	out.Pass = (current.answers-previous.answers)*int64(out.Negatives)+(current.abstentions-previous.abstentions)*int64(out.Positives) >= 0
 	if !out.Pass {
-		out.Reason = "Open balanced accuracy declined."
+		out.Reason = declinedReason
 	}
 	return out
 }

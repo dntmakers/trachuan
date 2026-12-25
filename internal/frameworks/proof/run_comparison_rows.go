@@ -7,15 +7,13 @@ import (
 	"errors"
 	"io"
 	"reflect"
+	"slices"
 
 	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/build"
 )
 
-const (
-	maxComparisonLine     = 4 << 20
-	changedQuestionReason = "Shared case question changed."
-)
+const maxComparisonLine = 4 << 20
 
 var comparisonFields = []string{"version", "kind", "before", "after", "previous_diff", "paired_abstention", "filter", "changes", "pass", "reason"}
 
@@ -126,10 +124,13 @@ func comparisonReason(row ComparisonRow) (string, error) {
 			if mode.Pass && (len(mode.Cases) == 0 || len(mode.LostHits) > 0) {
 				return "", invalid
 			}
+			if !closedMetric(mode.PreviousRecall) || !closedMetric(mode.CurrentRecall) || !closedMetric(mode.PreviousMRR) || !closedMetric(mode.CurrentMRR) {
+				return "", invalid
+			}
 			rank = rank && mode.Pass
 		}
 		gate := row.Filter[set]
-		if gate.Pass != (len(gate.Losses) == 0) {
+		if gate.Pass != (len(gate.Losses) == 0) || gate.Gains < 0 {
 			return "", invalid
 		}
 		filter = filter && gate.Pass
@@ -150,25 +151,52 @@ func comparisonReason(row ComparisonRow) (string, error) {
 	return "", nil
 }
 
+func closedMetric(metric build.Metric) bool {
+	status := build.MetricUnavailable
+	if metric.Value != nil {
+		status = build.MetricAvailable
+	}
+	return metric.Status == status && metric.Noise == build.MetricNoise && metric.Numerator >= 0 && metric.Denominator >= 0
+}
+
 func closedAbstention(row ComparisonRow) bool {
 	evidence := row.Abstention
 	if evidence.Version != 1 || evidence.Pass != (evidence.Reason == "") {
 		return false
 	}
 	if len(row.Changes.Question) > 0 {
-		return len(evidence.Sets) == 0 && evidence.Reason == changedQuestionReason
+		return len(evidence.Sets) == 0 && evidence.Reason == build.ChangedQuestionReason
 	}
 	if !hasExactly(evidence.Sets, "public", "licensed") {
 		return false
 	}
-	pass := true
-	for _, set := range evidence.Sets {
-		if set.Pass != (set.Reason == "") || set.Pass && (set.Positives == 0 || set.Negatives == 0 || set.Previous == nil || set.Current == nil) {
+	reason := ""
+	for _, name := range []string{"public", "licensed"} {
+		set := evidence.Sets[name]
+		if set.Pass != (set.Reason == "") || set.Positives < 0 || set.Negatives < 0 {
 			return false
 		}
-		pass = pass && set.Pass
+		if set.Pass && (set.Positives == 0 || set.Negatives == 0 || set.Previous == nil || set.Current == nil) {
+			return false
+		}
+		if !set.Pass && !slices.Contains(build.PairedSetReasons(), set.Reason) {
+			return false
+		}
+		if !set.Pass && reason == "" {
+			reason = build.PairedSetFailure(name, set.Reason)
+		}
+		for _, flip := range set.Flips {
+			if !closedFlip(flip.Class, flip.Mode, flip.Direction) {
+				return false
+			}
+		}
 	}
-	return evidence.Pass == pass
+	return evidence.Reason == reason
+}
+
+func closedFlip(class, mode, direction string) bool {
+	return (class == "positive" && (mode == "open" || mode == "filtered") || class == "negative" && mode == "open") &&
+		(direction == "answered_to_abstained" || direction == "abstained_to_answered")
 }
 
 func hasExactly[V any](values map[string]V, names ...string) bool {
