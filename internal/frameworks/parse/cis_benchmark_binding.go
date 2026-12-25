@@ -34,7 +34,7 @@ type cisBindingCheck struct {
 
 func cisKnownBenchmarks() [8]cisBenchmarkSpec {
 	return [8]cisBenchmarkSpec{
-		{"cisbenchgcpfoundation-v5-0-1-pdf", cisGCPFoundation501SHA, "cisbenchgcpfoundation", "v5.0.1", "3", cisGCPFoundation501},
+		{"cisbenchgcpfoundation-v5-0-1-pdf", cisGCPFoundation501SHA, "cisbenchgcpfoundation", "v5.0.1", "4", cisGCPFoundation501},
 		{"cisbenchawsfoundations-v7-1-0-pdf", cisAWSFoundations710SHA, "cisbenchawsfoundations", "v7.1.0", "2", cisAWSFoundations710},
 		{"cisbenchocifoundations-v3-1-2-pdf", cisOCIFoundations312SHA, "cisbenchocifoundations", "v3.1.2", "2", cisOCIFoundations312},
 		{"cisbenchazurefoundations-v7-0-0-pdf", cisAzureFoundations700SHA, "cisbenchazurefoundations", "v7.0.0", "2", cisAzureFoundations700},
