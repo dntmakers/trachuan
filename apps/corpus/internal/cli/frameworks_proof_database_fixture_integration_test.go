@@ -106,6 +106,13 @@ func proofPostgresTool(t *testing.T, variable, name string) string {
 
 func newProofRoundTrip(t *testing.T) *proofRoundTrip {
 	t.Helper()
+	f := prepareProofRoundTrip(t)
+	f.open(t)
+	return f
+}
+
+func prepareProofRoundTrip(t *testing.T) *proofRoundTrip {
+	t.Helper()
 	if runtime.GOOS != "darwin" {
 		t.Skip("private filesystem ACL checks require Darwin")
 	}
@@ -129,7 +136,6 @@ func newProofRoundTrip(t *testing.T) *proofRoundTrip {
 	})
 	f.cfg = lawbuild.Config{BuilderURL: builder.URL, Template: builder.Template, TempDir: f.work,
 		PgDump: proofPostgresTool(t, "CORPUS_PG_DUMP", "pg_dump"), PgRestore: proofPostgresTool(t, "CORPUS_PG_RESTORE", "pg_restore")}
-	f.open(t)
 	return f
 }
 
