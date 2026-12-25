@@ -12,15 +12,18 @@ type ReadRequest struct {
 }
 
 type ReadHead struct {
-	Handle       string   `json:"handle"`
-	Citation     string   `json:"citation"`
-	Kind         string   `json:"kind"`
-	Path         []string `json:"path,omitempty"`
-	Title        string   `json:"title,omitempty"`
-	Status       string   `json:"status,omitempty"`
-	Lineage      Lineage  `json:"lineage,omitzero"`
-	Access       string   `json:"access"`
-	TextWithheld bool     `json:"text_withheld"`
+	Handle        string   `json:"handle"`
+	Citation      string   `json:"citation"`
+	Kind          string   `json:"kind"`
+	Path          []string `json:"path,omitempty"`
+	Title         string   `json:"title,omitempty"`
+	Status        string   `json:"status,omitempty"`
+	Lineage       Lineage  `json:"lineage,omitzero"`
+	Access        string   `json:"access"`
+	TextWithheld  bool     `json:"text_withheld"`
+	FrameworkName string   `json:"framework_name,omitempty"`
+	Previous      *Outline `json:"previous,omitempty"`
+	Following     *Outline `json:"following,omitempty"`
 }
 
 type Outline struct {

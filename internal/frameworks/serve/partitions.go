@@ -10,6 +10,7 @@ type partition struct {
 	handle    string
 	controls  map[int64]*control
 	citations map[string]*control
+	ordered   []*control
 	counts    Counts
 	body      indexPartition
 	public    indexPartition
@@ -41,6 +42,9 @@ func (e *Engine) loadPartitions(ctx context.Context) error {
 		e.partitions[v.id] = &partition{handle: v.handle, controls: map[int64]*control{}, citations: map[string]*control{}}
 	}
 	if err := e.loadControls(ctx); err != nil {
+		return err
+	}
+	if err := e.orderControls(); err != nil {
 		return err
 	}
 	if err := e.loadMappingCounts(ctx); err != nil {

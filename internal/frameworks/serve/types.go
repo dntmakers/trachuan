@@ -94,6 +94,8 @@ type Engine struct {
 type version struct {
 	id           int64
 	ordinal      int
+	position     int
+	released     string
 	handle       string
 	aliases      []string
 	cisBenchmark bool
