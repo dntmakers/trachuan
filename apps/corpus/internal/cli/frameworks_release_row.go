@@ -14,6 +14,7 @@ import (
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/releaserow"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/sys/unix"
 )
@@ -141,7 +142,8 @@ func readFrameworksReleaseRow(ctx context.Context, builderURL, rel, snapshotHash
 		return nil, errors.New("decode frameworks release metadata failed")
 	}
 	var inputHash string
-	if json.Unmarshal(row["parse_input_hash"], &inputHash) != nil || inputHash != snapshotHash || release.Index.Retrieval.Version != build.OrdinaryRetrievalVersion() {
+	if json.Unmarshal(row["parse_input_hash"], &inputHash) != nil || inputHash != snapshotHash ||
+		release.Index.Retrieval.Version != build.OrdinaryRetrievalVersion() || release.Index.Dense != steprecipe.Dense() {
 		return nil, errors.New("frameworks release snapshot binding mismatch")
 	}
 	rows, err := db.Query(ctx, `SELECT extname,extversion FROM pg_extension WHERE extname<>'plpgsql' ORDER BY extname`)
