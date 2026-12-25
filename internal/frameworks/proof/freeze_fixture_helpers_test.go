@@ -5,10 +5,12 @@ package proof
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"strings"
 	"testing"
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
@@ -18,6 +20,7 @@ import (
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"danny.vn/trachuan/internal/releaseverify"
 	"danny.vn/trachuan/internal/retrieval"
 	"danny.vn/trachuan/internal/retrieval/lexical"
 	"github.com/stretchr/testify/require"
@@ -118,6 +121,22 @@ func measuredRetrieval2(threshold float64, calSHA string) map[string]any {
 	}
 }
 
+func calibrateFixture(t *testing.T, buildDir string, retrievalRecipe any, cases []build.GoldenCase, caseHash string) (string, *float64) {
+	t.Helper()
+	draftRaw, err := json.Marshal(retrievalRecipe)
+	require.NoError(t, err)
+	draft, err := steprecipe.DecodeRetrieval(draftRaw)
+	require.NoError(t, err)
+	calHash := steprecipe.CalibrationHash(draft, steprecipe.Dense(), lexical.Recipe1())
+	calRec, err := build.CalibrateCases(t.Context(), syntheticCalEngine{hash: calHash}, cases, caseHash)
+	require.NoError(t, err)
+	calRaw, err := json.Marshal(calRec)
+	require.NoError(t, err)
+	calRaw = append(calRaw, '\n')
+	writePrivate(t, filepath.Join(buildDir, "calibration.json"), calRaw)
+	return sum(calRaw), &calRec.Threshold
+}
+
 func evalStepRecipe() map[string]any {
 	return map[string]any{
 		"name":    "evaluate",
@@ -170,14 +189,19 @@ func identityModel(rel string, codes []string, controls []build.Control) downstr
 	return id
 }
 
-func buildReportBytes(t *testing.T, rel string, codes []string, cases []build.GoldenCase, dump, buildJSON, identity, changes []byte, prevDown any, caseHash, calSHA string, threshold float64, recipeHashes map[string]string, bootstrap bool, f *freezeFixture) []byte {
+func buildReportBytes(t *testing.T, rel string, codes []string, cases []build.GoldenCase, dump, buildJSON, identity, changes []byte, prevDown any, caseHash, calSHA string, threshold *float64, recipeHashes map[string]string, bootstrap bool, f *freezeFixture) []byte {
 	t.Helper()
-	reviewRaw, err := os.ReadFile(filepath.Join(f.work, rel, "snapshot", "trachuan", "golden-review.yaml"))
-	require.NoError(t, err)
-	pubFloorRaw, err := os.ReadFile(filepath.Join(f.work, rel, "snapshot", "sources", "frameworks-floors.yaml"))
-	require.NoError(t, err)
-	licFloorRaw, err := os.ReadFile(filepath.Join(f.work, rel, "snapshot", "trachuan", "floors.yaml"))
-	require.NoError(t, err)
+	var reviewSHA string
+	var pubFloorRaw, licFloorRaw []byte
+	if !f.caseless {
+		reviewRaw, err := os.ReadFile(filepath.Join(f.work, rel, "snapshot", "trachuan", "golden-review.yaml"))
+		require.NoError(t, err)
+		reviewSHA = sum(reviewRaw)
+		pubFloorRaw, err = os.ReadFile(filepath.Join(f.work, rel, "snapshot", "sources", "frameworks-floors.yaml"))
+		require.NoError(t, err)
+		licFloorRaw, err = os.ReadFile(filepath.Join(f.work, rel, "snapshot", "trachuan", "floors.yaml"))
+		require.NoError(t, err)
+	}
 	results := make([]build.CaseResult, 0, len(cases))
 	for _, c := range cases {
 		var outcome map[string]build.CaseOutcome
@@ -219,7 +243,10 @@ func buildReportBytes(t *testing.T, rel string, codes []string, cases []build.Go
 	if !bootstrap {
 		floorRefRel, floorRefSHA = activeRel, sum(f.report)
 	}
-	makeFloor := func(raw []byte, pct int) map[string]any {
+	makeFloor := func(raw []byte, pct int) any {
+		if f.caseless {
+			return build.FloorResult{Status: "no_baseline", Checks: []build.FloorCheck{}}
+		}
 		one := 1.0
 		return map[string]any{
 			"status": "evaluated", "sha256": sum(raw), "pass": true,
@@ -262,9 +289,13 @@ func buildReportBytes(t *testing.T, rel string, codes []string, cases []build.Go
 			},
 		}
 	}
+	status := "measured"
+	if f.caseless {
+		status = "placeholder"
+	}
 	reportObj := map[string]any{
 		"version": 1, "rel": rel, "dump_sha256": sum(dump), "build_manifest_sha256": sum(buildJSON),
-		"recipe_hashes": recipeHashes, "case_file_sha256": caseHash, "review_sha256": sum(reviewRaw),
+		"recipe_hashes": recipeHashes, "case_file_sha256": caseHash, "review_sha256": reviewSHA,
 		"case_counts": build.CountGoldenCases(cases), "calibration_sha256": calSHA, "threshold": threshold,
 		"noise":                   "Small case sets: one case moves recall by several percentage points. Abstention is biased by calibration on the scored public case set.",
 		"restored":                true,
@@ -272,15 +303,40 @@ func buildReportBytes(t *testing.T, rel string, codes []string, cases []build.Go
 		"case_sets":               caseSets,
 		"invariant":               inv,
 		"gap_totals":              []any{},
-		"retrieval_recipe_status": "measured",
+		"retrieval_recipe_status": status,
 		"restored_edges":          map[string]any{"edge_count": 0, "evidence_count": 0, "law_basis_count": 0, "pass": true},
 		"downstream":              map[string]any{"version": downstream.FormatVersion, "identity_sha256": sum(identity), "changes_sha256": sum(changes), "previous": prevDown, "pass": true},
 		"floors":                  map[string]any{"public": makeFloor(pubFloorRaw, 50), "licensed": makeFloor(licFloorRaw, 60)},
 		"previous":                prev,
 		"previous_diff":           prevDiff,
-		"quality_pass":            true,
+		"quality_pass":            !f.caseless,
 	}
 	raw, err := json.Marshal(reportObj)
 	require.NoError(t, err)
 	return append(raw, '\n')
+}
+
+func signedManifest(t *testing.T, report, identity, dump, buildJSON []byte) releaseverify.Manifest {
+	t.Helper()
+	raw, err := json.Marshal(steprecipe.Dense())
+	require.NoError(t, err)
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var dense map[string]any
+	require.NoError(t, decoder.Decode(&dense))
+	var built struct {
+		RetrievalRecipe json.RawMessage `json:"retrieval_recipe"`
+	}
+	require.NoError(t, json.Unmarshal(buildJSON, &built))
+	decoder = json.NewDecoder(bytes.NewReader(built.RetrievalRecipe))
+	decoder.UseNumber()
+	var retrieval map[string]any
+	require.NoError(t, decoder.Decode(&retrieval))
+	return releaseverify.Manifest{
+		"rel": activeRel, "sequence": json.Number("7"), "build_artifact_sha256": sum(buildJSON),
+		"report":     map[string]any{"sha256": sum(report), "quality_pass": true},
+		"dump":       map[string]any{"object": "frameworks/" + activeRel + "/frameworks.dump", "sha256": sum(dump), "size": json.Number(fmt.Sprint(len(dump)))},
+		"downstream": map[string]any{"version": json.Number("1"), "identity_sha256": sum(identity), "changes_sha256": strings.Repeat("0", 64)},
+		"recipes":    map[string]any{"dense": dense, "retrieval": retrieval},
+	}
 }

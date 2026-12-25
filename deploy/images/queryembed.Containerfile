@@ -9,6 +9,8 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY apps/queryembed/ ./apps/queryembed/
 COPY internal/embedding/ ./internal/embedding/
+COPY internal/exactjson/ ./internal/exactjson/
+COPY internal/jsonstrict/ ./internal/jsonstrict/
 COPY scripts/queryembed-native.sh ./scripts/queryembed-native.sh
 COPY --from=native-cache / /src/work/native/cache/
 RUN bash scripts/queryembed-native.sh linux-arm64
