@@ -167,9 +167,9 @@ these differences:
   `previous` is refused for `new`.
 - **Compatibility.** `server release-check --kind frameworks` prints
   `{"schema_versions": [...], "retrieval_recipe_versions": [...], "lexical_recipe_versions": [...], "query_recipe_hash": "..."}`;
-  the manifest's schema version and recipe versions must be listed and its dense
-  recipe's query hash must equal the running embedder's, else status `waiting`.
-  Without `--kind` the output stays the law output, byte for byte.
+  require listed versions, the live query pin and a compatible stored pair per
+  the [patch rule](embedding-recipe-readers.md#one-registry), else `waiting`.
+  Without `--kind` the law output stays byte-identical.
 - **Staging.** `/srv/trachuan/data/releases/frameworks-<rel>/`, mode `0700`,
   deleted when activation ends in any state, and by every updater run that holds
   the locks, with or without a `frameworks` block.

@@ -45,6 +45,19 @@ func cisKnownBenchmarks() [8]cisBenchmarkSpec {
 	}
 }
 
+type cisPins struct {
+	fieldPresence, headerBands, historyLimit, fieldSubhead bool
+}
+
+func (p cisProfile) pins() cisPins {
+	return cisPins{
+		fieldPresence: p.text.fieldSHA != "",
+		headerBands:   p.summary.headerPinned(),
+		historyLimit:  p.regions.historyLimit != 0,
+		fieldSubhead:  len(p.text.subheads) != 0,
+	}
+}
+
 func cisBenchmarkProfileMatches(sha string, profile cisProfile) bool {
 	for _, spec := range cisKnownBenchmarks() {
 		if sha == spec.sha {
@@ -54,7 +67,7 @@ func cisBenchmarkProfileMatches(sha string, profile cisProfile) bool {
 			return false
 		}
 	}
-	return !profile.text.aws && !profile.text.oci && !profile.text.azure && !profile.text.aiml && !profile.text.compute && !profile.text.database && !profile.text.storage
+	return profile.pins() == (cisPins{}) && !profile.text.aws && !profile.text.oci && !profile.text.azure && !profile.text.aiml && !profile.text.compute && !profile.text.database && !profile.text.storage
 }
 
 func resolveCISBinding(p PDFParser, check cisBindingCheck) (bool, error) {

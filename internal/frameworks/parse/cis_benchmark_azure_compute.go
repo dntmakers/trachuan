@@ -52,7 +52,8 @@ func cisComputeTitle(s string) string {
 
 func cisAzureCompute201() cisProfile {
 	return cisProfile{
-		gridSHA: "03c4ea71260e5752b2525d6c7a23239067844dfa1ace06febf74c72ffda427d2",
+		titleTokens: true,
+		gridSHA:     "03c4ea71260e5752b2525d6c7a23239067844dfa1ace06febf74c72ffda427d2",
 		geometry: cisGeometry{
 			width:             612.0,
 			height:            792.0,

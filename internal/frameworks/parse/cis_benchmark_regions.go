@@ -2,6 +2,7 @@ package parse
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 )
 
@@ -12,16 +13,25 @@ type cisRegions struct {
 	appendices                                        [8]int
 	introHeight, secondTop, historyTop                cisBand
 	historyColumns                                    cisBandSet
+	historyLimit                                      float64
+}
+
+func (r cisRegions) validateHistoryLimit(ordinary float64) error {
+	if r.historyLimit != 0 && (r.history == 0 || !(r.historyLimit > ordinary && r.historyLimit < math.Inf(1))) {
+		return fmt.Errorf("invalid benchmark history limit")
+	}
+	return nil
 }
 
 type cisProfile struct {
-	gridSHA    string
-	geometry   cisGeometry
-	main       cisMain
-	summary    cisSummary
-	text       cisText
-	regions    cisRegions
-	exceptions cisExceptions
+	gridSHA     string
+	titleTokens bool
+	geometry    cisGeometry
+	main        cisMain
+	summary     cisSummary
+	text        cisText
+	regions     cisRegions
+	exceptions  cisExceptions
 }
 
 func cisWithinBudget(in PDFInputs) bool {
@@ -86,7 +96,7 @@ func cisBenchmarkPagesResolved(in PDFInputs, sourceSHA string, p cisProfile) ([]
 	if p.text.oci && !cisOCIAuditBlock(in) {
 		return nil, fmt.Errorf("invalid benchmark audit block")
 	}
-	pages, err := p.text.documentPages(in, 1, p.geometry, r.main, r.summary, p.main)
+	pages, err := p.text.regionPages(in, 1, p.geometry, r, p.main)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +139,14 @@ func cisBenchmarkPagesResolved(in PDFInputs, sourceSHA string, p cisProfile) ([]
 	if !cisGridInventory(headings, p.gridSHA) || p.text.aws && !cisAWSLiteralInventory(headings) {
 		return nil, fmt.Errorf("invalid benchmark literal inventory")
 	}
-	return cisBenchmarkInventory(rows, headings, sourceSHA, p.exceptions)
+	nodes, err := cisBenchmarkInventory(rows, headings, sourceSHA, p.exceptions, p.titleTokens)
+	if err != nil {
+		return nil, err
+	}
+	if p.text.fieldSHA != "" && !cisFieldInventory(headings, p.text.fieldSHA) {
+		return nil, fmt.Errorf("invalid benchmark field inventory")
+	}
+	return nodes, nil
 }
 
 type cisAnchor struct {

@@ -16,6 +16,16 @@ def decode(data, max_depth=None):
     return preserve_recipes(strict_json(data, max_depth=max_depth, parse_float=parse_law_float))
 
 
+def decode_object(decoder, data, name, required=()):
+    value = decoder(data)
+    if not isinstance(value, dict):
+        raise ValueError(name + ' must be a JSON object')
+    for field in required:
+        if field not in value:
+            raise ValueError(f'{name} is missing {field}')
+    return value
+
+
 def decode_report(data, max_depth=None):
     report = decode(data, max_depth=max_depth)
     if isinstance(report, dict) and any(re.fullmatch(r'[a-z][a-z0-9_]*', key) is None for key in report):

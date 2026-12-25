@@ -20,6 +20,123 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
     def check(self, value=None, rel=REL):
         return self.module.validate_release(rel, write_objects(self.path / 'objects', value or self.value))
 
+    def check_case_counts(self, records, token, field='accepted', entries=None):
+        value = state()
+        entries = entries or [dict(code='fw-alpha', version='1.0', accepted=1, rejected=0, unverified=0, out_of_release=0)]
+        marker = 'TOKEN-MARKER'
+        for record in ('build', 'report'):
+            value[record]['case_counts'] = json.loads(json.dumps(entries))
+        for record in records:
+            if field is None:
+                value[record]['case_counts'] = marker
+            else:
+                value[record]['case_counts'][0][field] = marker
+        raw = object_bytes(bind(value))
+        build = raw['build.json'].replace(encoded(marker), token.encode())
+        report = raw['report.json'].replace(digest(raw['build.json']).encode(), digest(build).encode())
+        paths = write_objects(self.path / 'objects', value)
+        paths['build.json'].write_bytes(build)
+        paths['report.json'].write_bytes(report.replace(encoded(marker), token.encode()))
+        return self.module.validate_release(REL, paths)
+
+    def test_case_count_numbers_the_go_reader_accepts(self):
+        entries = [dict(code='fw-alpha', version='1.0', accepted=1, rejected=1, unverified=0, out_of_release=0)]
+        for token in ('0', '-0', '9223372036854775807'):
+            with self.subTest(token=token):
+                self.check_case_counts(('build', 'report'), token, entries=entries)
+
+    def test_case_count_numbers_the_go_reader_refuses(self):
+        tokens = ('1e400', '9' * 309, '9223372036854775808', '-1', '1.0', '1e2', 'true', '"1"', 'null', '[]', '{}')
+        for record in ('report', 'build'):
+            for field in ('accepted', 'rejected', 'unverified', 'out_of_release'):
+                for token in tokens:
+                    with self.subTest(record=record, field=field, token=token[:24]), \
+                            self.assertRaisesRegex(ValueError, f'invalid {record}.json case_counts'):
+                        self.check_case_counts((record,), token, field)
+
+    def test_case_count_text_fields_must_be_strings(self):
+        for record in ('report', 'build'):
+            for field in ('code', 'version'):
+                for token in ('1', 'true', 'null', '[]', '{}', '"\\ud800"'):
+                    with self.subTest(record=record, field=field, token=token), \
+                            self.assertRaisesRegex(ValueError, f'invalid {record}.json case_counts'):
+                        self.check_case_counts((record,), token, field)
+
+    def test_case_count_shape_is_closed(self):
+        entry = '{"code":"a","version":"1","accepted":1,"rejected":0,"unverified":0,"out_of_release":0'
+        short = entry.replace(',"out_of_release":0', '')
+        other = entry.replace('"code":"a"', '"code":"b"')
+        tokens = ('null', '{}', '1', '"counts"', 'true', '[null]', '[[]]', '[1]', f'[{short}}}]', f'[{entry},"extra":0}}]',
+                  f'[{entry.replace("accepted", "Accepted")}}}]', f'[{entry}}},{entry}}}]', f'[{other}}},{entry}}}]')
+        for record in ('report', 'build'):
+            for token in tokens:
+                with self.subTest(record=record, token=token), \
+                        self.assertRaisesRegex(ValueError, f'invalid {record}.json case_counts'):
+                    self.check_case_counts((record,), token, None)
+            with self.subTest(record=record, missing=True), \
+                    self.assertRaisesRegex(ValueError, f'invalid {record}.json case_counts'):
+                value = state()
+                del value[record]['case_counts']
+                self.check(bind(value))
+
+    def check_entries(self, *keys, **counts):
+        entries = [dict(dict(code=code, version=version, accepted=1, rejected=0, unverified=0, out_of_release=0), **counts)
+                   for code, version in keys]
+        value = state()
+        for record in ('build', 'report'):
+            value[record]['case_counts'] = entries
+        return self.check(bind(value))
+
+    def test_case_counts_are_ordered_by_code_then_version_code_points(self):
+        for keys in ((('fw-alpha', '1'), ('fw-alpha', '2')), (('\ue000', '1'), ('\U00010000', '1')),
+                     (('fw-alpha', '\ue000'), ('fw-alpha', '\U00010000'))):
+            with self.subTest(keys=keys):
+                self.check_entries(*keys)
+                with self.assertRaisesRegex(ValueError, 'invalid report.json case_counts'):
+                    self.check_entries(*reversed(keys))
+
+    def test_case_count_entry_with_no_case_is_refused(self):
+        with self.assertRaisesRegex(ValueError, 'invalid report.json case_counts'):
+            self.check_entries(('fw-alpha', '1'), accepted=0)
+
+    def test_keys_that_differ_only_by_letter_case_are_refused(self):
+        cases = (('quality_pass', 'Quality_Pass', ()), ('case_counts', 'Case_Counts', ()), ('rel', 'REL', ()),
+                 ('k', '\u212a', ('nested', 0)), ('s', '\u017f', ('nested', 0)), ('\u00e9', '\u00c9', ('nested', 0)),
+                 ('accepted', 'Accepted', ('nested', 0, 'deeper')))
+        for record in ('report', 'build'):
+            for exact, alias, path in cases:
+                for alias_first in (False, True):
+                    with self.subTest(record=record, alias=alias, path=path, alias_first=alias_first):
+                        value = state()
+                        value[record]['nested'] = [dict(deeper={})]
+                        value = bind(value)
+                        paths = write_objects(self.path / 'objects', value)
+                        document = json.loads(paths[record + '.json'].read_bytes())
+                        target = document
+                        for part in path:
+                            target = target[part]
+                        original = target.pop(exact, 1)
+                        pairs = [(exact, original), (alias, original)]
+                        target.update(dict(reversed(pairs) if alias_first else pairs))
+                        data = json.dumps(document, ensure_ascii=False).encode()
+                        paths[record + '.json'].write_bytes(data)
+                        if record == 'build':
+                            report = json.loads(paths['report.json'].read_bytes())
+                            report['build_manifest_sha256'] = digest(data)
+                            paths['report.json'].write_bytes(encoded(report))
+                        with self.assertRaisesRegex(ValueError, f'{record}.json keys differ only by letter case'):
+                            self.module.validate_release(REL, paths)
+
+    def test_proof_mode_in_another_letter_case_is_refused(self):
+        for key in ('Proof_Mode', 'PROOF_MODE', 'proof_mode'):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'proof mode'):
+                self.module.check_build_record({key: 'proof-retrieval-2'})
+
+    def test_case_counts_must_match_the_build_manifest(self):
+        with self.assertRaisesRegex(ValueError, 'case counts differ'):
+            self.check_case_counts(('report',), '2')
+        self.check(bind(self.value))
+
     def test_build_record_root_must_be_object(self):
         for value in ('proof_mode', ['proof_mode']):
             with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'object'):

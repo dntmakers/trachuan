@@ -29,7 +29,7 @@ func TestCISBenchmark_OmissionEvidence(t *testing.T) {
 			}
 			r := []cisChecklistRow{{ID: "1", Title: "Branch", Page: 5}, {ID: "1.1", Title: "Returned", Assessment: "Manual", Page: 5}, {ID: "1.2", Title: "Notes", Page: 5}}
 			proof := cisEvidence{ID: "1.1", Before: "1", After: "1.2", SourceSHA: cisFixtureDigest, Reviewed: true, SummaryBefore: 5, SummaryAfter: 5, BodyBefore: 2, BodyAfter: 4}
-			got, err := cisBenchmarkInventory(r, b, cisFixtureDigest, cisExceptions{omissions: []cisOmission{{cisEvidence: proof, SummaryPage: 5}}})
+			got, err := cisBenchmarkInventory(r, b, cisFixtureDigest, cisExceptions{omissions: []cisOmission{{cisEvidence: proof, SummaryPage: 5}}}, false)
 			if (err == nil) != tc.valid || (!tc.valid && got != nil) {
 				t.Fatalf("unexpected omission decision: %v", err)
 			}

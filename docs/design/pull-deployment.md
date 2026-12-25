@@ -92,22 +92,22 @@ digest only, since they carry no build attestation from this repository. The
 version 2 extension adds a required
 [query model descriptor](query-model-distribution.md#signed-reference) and uses
 `corpus_release` to pin the exact signed law and, when needed, frameworks
-artifacts for a [recipe change](corpus-release-changes.md#recipe-changes).
-Version 1 still requires null. `rollback_target` is always null from this
-workflow.
+artifacts for an
+[incompatible change](corpus-release-changes.md#recipe-changes). Version 1 still
+requires null. `rollback_target` is always null from this workflow.
 
 ### Rollback workflow
 
-`rollback.yml`, `workflow_dispatch` from `main`, environment `production`,
-inputs `current` and `target` (manifest SHA-256). It fetches both published
-manifests, requires `target` to have a lower sequence and
-`rollback_target: null`, and signs
+`rollback.yml` (`workflow_dispatch`, `main`, `production`) fetches `current` and
+`target` by manifest SHA-256. Require a lower target sequence and
+`rollback_target: null`. Apply [move](repository-move.md) decision 5 and the
+[floor](release-floor.md#rollback-authorizations). For images only,
+`manifest.py:rollback` will check both bundles' `service_pair` values for
+equality or a shared current class. Incompatible recipes need
+[version 2](paired-activation-recovery.md#authorized-rollback-after-commit).
+Sign
 `{"kind":"trachuan.rollback","version":1,"current":...,"target":...,"sequence":<run_number>}`
-the same way, published as `ghcr.io/dntmakers/trachuan-rollback:<sequence>`.
-Version 1 authorizes images only; recipe rollback needs the
-[version 2 corpus bindings](paired-activation-recovery.md#authorized-rollback-after-commit).
-It refuses before signing as [repository move](repository-move.md) decision 5
-and the [floor rule](release-floor.md#rollback-authorizations) say.
+as above and publish to `ghcr.io/dntmakers/trachuan-rollback:<sequence>`.
 
 ## Host policy and state
 

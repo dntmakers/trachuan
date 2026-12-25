@@ -28,11 +28,14 @@ is never relaxed; abstention is not a gate.
 A record is judged with the tolerance only when all of these hold between the
 candidate report and the previous report; otherwise the strict rule applies:
 
-1. The dense, chunk and lexical recipes are equal, and the retrieval recipes are
-   equal with `abstention.calibration_sha256` left out: that field identifies
-   the release's own calibration data, not a recipe choice. The abstention
-   threshold and every other field must be equal. Calibration is recomputed from
-   each release's data on every build.
+1. The dense, chunk and lexical recipes are equal. Under the
+   [patch rule](embedding-runtime-upgrades.md#identity), dense equality includes
+   complete report pairs in the same approved class. This preserves `high_water`
+   and tolerance eligibility across a proven patch for ordinary and revised
+   cohorts. Keep chunk and lexical hashes exact. Compare retrieval recipes
+   excluding only `abstention.calibration_sha256`, which identifies each build's
+   calibration data. The abstention threshold and every other field must match.
+   Recompute calibration from each release's data on every build.
 2. The scorer versions are equal, or are a pair the evaluator and the validators
    list as compatible because product matching and the metric definitions are
    unchanged between them.
