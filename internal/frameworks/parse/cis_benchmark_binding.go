@@ -32,8 +32,8 @@ type cisBindingCheck struct {
 	checkRegistry                      bool
 }
 
-func cisKnownBenchmarks() [9]cisBenchmarkSpec {
-	return [9]cisBenchmarkSpec{
+func cisKnownBenchmarks() [10]cisBenchmarkSpec {
+	return [10]cisBenchmarkSpec{
 		{"cisbenchgcpfoundation-v5-0-1-pdf", cisGCPFoundation501SHA, "cisbenchgcpfoundation", "v5.0.1", "3", cisGCPFoundation501},
 		{"cisbenchawsfoundations-v7-1-0-pdf", cisAWSFoundations710SHA, "cisbenchawsfoundations", "v7.1.0", "2", cisAWSFoundations710},
 		{"cisbenchocifoundations-v3-1-2-pdf", cisOCIFoundations312SHA, "cisbenchocifoundations", "v3.1.2", "2", cisOCIFoundations312},
@@ -42,6 +42,7 @@ func cisKnownBenchmarks() [9]cisBenchmarkSpec {
 		{"cisbenchazurecompute-v2-0-1-pdf", cisAzureCompute201SHA, "cisbenchazurecompute", "v2.0.1", "1", cisAzureCompute201},
 		{"cisbenchazuredatabase-v2-0-1-pdf", cisAzureDatabase201SHA, "cisbenchazuredatabase", "v2.0.1", "1", cisAzureDatabase201},
 		{"cisbenchazurestorage-v2-0-1-pdf", cisAzureStorage201SHA, "cisbenchazurestorage", "v2.0.1", "1", cisAzureStorage201},
+		{"cisbenchawscompute-v2-0-1-pdf", cisAWSCompute201SHA, "cisbenchawscompute", "v2.0.1", "1", cisAWSCompute201},
 		{"cisbenchawsstorage-v1-0-1-pdf", cisAWSStorage101SHA, "cisbenchawsstorage", "v1.0.1", "1", cisAWSStorage101},
 	}
 }
