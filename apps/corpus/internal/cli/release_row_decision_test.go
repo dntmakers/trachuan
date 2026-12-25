@@ -12,10 +12,15 @@ import (
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
+	"danny.vn/trachuan/internal/retrieval"
 )
 
 func evalReleaseItem(t *testing.T, artifacts artifact.Store, body string) (releaseItem, string) {
 	t.Helper()
+	if body == `{"status":"complete"}` {
+		digest := strings.Repeat("a", 64)
+		body = fmt.Sprintf(`{"version":1,"scorer":"agent-eval/4","status":"complete","recipes":{"query":%q,"document":%q,"chunk":%q,"lexical":%q,"retrieval":%q}}`, digest, digest, digest, digest, digest)
+	}
 	hash := strings.Repeat("a", 64)
 	art, err := artifacts.Publish(context.Background(), "eval", hash, hash, func(dir string) error {
 		return os.WriteFile(filepath.Join(dir, "report.json"), []byte(body), 0600)
@@ -48,6 +53,63 @@ func evidenceReleaseItem(t *testing.T, artifacts artifact.Store, rel string, fil
 		t.Fatal(err)
 	}
 	return releaseItem{Stage: stage.EvidenceStage, State: "done", Key: "vn/" + rel, Path: art.Path, ArtifactHash: art.SHA256}
+}
+
+func TestReleaseDecision_RejectsCurrentReportWithoutRecipes(t *testing.T) {
+	artifacts := artifact.Store{Root: t.TempDir()}
+	report, _ := evalReleaseItem(t, artifacts, `{"version":5,"status":"complete","country":"vn","rel":"20990102","release_eligible":false}`)
+	evidence := evidenceReleaseItem(t, artifacts, "20990102", evidenceFiles)
+	decision := stage.PreviousReport{SHA256: stage.NoPreviousReport}
+	if _, err := applyReleaseDecision(&releaseRun{}, "vn", "20990102", decisionSnapshot(t, &decision), []releaseItem{report, evidence}, artifacts); err == nil {
+		t.Fatal("accepted report without recipes")
+	}
+}
+
+func TestReleaseDecision_RefusesDevelopmentRecipeFive(t *testing.T) {
+	artifacts := artifact.Store{Root: t.TempDir()}
+	digest := strings.Repeat("a", 64)
+	recipe, err := retrieval.Recipe5().JSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := json.Marshal(map[string]any{"version": 4, "scorer": "agent-eval/6", "retrieval_recipe": json.RawMessage(recipe), "recipes": map[string]string{"query": digest, "document": digest, "chunk": digest, "lexical": digest, "retrieval": digest}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, _ := evalReleaseItem(t, artifacts, string(body))
+	evidence := evidenceReleaseItem(t, artifacts, "20990102", evidenceFiles)
+	decision := stage.PreviousReport{SHA256: stage.NoPreviousReport}
+	if _, err = applyReleaseDecision(&releaseRun{}, "vn", "20990102", decisionSnapshot(t, &decision), []releaseItem{report, evidence}, artifacts); err == nil || !strings.Contains(err.Error(), "report version and retrieval recipe version differ") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestEvidenceDigests_UsesVerifiedSnapshot(t *testing.T) {
+	store := artifact.Store{Root: t.TempDir()}
+	item := evidenceReleaseItem(t, store, "20990102", evidenceFiles)
+	dir := store.Abs(item.Path)
+	verify := func(dir, name, expectedHash string, limit int64) (string, map[string]string, []byte, error) {
+		hash, members, data, err := artifact.VerifyFilesCapturedBounded(dir, name, expectedHash, limit, evidenceNames...)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		replacement := `{"schema":2}`
+		replacementManifest := fmt.Sprintf("%s  findings.json\n%s  identity.jsonl\n%s  changes.jsonl\n", sha256Hex([]byte(replacement)), sha256Hex([]byte(evidenceFiles["identity.jsonl"])), sha256Hex([]byte(evidenceFiles["changes.jsonl"])))
+		for file, contents := range map[string]string{"MANIFEST.sha256": replacementManifest, "findings.json": replacement} {
+			path := filepath.Join(dir, file)
+			if err = os.Chmod(path, 0600); err != nil {
+				return "", nil, nil, err
+			}
+			if err = os.WriteFile(path, []byte(contents), 0600); err != nil {
+				return "", nil, nil, err
+			}
+		}
+		return hash, members, data, nil
+	}
+	digests, err := evidenceDigestsWith(dir, item.ArtifactHash, verify)
+	if err != nil || digests[0] != sha256Hex([]byte(evidenceFiles["findings.json"])) {
+		t.Fatalf("verified snapshot not used: %v", err)
+	}
 }
 
 func TestReleaseDecision_RefusesDuplicateSchemaEvidence(t *testing.T) {

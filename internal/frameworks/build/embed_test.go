@@ -14,8 +14,8 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/parse"
-
 	"github.com/stretchr/testify/require"
 )
 
@@ -79,7 +79,7 @@ func bridgeCall(ctx context.Context, req bridgeRequest, result any) error {
 
 type fakeEmbedder struct{}
 
-func (fakeEmbedder) Recipe() string              { return "test-stage-recipe" }
+func (fakeEmbedder) Recipe() string              { return embedding.StageRecipeHash(embedding.DocumentRecipe1()) }
 func (fakeEmbedder) Check(context.Context) error { return nil }
 func (fakeEmbedder) Build(ctx context.Context, key string, chunks []Chunk, hash string) (EmbedResult, error) {
 	return bridge(ctx, bridgeRequest{Op: "build", Key: key, Chunks: chunks, Hash: hash})
@@ -103,7 +103,9 @@ type rejectingEmbedder struct {
 	checked int
 }
 
-func (*rejectingEmbedder) Recipe() string                { return "test-stage-recipe" }
+func (*rejectingEmbedder) Recipe() string {
+	return embedding.StageRecipeHash(embedding.DocumentRecipe1())
+}
 func (e *rejectingEmbedder) Check(context.Context) error { e.checked++; return nil }
 func (e *rejectingEmbedder) Build(ctx context.Context, key string, rows []Chunk, hash string) (EmbedResult, error) {
 	reject := map[int]string{}
@@ -158,7 +160,7 @@ type failedEmbedder struct {
 func (*failedEmbedder) Validate(context.Context, EmbedArtifact, string, []Chunk, string) error {
 	return nil
 }
-func (*failedEmbedder) Recipe() string              { return "test-stage-recipe" }
+func (*failedEmbedder) Recipe() string              { return embedding.StageRecipeHash(embedding.DocumentRecipe1()) }
 func (*failedEmbedder) Check(context.Context) error { return fmt.Errorf("recipe mismatch") }
 func (e *failedEmbedder) Build(context.Context, string, []Chunk, string) (EmbedResult, error) {
 	e.builds++
@@ -217,7 +219,9 @@ func TestEmbed_InvalidArtifactIsNotPublished(t *testing.T) {
 
 type sameControlEmbedder struct{}
 
-func (sameControlEmbedder) Recipe() string              { return "test-stage-recipe" }
+func (sameControlEmbedder) Recipe() string {
+	return embedding.StageRecipeHash(embedding.DocumentRecipe1())
+}
 func (sameControlEmbedder) Check(context.Context) error { return nil }
 func (sameControlEmbedder) Build(ctx context.Context, key string, rows []Chunk, hash string) (EmbedResult, error) {
 	reject := map[int]string{}
@@ -378,7 +382,15 @@ func TestEmbed_RejectsStagedArtifactChangedAfterValidation(t *testing.T) {
 }
 
 func testDefaultRun(ctx context.Context, rel string, out io.Writer, embedder Embedder, database Database, calibration ...CalibrationOpener) error {
-	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
+	return testCaptureRun(ctx, rel, out, embedder, database, &fakeCapture{}, calibration...)
+}
+
+func testCaptureRun(ctx context.Context, rel string, out io.Writer, embedder Embedder, database Database, capture OCRCapture, calibration ...CalibrationOpener) error {
+	cfg, err := ConfigFromEnv()
+	if err != nil {
+		return err
+	}
+	opts := RunOptions{Config: cfg, ParserTable: parse.Default(), OCRCapture: capture}
 	if _, ok := database.(interface{ syntheticDownstream() bool }); ok {
 		opts.projectDownstream = syntheticDownstreamProjector
 		opts.inspectRestored = syntheticRestoredInspector

@@ -4,10 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
-	"strings"
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/evaluation"
@@ -63,18 +60,18 @@ func applyReleaseDecision(summary *releaseRun, cc, rel string, snapshot stage.Sn
 			evidenceDone = true
 		case "eval":
 			dir := artifacts.Abs(item.Path)
-			manifest, err := artifact.VerifyFiles(dir, "report.json")
+			manifest, _, data, err := artifact.VerifyFilesCapturedBounded(dir, "report.json", item.ArtifactHash, 256<<20, "report.json")
 			if err != nil {
-				return false, fmt.Errorf("evaluation artifact failed verification: %w", err)
+				return false, fmt.Errorf("evaluation artifact failed verification: recorded %s: %w", item.ArtifactHash, err)
 			}
 			if manifest != item.ArtifactHash {
 				return false, fmt.Errorf("evaluation artifact failed verification: manifest %s, recorded %s", manifest, item.ArtifactHash)
 			}
-			data, err := os.ReadFile(filepath.Join(dir, "report.json"))
+			report, err := evaluation.DecodeCurrentReport(data)
 			if err != nil {
-				return false, fmt.Errorf("read evaluation report: %w", err)
+				return false, fmt.Errorf("evaluation report: %w", err)
 			}
-			if _, err = evaluation.DecodeReport(data); err != nil {
+			if err = evaluation.ValidateReportSigningPolicy(report); err != nil {
 				return false, fmt.Errorf("evaluation report: %w", err)
 			}
 			summary.EvalReportSHA256 = sha256Hex(data)
@@ -94,24 +91,20 @@ func applyReleaseDecision(summary *releaseRun, cc, rel string, snapshot stage.Sn
 var evidenceNames = []string{"findings.json", "identity.jsonl", "changes.jsonl"}
 
 func evidenceDigests(dir, recorded string) ([]string, error) {
-	manifest, err := artifact.VerifyFiles(dir, evidenceNames...)
+	return evidenceDigestsWith(dir, recorded, func(dir, name, hash string, limit int64) (string, map[string]string, []byte, error) {
+		return artifact.VerifyFilesCapturedBounded(dir, name, hash, limit, evidenceNames...)
+	})
+}
+
+func evidenceDigestsWith(dir, recorded string, verify func(string, string, string, int64) (string, map[string]string, []byte, error)) ([]string, error) {
+	manifest, digests, data, err := verify(dir, "findings.json", recorded, 16<<20)
 	if err != nil {
 		return nil, fmt.Errorf("evidence artifact failed verification: %w", err)
 	}
 	if manifest != recorded {
 		return nil, fmt.Errorf("evidence artifact failed verification: manifest %s, recorded %s", manifest, recorded)
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "MANIFEST.sha256"))
-	if err != nil {
-		return nil, fmt.Errorf("read evidence manifest: %w", err)
-	}
-	digests := map[string]string{}
-	for _, line := range strings.Split(string(data), "\n") {
-		if len(line) > 66 && line[64:66] == "  " {
-			digests[line[66:]] = line[:64]
-		}
-	}
-	if err = checkReleaseEvidenceFindings(dir, digests["findings.json"]); err != nil {
+	if err = checkReleaseEvidenceFindings(data, digests["findings.json"]); err != nil {
 		return nil, err
 	}
 	out := make([]string, 0, len(evidenceNames))

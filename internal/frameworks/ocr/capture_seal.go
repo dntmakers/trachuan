@@ -1,7 +1,6 @@
 package ocr
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -36,10 +35,9 @@ func sealCapture(rows []captureRow, source, ledgerFile *os.File, approvals appro
 		return nil, err
 	}
 	defer func() { _ = ocr.Close() }()
-	if err = sealWrite(ocr, "selection.jsonl", bytes.NewReader(data)); err != nil {
+	if err = sealBytes(ocr, "selection.jsonl", "ocr/selection.jsonl", data, refs); err != nil {
 		return nil, err
 	}
-	refs["ocr/selection.jsonl"] = fileReference{SHA256: hashLine(data), Size: int64(len(data))}
 	var prefixes []ledgerPrefix
 	for _, row := range rows {
 		var check checkManifest
@@ -204,7 +202,7 @@ func sealBundle(source, output *os.File, kind, key, digest string, input bool, r
 
 func sealBundleDirectory(dir, output *os.File, kind, digest string, input bool, refs map[string]fileReference) (checkManifest, error) {
 	var check checkManifest
-	manifest, err := readPrivateAt(dir, "manifest.json", 1024*1024)
+	manifest, err := readPrivateAt(dir, "manifest.json", maxBundleManifestBytes)
 	if err != nil {
 		return check, err
 	}
@@ -253,14 +251,7 @@ func sealBundleDirectory(dir, output *os.File, kind, digest string, input bool, 
 	defer func() { _ = target.Close() }()
 	prefix := "ocr/" + targetKind + "/" + digest + "/"
 	for name, ref := range members {
-		limit := int64(1024 * 1024)
-		if name == "check.json" {
-			limit = 16 * 1024 * 1024
-		}
-		if name == "pages.jsonl" {
-			limit = int64(maxPages) * 6_001_024
-		}
-		if err = sealMember(dir, target, name, prefix+name, ref, limit, refs); err != nil {
+		if err = sealMember(dir, target, name, prefix+name, ref, refs); err != nil {
 			return check, err
 		}
 	}
@@ -282,7 +273,7 @@ func sealBundleDirectory(dir, output *os.File, kind, digest string, input bool, 
 		defer func() { _ = dstImages.Close() }()
 		for i, ref := range images {
 			name := strconv.Itoa(i+1) + ".jpg"
-			if err = sealMember(srcImages, dstImages, name, prefix+"images/"+name, ref, maxPageBytes, refs); err != nil {
+			if err = sealMember(srcImages, dstImages, name, prefix+"images/"+name, ref, refs); err != nil {
 				return check, err
 			}
 		}
@@ -290,7 +281,11 @@ func sealBundleDirectory(dir, output *os.File, kind, digest string, input bool, 
 	return check, nil
 }
 
-func sealMember(source, target *os.File, name, path string, ref fileReference, limit int64, refs map[string]fileReference) error {
+func sealMember(source, target *os.File, name, path string, ref fileReference, refs map[string]fileReference) error {
+	limit, ok := SealedMemberLimit(path)
+	if !ok {
+		return fmt.Errorf("unbounded sealed member %s", path)
+	}
 	if prior, ok := refs[path]; ok {
 		if prior != ref {
 			return errors.New("conflicting sealed member")

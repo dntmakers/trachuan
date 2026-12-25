@@ -64,9 +64,10 @@ func TestReleaseRecipes_PassSigningShapes(t *testing.T) {
 	require.NoError(t, err)
 	script := `import sys
 sys.path.insert(0,sys.argv[1])
-from frameworks_recipes import decode
+from recipe_numbers import parse_float
+from frameworks_recipes import parse
 from frameworks_recipe_shapes import check_recipe_shapes
-check_recipe_shapes(decode(sys.stdin.buffer.read()))
+check_recipe_shapes(parse(sys.stdin.buffer.read(), parse_float=parse_float))
 `
 	cmd := exec.CommandContext(t.Context(), "python3", "-I", "-B", "-c", script, directory)
 	cmd.Stdin = bytes.NewReader(recipes)

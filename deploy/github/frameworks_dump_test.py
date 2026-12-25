@@ -1,3 +1,4 @@
+from decimal import Decimal
 import importlib
 import json
 import os
@@ -7,7 +8,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from frameworks_test_support import SENTINEL, fake_dump, release_sql, schema_sql, use_fake_pg_restore, write_pg_restore
+from frameworks_test_support import (SENTINEL, VECTORS, fake_dump, release_recipes, release_sql, schema_sql, use_fake_pg_restore,
+                                     valid_steps, write_pg_restore)
 
 
 COREFOUNDATION_CHILD_VARIABLES = {'__CF_USER_TEXT_ENCODING'}
@@ -42,6 +44,7 @@ class FakeSelector:
 class FrameworksDumpTest(unittest.TestCase):
     def setUp(self):
         self.module = importlib.import_module('frameworks_dump')
+        self.retrieval = json.loads(json.dumps(release_recipes()['retrieval']), parse_float=Decimal)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.path = Path(self.temp.name)
@@ -61,8 +64,43 @@ class FrameworksDumpTest(unittest.TestCase):
 
     def refused(self, data, version, message):
         with self.assertRaisesRegex(ValueError, message) as caught:
-            self.module.check_dump(self.dump(data), version)
+            self.module.check_dump(self.dump(data), version, self.retrieval)
         self.assertNotIn(SENTINEL, str(caught.exception))
+
+    def test_dump_recipe_float_spelling_never_produces_a_projection_hash(self):
+        source = release_sql(2)
+        self.assertIn('"dense_weight": 1', source)
+        digest, allowed = self.module.check_row(source.replace('"dense_weight": 1', '"dense_weight": 1.0', 1),
+                                                 2, self.retrieval)
+        self.assertFalse(allowed)
+        self.assertIsNone(digest)
+
+    def test_dump_accepts_copy_escaped_parser_revision(self):
+        original = valid_steps()['parse']
+        updated = json.loads(json.dumps(original))
+        updated['parameters']['parsers'][0]['revision'] = 'future\\revision'
+        escaped = json.dumps(updated).replace('\\', '\\\\')
+        script = release_sql(2).replace(json.dumps(original), escaped, 1)
+        self.module.check_row(script, 2, self.retrieval)
+
+    def test_dump_rejects_invalid_step_recipe(self):
+        cases = json.loads(VECTORS.read_text())['step_cases']
+        raw = next(case['recipe'] for case in cases if case['name'] == 'snapshot/2/parameters.public_floors')
+        script = release_sql(2).replace(json.dumps(valid_steps()['snapshot']), raw)
+        with self.assertRaises(ValueError):
+            self.module.check_row(script, 2, self.retrieval)
+
+    def test_dump_retrieval_four_vectors(self):
+        vectors = json.loads(VECTORS.read_text())['retrieval_four']['measured_json']
+        for name, raw in vectors.items():
+            retrieval = json.loads(raw, parse_float=Decimal)
+            script = release_sql(2, ['t\tframeworks\t2\t' + raw])
+            with self.subTest(name=name):
+                if name == 'valid':
+                    self.module.check_row(script, 2, retrieval)
+                else:
+                    with self.assertRaises(ValueError):
+                        self.module.check_row(script, 2, retrieval)
 
     def test_versions_match_the_signer_digests(self):
         self.assertEqual(set(self.module.FACTS), set(importlib.import_module('frameworks_release').SCHEMA_SHA256))
@@ -70,7 +108,7 @@ class FrameworksDumpTest(unittest.TestCase):
             self.assertEqual(facts, sorted(facts))
 
     def test_dump_accepts_only_schema_two(self):
-        self.module.check_dump(self.dump(fake_dump(2)), 2)
+        self.module.check_dump(self.dump(fake_dump(2)), 2, self.retrieval)
         self.refused(fake_dump(1), 2, 'schema differs')
         for version in (1, 3, 2.0, True, '2'):
             self.refused(fake_dump(2), version, 'unsupported frameworks schema version')
@@ -108,6 +146,26 @@ class FrameworksDumpTest(unittest.TestCase):
             with self.subTest(name=name):
                 self.refused(fake_dump(2, data=data), 2, 'release row differs')
 
+    def test_dump_requires_one_unambiguous_retrieval_recipe(self):
+        original = release_sql(2)
+        recipe = json.dumps(release_recipes()['retrieval'])
+        def changed(old, new):
+            self.assertIn(old, recipe)
+            return original.replace(recipe, recipe.replace(old, new, 1), 1)
+        for name, sql in {
+            'missing': original.replace('retrieval_recipe', 'other', 1),
+            'duplicate': original.replace('kind, rel', 'retrieval_recipe, rel', 1),
+            'unknown': changed('"version": 2', '"version": 4'),
+            'decimal': changed('"version": 2', '"version": 2.0'),
+            'null': original.rsplit('\t', 1)[0] + '\t' + r'\N' + '\n\\.\n',
+            'boolean': changed('"dense_weight": 1', '"dense_weight": true'),
+            'duplicate key': changed('"version": 2', '"version": 4, "version": 2'),
+            'malformed': changed('"version": 2', SENTINEL),
+            'extra field': changed('"version": 2', '"version": 2, "unknown": 0'),
+        }.items():
+            with self.subTest(name=name):
+                self.refused(fake_dump(2, data=sql), 2, 'dump retrieval recipe')
+
     def test_pg_restore_must_be_version_18_or_newer(self):
         for output, accepted in (('pg_restore (PostgreSQL) 18.1 (Ubuntu 18.1-1.pgdg24.04+1)\n', True),
                                  ('pg_restore (PostgreSQL) 19.0\n', True), ('pg_restore (PostgreSQL) 18\n', True),
@@ -129,7 +187,7 @@ class FrameworksDumpTest(unittest.TestCase):
         self.fake()
         self.refused(b'not an archive ' + SENTINEL.encode(), 2, 'could not read')
         with self.assertRaisesRegex(ValueError, 'invalid frameworks dump'):
-            self.module.check_dump(self.path / 'missing.dump', 2)
+            self.module.check_dump(self.path / 'missing.dump', 2, self.retrieval)
 
     def test_child_environment_holds_no_inherited_secrets(self):
         capture = self.path / 'environment'
@@ -208,7 +266,7 @@ class FrameworksDumpTest(unittest.TestCase):
             self.refused(fake_dump(2), 2, 'pg_restore 18 or newer is required')
         system = os.pathsep.join([str(self.path / 'bin'), '/usr/bin', '/bin'])
         with patch.dict(os.environ, environment | dict(PATH=system), clear=True):
-            self.module.check_dump(self.dump(fake_dump(2)), 2)
+            self.module.check_dump(self.dump(fake_dump(2)), 2, self.retrieval)
 
 
 if __name__ == '__main__':

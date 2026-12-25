@@ -11,10 +11,14 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 
+	"danny.vn/trachuan/internal/builderurl"
+	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/output"
+	"danny.vn/trachuan/internal/releaseverify"
 	"golang.org/x/sys/unix"
 )
 
@@ -27,10 +31,22 @@ func runFrameworkIsolated(ctx context.Context, args []string, out, errout io.Wri
 		gateOut, gateErr = &exportOutput, &exportErrors
 	}
 	gate := output.New(gateOut, gateErr, len(args) > 0 && args[0] == "build")
-	work := resolvedWorkRoot(os.Getenv("FRAMEWORKS_WORK_DIR"))
+	workInput := os.Getenv("FRAMEWORKS_WORK_DIR")
+	work := resolvedWorkRoot(workInput)
+	if IsFrameworksProof(args) {
+		root, err := releaseverify.OpenPrivateDirectory(workInput)
+		if err != nil || work != workInput {
+			work = ""
+		}
+		if root != nil {
+			_ = root.Close()
+		}
+	}
 	defer func() {
 		gate.Close()
-		_ = writeFrameworkDiagnostics(work, append(gate.Diagnostics(), exportErrors.Bytes()...))
+		if !IsFrameworksProof(args) {
+			_ = writeFrameworkDiagnostics(work, append(gate.Diagnostics(), exportErrors.Bytes()...))
+		}
 	}()
 	var coreLimit unix.Rlimit
 	if err := unix.Getrlimit(unix.RLIMIT_CORE, &coreLimit); err != nil {
@@ -74,15 +90,46 @@ func runFrameworkIsolated(ctx context.Context, args []string, out, errout io.Wri
 }
 
 func frameworkChildEnv(args, environ []string, work, token string) []string {
-	substitute := work != "" && len(args) > 1 && args[0] == "ocr" && args[1] == "acceptance"
+	substitute := IsFrameworksProof(args) || work != "" && len(args) > 1 && args[0] == "ocr" && args[1] == "acceptance"
+	tmpDir := ""
+	if work != "" {
+		if checkedTmp, err := build.CheckedDirectory(filepath.Join(work, "tmp")); err == nil && strings.HasPrefix(checkedTmp, work+string(filepath.Separator)) {
+			tmpDir = checkedTmp
+		}
+	}
+	canonicalURL := ""
+	for _, entry := range environ {
+		if raw, ok := strings.CutPrefix(entry, "CORPUS_BUILDER_DATABASE_URL="); ok && raw != "" {
+			if canon, err := builderurl.Canonical(raw); err == nil {
+				canonicalURL = canon
+			}
+			break
+		}
+	}
 	var env []string
 	for _, entry := range environ {
-		if !strings.HasPrefix(entry, output.ChildEnvName()+"=") && (!substitute || !strings.HasPrefix(entry, "FRAMEWORKS_WORK_DIR=")) {
-			env = append(env, entry)
+		if strings.HasPrefix(entry, output.ChildEnvName()+"=") {
+			continue
 		}
+		if substitute && strings.HasPrefix(entry, "FRAMEWORKS_WORK_DIR=") {
+			continue
+		}
+		if tmpDir != "" && strings.HasPrefix(entry, "TMPDIR=") {
+			continue
+		}
+		if canonicalURL != "" && (strings.HasPrefix(entry, "CORPUS_BUILDER_DATABASE_URL=") || strings.HasPrefix(entry, "PG")) {
+			continue
+		}
+		env = append(env, entry)
 	}
 	if substitute {
 		env = append(env, "FRAMEWORKS_WORK_DIR="+work)
+	}
+	if tmpDir != "" {
+		env = append(env, "TMPDIR="+tmpDir)
+	}
+	if canonicalURL != "" {
+		env = append(env, "CORPUS_BUILDER_DATABASE_URL="+canonicalURL)
 	}
 	return append(env, output.ChildEnvName()+"="+token)
 }

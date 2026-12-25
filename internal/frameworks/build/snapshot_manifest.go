@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"danny.vn/trachuan/internal/exactjson"
 )
 
 const (
@@ -42,6 +42,7 @@ func predecessorInputs() []string {
 func snapshotFourExtraInputs() []string {
 	return []string{
 		mappingEdgesInput,
+		previousGoldenInput,
 		previousIdentityInput,
 		previousManifestInput,
 		previousSigstoreInput,
@@ -49,7 +50,7 @@ func snapshotFourExtraInputs() []string {
 }
 
 func decodeSnapshotManifest(data []byte) (manifest, error) {
-	if _, err := steprecipe.CanonicalJSON(data); err != nil {
+	if _, err := exactjson.CanonicalJSON(data); err != nil {
 		return manifest{}, hide("invalid snapshot manifest", err)
 	}
 	var root map[string]json.RawMessage
@@ -61,9 +62,6 @@ func decodeSnapshotManifest(data []byte) (manifest, error) {
 			return manifest{}, fmt.Errorf("invalid snapshot manifest")
 		}
 	}
-	if steprecipe.ValidateSnapshotRecipe(root["recipe"]) != nil {
-		return manifest{}, fmt.Errorf("invalid snapshot recipe")
-	}
 	var rawOutputs map[string]json.RawMessage
 	if err := json.Unmarshal(root["outputs"], &rawOutputs); err != nil {
 		return manifest{}, fmt.Errorf("invalid snapshot manifest")
@@ -74,8 +72,8 @@ func decodeSnapshotManifest(data []byte) (manifest, error) {
 		}
 	}
 	var m manifest
-	if err := json.Unmarshal(data, &m); err != nil {
-		return manifest{}, hide("invalid snapshot manifest", err)
+	if err := decodeStepManifest(data, &m, "snapshot", nil); err != nil {
+		return manifest{}, fmt.Errorf("invalid snapshot recipe")
 	}
 	if m.Recipe.Version == 4 {
 		if len(root) != 4 {
@@ -150,6 +148,11 @@ func decodeSnapshotManifest(data []byte) (manifest, error) {
 			if m.Inputs[key] != nil {
 				present++
 			}
+		}
+		_, bound := m.Inputs[previousGoldenInput]
+		_, output := m.Outputs[previousGoldenInput]
+		if bound != output || bound && (present == 0 || m.Inputs[previousGoldenInput] == nil) {
+			return manifest{}, fmt.Errorf("snapshot previous golden input mismatch")
 		}
 		if present != 0 && present != len(predecessorInputs()) {
 			return manifest{}, fmt.Errorf("snapshot predecessor inputs incomplete")

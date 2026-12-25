@@ -6,12 +6,14 @@ import (
 	"errors"
 	"io"
 	"unicode/utf8"
+
+	"danny.vn/trachuan/internal/exactjson"
 )
 
 func DecodeRecipe(raw []byte) (Recipe, error) {
 	invalid := errors.New("invalid retrieval recipe")
 	var r Recipe
-	if !utf8.Valid(raw) || json.Unmarshal(raw, &r) != nil {
+	if !utf8.Valid(raw) || !exactjson.ValidRecipe(raw) || json.Unmarshal(raw, &r) != nil {
 		return Recipe{}, invalid
 	}
 	encoded, err := r.JSON()
@@ -23,7 +25,7 @@ func DecodeRecipe(raw []byte) (Recipe, error) {
 		return Recipe{}, invalid
 	}
 	known, err := decodeJSONNode(encoded)
-	if err != nil || !sameJSONNode(supplied, known) {
+	if err != nil || !sameJSONNode(supplied, known) || !exactjson.MatchesJSON(raw, r) {
 		return Recipe{}, invalid
 	}
 	return r, nil

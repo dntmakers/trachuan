@@ -1,5 +1,6 @@
 import argparse
 from collections import namedtuple
+from contextlib import ExitStack
 import hashlib
 import os
 from pathlib import Path
@@ -8,15 +9,17 @@ import re
 from manifest import canonical, positive, require_match
 from repositories import workflow
 from signing import unique_object
+from artifact_snapshot import SnapshotDirectory, SnapshotFile
+from upload_source import HeldFile
 from corpus_build_schema import validate_gap_contract, verified_knowledge_report, verified_schema
 from corpus_cohorts import cohort_counts
 from corpus_heading_review import heading_review
-from corpus_comparison import check_mrr_fields, finite_values, validate_comparisons, versions
-from corpus_evidence import RUN_FIELDS, SIDECARS, validate_sidecars
+from corpus_comparison import check_mrr_fields, finite_report_values, validate_comparisons, versions
+from corpus_evidence import LIMITS as EVIDENCE_LIMITS, RUN_FIELDS, SIDECARS, validate_sidecars
 from corpus_gap_policy import refuse_unsupported_gap_policy
 from corpus_fixture_history import FixtureHistory
 from corpus_floors import check_floors
-from corpus_manifest_schema import (decode, extensions, identity, read_manifest, validate_heading_evidence,
+from corpus_manifest_schema import (decode, decode_report, extensions, identity, read_manifest, validate_heading_evidence,
                                     validate_manifest)
 from corpus_old_product import check_rejection_records
 from corpus_period import check_partition, check_period, check_record_fields, no_historical_policy
@@ -28,6 +31,11 @@ from corpus_warning import validate_authorized
 
 
 def sha256(path):
+    if isinstance(path, HeldFile):
+        return path.preflight[0]
+    if isinstance(path, SnapshotFile):
+        path.stat()
+        return path.digest
     with path.open('rb') as stream:
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
@@ -45,19 +53,19 @@ def validate_report(report, country, rel, previous_report=None, release_row=None
     if not isinstance(report, dict):
         raise ValueError('invalid report')
     versions(report)
-    finite_values(report)
+    finite_report_values(report)
     if report.get('country') != country or report.get('rel') != rel:
         raise ValueError('report identity differs from inputs')
     if report.get('status') != 'complete' or report.get('quality_pass') is not True or report.get('release_eligible') is not False:
         raise ValueError('report must have completed quality checks and release_eligible false')
+    if report['version'] >= 3:
+        no_historical_policy(report)
     if release_row is not None:
         validate_recipes(release_row, report)
     scanned = report
     if report['version'] >= 2 and release_row is not None:
         scanned = {key: value for key, value in report.items() if key != 'retrieval_recipe'}
     no_research_override(scanned)
-    if report['version'] >= 3:
-        no_historical_policy(report)
     diff = report.get('previous_diff')
     if not isinstance(diff, dict) or 'reason' in diff or not isinstance(diff.get('previous'), dict):
         raise ValueError('report must compare a previous release')
@@ -121,6 +129,17 @@ def validate_selected_report(row, report, report_bytes):
 
 
 Inputs = namedtuple('Inputs', 'row report evidence sidecars expected data')
+LAW_LIMITS = {'release.json': 16 * 1024**2, 'report.json': 16 * 1024**2, 'corpus.dump': 16 * 1024**3,
+              'MANIFEST.sha256': 1024**2, 'build.json': 16 * 1024**2, 'knowledge-report.json': 16 * 1024**2,
+              **EVIDENCE_LIMITS}
+
+
+def captured_report(stack, snapshot, directory, report_path):
+    if os.path.abspath(report_path) == os.path.abspath(Path(directory) / 'report.json'):
+        return snapshot / 'report.json'
+    report = SnapshotFile(report_path, LAW_LIMITS['report.json'], snapshot.directory)
+    stack.callback(report.close)
+    return report
 
 
 def validate_inputs(country, rel, directory, report_path, signing=False):
@@ -133,7 +152,7 @@ def validated_inputs(country, rel, directory, report_path, signing=False, commit
     row_bytes = (directory / 'release.json').read_bytes()
     row = decode(row_bytes)
     report_bytes = report_path.read_bytes()
-    report = decode(report_bytes)
+    report = decode_report(report_bytes)
     if not isinstance(row, dict) or row.get('country') != country or row.get('rel') != rel:
         raise ValueError('release row identity differs from inputs')
     validate_authorized(report, country, commit=commit)
@@ -151,7 +170,8 @@ def validated_inputs(country, rel, directory, report_path, signing=False, commit
     positive(run.get('expected_items'), 'expected items')
     extensions(row.get('extensions'))
     positive(row.get('schema_version'), 'schema version')
-    dump_hash = sha256(directory / 'corpus.dump')
+    dump = directory / 'corpus.dump'
+    dump_hash = sha256(dump)
     manifest_path = directory / 'MANIFEST.sha256'
     manifest_bytes = manifest_path.read_bytes()
     build_hash = hashlib.sha256(manifest_bytes).hexdigest()
@@ -164,7 +184,7 @@ def validated_inputs(country, rel, directory, report_path, signing=False, commit
                   if re.fullmatch(r'[0-9a-f]{64}  corpus\.dump', line)]
     if dump_lines != [dump_hash + '  corpus.dump']:
         raise ValueError('build manifest must name the dump hash exactly once')
-    dump_size = (directory / 'corpus.dump').stat().st_size
+    dump_size = dump.stat().st_size
     positive(dump_size, 'dump size')
     data = {'report.json': report_bytes, 'release.json': row_bytes}
     expected = {name: (hashlib.sha256(value).hexdigest(), len(value)) for name, value in data.items()}
@@ -198,8 +218,12 @@ def validated_inputs(country, rel, directory, report_path, signing=False, commit
 
 
 def manifest_fields(repository, commit, sequence, country, rel, directory, report_path, previous_report=None):
-    row, report, evidence, sidecars, expected, _ = validated_inputs(
-        country, rel, directory, report_path, signing=True, commit=commit)
+    inputs = validated_inputs(country, rel, directory, report_path, signing=True, commit=commit)
+    return manifest_fields_from_inputs(repository, commit, sequence, country, rel, inputs, previous_report)
+
+
+def manifest_fields_from_inputs(repository, commit, sequence, country, rel, inputs, previous_report=None):
+    row, report, evidence, sidecars, expected, _ = inputs
     if previous_report is not None:
         validate_report(report, country, rel, previous_report=previous_report, release_row=row)
     obj = dict(kind='trachuan.corpus-release', version=1, repository=repository,
@@ -227,11 +251,57 @@ def require_first_signing(existing, country, rel):
 
 def create(repository, commit, sequence, country, rel, directory, report_path, previous_report=None,
            heading_reviews_path=None):
-    obj = manifest_fields(repository, commit, sequence, country, rel, directory, report_path, previous_report)
+    with ExitStack() as stack:
+        snapshot = stack.enter_context(SnapshotDirectory(directory, LAW_LIMITS, digest_only=('corpus.dump',)))
+        report = captured_report(stack, snapshot, directory, report_path)
+        inputs = validated_inputs(country, rel, snapshot, report, signing=True, commit=commit)
+        return create_from_inputs(repository, commit, sequence, country, rel, inputs, previous_report, heading_reviews_path)
+
+
+def create_from_inputs(repository, commit, sequence, country, rel, inputs, previous_report=None, heading_reviews_path=None):
+    obj = manifest_fields_from_inputs(repository, commit, sequence, country, rel, inputs, previous_report)
+    from recipe_spelling import law as require_recipe_spelling
+    require_recipe_spelling(inputs.data['release.json'], inputs.data['report.json'])
     review = heading_review(rel, heading_reviews_path)
     if review is not None:
         obj['heading_review'] = review
     return canonical(validate_manifest(obj))
+
+
+def signing_inputs(repository, commit, sequence, country, rel, snapshot, report_path, report_sha256, release_sha256):
+    from corpus_dump import require_verified_projection
+    from corpus_previous import check_remote
+    from corpus_sealed import MANIFEST_LIMIT
+    from corpus_verified import require_verified
+    from recipe_spelling import law as require_recipe_spelling
+    require_match(r'[0-9a-f]{64}', report_sha256, 'report SHA-256')
+    require_match(r'[0-9a-f]{64}', release_sha256, 'release SHA-256')
+    inputs = validated_inputs(country, rel, snapshot, report_path, signing=True, commit=commit)
+    if hashlib.sha256(inputs.data['report.json']).hexdigest() != report_sha256:
+        raise ValueError('report differs from the dispatched SHA-256')
+    if hashlib.sha256(inputs.data['release.json']).hexdigest() != release_sha256:
+        raise ValueError('release.json differs from the dispatched SHA-256')
+    previous_report = check_remote(inputs.report, repository, release_row=inputs.row, sidecars=inputs.sidecars)
+    data = create_from_inputs(repository, commit, sequence, country, rel, inputs, previous_report=previous_report)
+    if len(data) > MANIFEST_LIMIT:
+        raise ValueError('law manifest exceeds size limit')
+    require_recipe_spelling(inputs.data['release.json'], inputs.data['report.json'], data)
+    manifest = read_manifest(data)
+    require_verified(manifest)
+    require_verified_projection(manifest)
+    return inputs, data, manifest
+
+
+def prepare_first(args, repository, commit):
+    with ExitStack() as stack:
+        snapshot = stack.enter_context(SnapshotDirectory(args.directory, LAW_LIMITS, digest_only=('corpus.dump',)))
+        report_path = captured_report(stack, snapshot, args.directory, args.report)
+        inputs, data, _ = signing_inputs(repository, commit, int(os.environ['GITHUB_RUN_NUMBER']), args.country, args.rel,
+                                         snapshot, report_path, os.environ['REPORT_SHA256'], os.environ['RELEASE_SHA256'])
+        if inputs.sidecars is not None:
+            print('Open findings allowed: review {review}, info {info}'.format(**inputs.sidecars['open']))
+            print('Findings against {rel}: new {new}, gone {gone}'.format(rel=inputs.sidecars['predecessor']['rel'], **inputs.sidecars['changed']))
+        (args.directory / 'manifest.json').write_bytes(data)
 
 
 def main():
@@ -254,21 +324,11 @@ def main():
             parser.error('--list-files requires validate')
         if os.environ['GITHUB_REF'] != 'refs/heads/main':
             raise ValueError('dispatch corpus release from main')
-        from corpus_previous import check_remote
         from corpus_registry import existing_release
         repository = workflow()
         require_first_signing(existing_release(repository, args.country, args.rel, args.directory / 'authorization'),
                               args.country, args.rel)
-        commit = os.environ['GITHUB_SHA']
-        row, report, _, sidecars, _, _ = validated_inputs(
-            args.country, args.rel, args.directory, args.report, signing=True, commit=commit)
-        if sidecars is not None:
-            print('Open findings allowed: review {review}, info {info}'.format(**sidecars['open']))
-            print('Findings against {rel}: new {new}, gone {gone}'.format(rel=sidecars['predecessor']['rel'], **sidecars['changed']))
-        previous_report = check_remote(report, repository, release_row=row, sidecars=sidecars)
-        (args.directory / 'manifest.json').write_bytes(create(
-            repository, commit, int(os.environ['GITHUB_RUN_NUMBER']),
-            args.country, args.rel, args.directory, args.report, previous_report=previous_report))
+        prepare_first(args, repository, os.environ['GITHUB_SHA'])
 
 
 if __name__ == '__main__':

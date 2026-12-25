@@ -4,6 +4,8 @@ import json
 import os
 from pathlib import Path
 import shlex
+import subprocess
+import tempfile
 from unittest.mock import patch
 
 REL = '20990102'
@@ -18,6 +20,7 @@ OBJECTS = {'frameworks.dump': 'build/frameworks.dump', 'build.json': 'build/buil
 STEPS = ('snapshot', 'parse', 'relate', 'chunk', 'embed')
 
 FAKE = r'''#!/usr/bin/env python3
+import base64
 import hashlib
 import json
 import os
@@ -55,10 +58,14 @@ def table(variable):
 
 def artifact(directory):
     kind = os.getenv('FAKE_ARTIFACT_TYPE', 'application/vnd.trachuan.corpus-release.v1')
-    layers = [dict(digest='sha256:' + sha((directory / title).read_bytes()), size=(directory / title).stat().st_size,
+    layers = [dict(mediaType=media, digest='sha256:' + sha((directory / title).read_bytes()),
+                   size=(directory / title).stat().st_size,
                    annotations={'org.opencontainers.image.title': title})
-              for title in ('manifest.json', 'manifest.sigstore.json')]
-    return json.dumps(dict(artifactType=kind, layers=layers), sort_keys=True).encode()
+              for title, media in (('manifest.json', 'application/json'),
+                                   ('manifest.sigstore.json', 'application/vnd.dev.sigstore.bundle.v0.3+json'))]
+    repository = json.loads((directory / 'manifest.json').read_bytes())['repository']
+    return json.dumps(dict(artifactType=kind, layers=layers,
+                           annotations={'org.opencontainers.image.source': 'https://github.com/' + repository}), sort_keys=True).encode()
 
 
 def tags():
@@ -110,6 +117,10 @@ if name == 'aws':
         part = remote / '.parts' / key / option('--part-number')
         part.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(option('--body'), part)
+        if option('--part-number') == '1' and os.getenv('FAKE_CHANGE_NEXT_PART'):
+            with Path(os.environ['FAKE_CHANGE_NEXT_PART']).open('r+b') as dump:
+                dump.seek(part.stat().st_size)
+                dump.write(b'!')
         print(json.dumps(dict(ETag=etag(part.read_bytes()))))
     elif 'complete-multipart-upload' in args:
         numbers = [item['PartNumber'] for item in json.loads(option('--multipart-upload'))['Parts']]
@@ -157,8 +168,14 @@ elif name == 'oras':
             title = layer.split(':', 1)[0]
             if title.startswith('manifest'):
                 shutil.copyfile(title, directory / title)
+        if '--format' in args and option('--format') == 'json':
+            print(json.dumps({'digest': 'sha256:' + sha(artifact(directory))}))
     elif args[0] == 'tag':
-        source = registry / args[1].rsplit(':', 1)[1]
+        if '@sha256:' in args[1]:
+            wanted = args[1].split('@sha256:', 1)[1]
+            source = next(directory for directory in tags() if sha(artifact(directory)) == wanted)
+        else:
+            source = registry / args[1].rsplit(':', 1)[1]
         target = registry / args[2]
         shutil.rmtree(target, ignore_errors=True)
         shutil.copytree(source, target)
@@ -168,14 +185,40 @@ elif name == 'cosign':
     if os.getenv('FAKE_BAD_SIGNATURE') and args[0] == 'verify-blob':
         sys.exit(1)
     if args[0] == 'sign-blob':
-        Path(option('--bundle')).write_bytes(
-            b'{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json",'
-            b'"verificationMaterial":{"certificate":{},"tlogEntries":[{}]},"messageSignature":{}}')
+        signed = Path(args[-1]).read_bytes()
+        bundle = {'mediaType': 'application/vnd.dev.sigstore.bundle.v0.3+json',
+                  'verificationMaterial': {'certificate': {}, 'tlogEntries': [{}]},
+                  'messageSignature': {'messageDigest': {'algorithm': 'SHA2_256',
+                                       'digest': base64.b64encode(hashlib.sha256(signed).digest()).decode()}}}
+        Path(option('--bundle')).write_text(json.dumps(bundle))
         print('SIGNATURE-ON-STDOUT')
 elif name == 'gh':
     if os.getenv('FAKE_FAIL_DISPATCH'):
         sys.exit(1)
 '''
+
+
+def fake_sealed(root, registry, data, target_channel, tag, repository, ref, commit, *, workflow):
+    from corpus_sealed import PublishedArtifact
+    from publish import push
+    from signing import sign
+    with tempfile.TemporaryDirectory(dir=root) as temporary:
+        stage = Path(temporary)
+        path = stage / 'manifest.json'
+        path.write_bytes(data)
+        sign(path, stage / 'manifest.sigstore.json', repository, workflow, ref, commit, stdout=subprocess.DEVNULL)
+        push(stage, target_channel, tag, 'application/vnd.trachuan.corpus-release.v1', repository)
+    directory = Path(registry) / tag
+    layers = []
+    for title, media in (('manifest.json', 'application/json'),
+                         ('manifest.sigstore.json', 'application/vnd.dev.sigstore.bundle.v0.3+json')):
+        content = (directory / title).read_bytes()
+        layers.append(dict(mediaType=media, digest='sha256:' + hashlib.sha256(content).hexdigest(), size=len(content),
+                           annotations={'org.opencontainers.image.title': title}))
+    artifact = json.dumps(dict(artifactType='application/vnd.trachuan.corpus-release.v1', layers=layers,
+                               annotations={'org.opencontainers.image.source': 'https://github.com/' + repository}), sort_keys=True).encode()
+    return PublishedArtifact('sha256:' + hashlib.sha256(artifact).hexdigest(), hashlib.sha256(data).hexdigest(),
+                             hashlib.sha256((directory / 'manifest.sigstore.json').read_bytes()).hexdigest())
 
 
 def write_pg_restore(path, version='18.1 (synthetic)', fail=False, linger=False, pid=''):
@@ -188,8 +231,7 @@ def write_pg_restore(path, version='18.1 (synthetic)', fail=False, linger=False,
         lines.append('printf %s "$$" > ' + shlex.quote(str(pid)))
     if fail:
         lines.append('exit 1')
-    lines += ['for archive; do :; done',
-              'case " $* " in *" --schema-only "*) printing=1 ;; *) printing=0 ;; esac',
+    lines += ['case " $* " in *" --schema-only "*) printing=1 ;; *) printing=0 ;; esac',
               '{',
               '  IFS= read -r line && [ "$line" = FAKE-PG-ARCHIVE ] || exit 1',
               '  while IFS= read -r line; do',
@@ -199,7 +241,7 @@ def write_pg_restore(path, version='18.1 (synthetic)', fail=False, linger=False,
               '    esac',
               '    [ $printing = 1 ] && printf \'%s\\n\' "$line"',
               '  done',
-              '} < "$archive"']
+              '}']
     if linger:
         lines.append('exec sleep 60')
     path.write_text('\n'.join(lines) + '\n')
@@ -242,14 +284,26 @@ def schema_sql(version, evidence=None, sources=None, release=None):
             '    CONSTRAINT source_file_text_source_check CHECK ((text_source = ANY (ARRAY[' + sources + '])))\n);\n')
 
 
-def release_sql(version, rows=None):
-    rows = rows if rows is not None else [f't\tframeworks\t{version}']
-    return ('COPY public.release (singleton, kind, schema_version) FROM stdin;\n' + '\n'.join(rows) + '\n\\.\n\n')
+def release_sql(version, rows=None, rel=REL, versions=3, controls=1612):
+    recipes, steps = release_recipes(), valid_steps()
+    if rows is None:
+        rows = [f't\tframeworks\t{version}\t' + json.dumps(recipes['retrieval'])]
+    expanded = []
+    for row in rows:
+        columns = row.split('\t')
+        if len(columns) == 4:
+            columns = (columns[:2] + [rel, columns[2], str(versions), str(controls)]
+                       + [json.dumps(steps[name]) for name in ('snapshot', 'parse', 'relate', 'embed')]
+                       + [json.dumps(recipes[name]) for name in ('dense', 'chunk', 'lexical')] + columns[3:])
+        expanded.append('\t'.join(columns))
+    return ('COPY public.release (singleton, kind, rel, schema_version, version_count, control_count, snapshot_recipe, parse_recipe, relate_recipe, embed_recipe, '
+            'dense_recipe, chunk_recipe, lexical_recipe, retrieval_recipe) FROM stdin;\n'
+            + '\n'.join(expanded) + '\n\\.\n\n')
 
 
-def fake_dump(version, schema=None, data=None):
+def fake_dump(version, schema=None, data=None, rel=REL):
     return (b'FAKE-PG-ARCHIVE\n' + (schema if schema is not None else schema_sql(version)).encode() + b'\n-- FAKE DATA --\n'
-            + (data if data is not None else release_sql(version)).encode() + b'\n-- FAKE END --\n' + SENTINEL.encode())
+            + (data if data is not None else release_sql(version, rel=rel)).encode() + b'\n-- FAKE END --\n' + SENTINEL.encode())
 
 
 def digest(data):
@@ -298,11 +352,18 @@ def changes_bytes(rel=REL, previous=None, records=()):
 
 
 def step(name, **parameters):
-    return dict(name=name, version=1, parameters=parameters)
+    return dict(name=name, version=2 if name == 'build' else 1, parameters=parameters)
 
 
 def vector_values():
     return {item['name']: item['value'] for item in json.loads(VECTORS.read_text())['vectors']}
+
+
+def valid_steps():
+    cases = json.loads(VECTORS.read_text())['step_cases']
+    versions = {'snapshot': 2, 'parse': 5, 'relate': 4, 'chunk': 1, 'embed': 1}
+    return {name: json.loads(next(case['recipe'] for case in cases if case['name'] == f'{name}/{version}/valid'))
+            for name, version in versions.items()}
 
 
 def release_recipes():
@@ -317,28 +378,45 @@ def release_recipes():
 
 def state(rel=REL, schema_version=2):
     from frameworks_release import SCHEMA_SHA256
-    recipes = release_recipes()
+    recipes, steps = release_recipes(), valid_steps()
     row = dict(kind='frameworks', rel=rel, schema_version=schema_version, dense_recipe=recipes['dense'], chunk_recipe=recipes['chunk'],
                lexical_recipe=recipes['lexical'], retrieval_recipe=recipes['retrieval'],
-               snapshot_recipe=step('snapshot', public_floors='sources/frameworks-floors.yaml'),
-               parse_recipe=step('parse', schema='controls/1'),
-               relate_recipe=step('relate', schema='edges/1', forms=['<a>&b']),
-               embed_recipe=step('embed', embedding_recipe_hash='d' * 64),
+               snapshot_recipe=steps['snapshot'], parse_recipe=steps['parse'], relate_recipe=steps['relate'],
+               embed_recipe=steps['embed'],
                framework_count=2, version_count=3, control_count=1612, versions_sealed=True,
                built_at='2099-01-02T00:00:00+00:00', extensions=dict(vector='0.8.1', ltree='1.3'))
     identity = identity_bytes(rel)
     changes = changes_bytes(rel)
-    result = dict(row=row, dump=fake_dump(schema_version), identity=identity, changes=changes,
-                  build=dict(dump=dict(sha256='', size=0),
+    abstention = recipes['retrieval']['abstention']
+    result = dict(row=row, dump=fake_dump(schema_version, rel=rel), identity=identity, changes=changes,
+                  build=dict(dump=dict(sha256='', size=0), calibration_sha256=abstention['calibration_sha256'],
                              downstream=dict(version=1, identity_sha256=digest(identity),
                                              changes_sha256=digest(changes), previous=None),
                              recipe=step('build', schema_sha256=SCHEMA_SHA256.get(schema_version),
+                                         retrieval_recipe=vector_values()['step_build']['parameters']['retrieval_recipe'],
                                          **{key: copy.deepcopy(row[key]) for key in
                                             ('schema_version', 'dense_recipe', 'lexical_recipe')}),
                              retrieval_recipe=copy.deepcopy(row['retrieval_recipe']), notes=SENTINEL),
                   evaluate=dict(recipe=step('evaluate', limit=8), inputs={}, outputs={}),
-                  report=dict(version=1, rel=rel, quality_pass=True, previous=None, cases=[dict(question=SENTINEL)]))
+                  report=dict(version=1, rel=rel, quality_pass=True, previous=None, calibration_sha256=abstention['calibration_sha256'],
+                              threshold=abstention['threshold'], cases=[dict(question=SENTINEL)]))
     return bind(result)
+
+
+def state_four():
+    value = state()
+    vectors = json.loads(VECTORS.read_text())['retrieval_four']
+    measured = json.loads(vectors['measured_json']['valid'])
+    value['build']['recipe']['version'] = 4
+    value['build']['recipe']['parameters']['retrieval_recipe'] = json.loads(vectors['draft_json'])
+    value['build']['retrieval_recipe'] = copy.deepcopy(measured)
+    value['row']['retrieval_recipe'] = copy.deepcopy(measured)
+    value['build']['calibration_sha256'] = measured['abstention']['calibration_sha256']
+    value['report']['calibration_sha256'] = measured['abstention']['calibration_sha256']
+    value['report']['threshold'] = measured['abstention']['threshold']
+    row = 't\tframeworks\t2\t' + json.dumps(measured)
+    value['dump'] = fake_dump(2, data=release_sql(2, [row]))
+    return bind(value)
 
 
 def bind(value):

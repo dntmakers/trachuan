@@ -25,7 +25,63 @@ permissions:
   contents: read
 
 jobs:
+  verify-dump:
+    if: github.ref == 'refs/heads/main'
+    environment: corpus-release
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    outputs:
+      dump_sha256: ${{ steps.verify.outputs.dump_sha256 }}
+      row_sha256: ${{ steps.verify.outputs.row_sha256 }}
+      recipes_plain: ${{ steps.verify.outputs.recipes_plain }}
+    env:
+      COUNTRY: ${{ inputs.country }}
+      REL: ${{ inputs.rel }}
+      REPORT_SHA256: ${{ inputs.report_sha256 }}
+      RELEASE_SHA256: ${{ inputs.release_sha256 }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install AWS CLI
+        if: inputs.release_sha256 != ''
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o awscliv2.zip https://awscli.amazonaws.com/awscli-exe-linux-aarch64-2.40.0.zip
+          printf '%s\n' 'd293743e9e79dc69dc79dcbc23e26d1258193f0dd1253ba0c09ccf56b6123c6e  awscliv2.zip' | sha256sum --check --strict
+          unzip -q awscliv2.zip
+          ./aws/install --install-dir "$RUNNER_TEMP/aws-cli" --bin-dir "$RUNNER_TEMP/aws-bin"
+          [[ $("$RUNNER_TEMP/aws-bin/aws" --version) == 'aws-cli/2.40.0 '* ]]
+          echo "$RUNNER_TEMP/aws-bin" >> "$GITHUB_PATH"
+      - name: Install PostgreSQL client
+        if: inputs.release_sha256 != ''
+        run: |
+          docker pull docker.io/pgvector/pgvector@sha256:74688072cb3566bff8c052b382af31f397de6ae8547cfca754becab91db3c907
+          printf '%s\n' '#!/bin/sh' 'exec docker run --rm -i --network none --pull=never docker.io/pgvector/pgvector@sha256:74688072cb3566bff8c052b382af31f397de6ae8547cfca754becab91db3c907 pg_restore "$@"' > "$RUNNER_TEMP/pg_restore"
+          chmod 700 "$RUNNER_TEMP/pg_restore"
+      - name: Download corpus objects for verification
+        if: inputs.release_sha256 != ''
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.RELEASES_READ_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.RELEASES_READ_KEY_SECRET }}
+          OCI_S3_ENDPOINT: ${{ vars.OCI_S3_ENDPOINT }}
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+        run: python3 deploy/github/corpus_storage.py "$COUNTRY" "$REL" "$REPORT_SHA256" "$RELEASE_SHA256" "$RUNNER_TEMP/corpus-verify"
+      - name: Verify corpus dump row
+        if: inputs.release_sha256 != ''
+        id: verify
+        env:
+          CORPUS_PG_RESTORE: ${{ runner.temp }}/pg_restore
+        run: python3 deploy/github/corpus_verified.py "$RUNNER_TEMP/corpus-verify" >> "$GITHUB_OUTPUT"
+      - name: Delete verification objects
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/corpus-verify"
+
   release:
+    needs: verify-dump
     if: github.ref == 'refs/heads/main'
     environment: corpus-release
     concurrency:
@@ -86,6 +142,9 @@ jobs:
           OCI_S3_ENDPOINT: ${{ vars.OCI_S3_ENDPOINT }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
+          VERIFIED_DUMP_SHA256: ${{ needs.verify-dump.outputs.dump_sha256 }}
+          VERIFIED_ROW_SHA256: ${{ needs.verify-dump.outputs.row_sha256 }}
+          VERIFIED_RECIPES_PLAIN: ${{ needs.verify-dump.outputs.recipes_plain }}
         run: |
           printf '%s' "$GITHUB_TOKEN" | oras login ghcr.io --username "$ACTOR" --password-stdin
           trap 'oras logout ghcr.io' EXIT

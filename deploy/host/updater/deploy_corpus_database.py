@@ -2,6 +2,7 @@ import json
 import re
 
 from . import deploy_corpus_probe as probe
+from . import deploy_corpus_release_row as release_row
 from . import deploy_corpus_sql as sql
 from . import deploy_release_catalog as catalog
 from . import deploy_release_target as target
@@ -356,10 +357,7 @@ class Database:
         self.on_target(row, sql.grants(name), sql.SCHEMA_PATH)
 
     def validate(self, row):
-        raw = self.on_target(row, sql.RELEASE_ROW)
-        expected = {key: row['manifest'][key] for key in ('country', 'rel', 'schema_version', 'recipes')}
-        if not raw or canonical(decode(raw, 'release row')) != canonical(expected):
-            raise ValueError('restored release row differs from manifest')
+        return release_row.validate(self.on_target, row)
 
     def server(self, image, *args, secret=False, **options):
         command = ['--network=host', '--read-only', '--cap-drop=ALL',

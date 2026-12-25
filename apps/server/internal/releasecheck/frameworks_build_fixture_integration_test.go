@@ -37,17 +37,14 @@ func (d builtFrameworks) Build(ctx context.Context, r build.DatabaseRequest, loa
 }
 
 func (d builtFrameworks) Evaluate(ctx context.Context, req build.EvaluationRequest) (build.EvaluationResult, error) {
-	if req.InspectRestored != nil {
-		if err := req.InspectRestored(ctx, d.conn); err != nil {
-			return build.EvaluationResult{}, err
-		}
-	}
-	return build.EvaluationResult{RetrievalRecipeStatus: "placeholder"}, nil
+	return testframeworks.Evaluate(ctx, d.conn, req)
 }
 
 type builtFrameworksEmbedder struct{}
 
-func (builtFrameworksEmbedder) Recipe() string              { return "invented-frameworks/1" }
+func (builtFrameworksEmbedder) Recipe() string {
+	return embedding.StageRecipeHash(embedding.DocumentRecipe1())
+}
 func (builtFrameworksEmbedder) Check(context.Context) error { return nil }
 
 func (builtFrameworksEmbedder) Build(_ context.Context, _ string, chunks []build.Chunk, _ string) (build.EmbedResult, error) {
@@ -131,6 +128,10 @@ func frameworkBuildFixture(t *testing.T, rel string) *pgxpool.Pool {
 		builtFrameworksSources(t)
 		var progress bytes.Buffer
 		fixtureOptions := testframeworks.RunOptions()
+		fixtureOptions.Config, err = build.ConfigFromEnv()
+		if err != nil {
+			t.Fatalf("resolve frameworks build config: %v", err)
+		}
 		fixtureOptions.ParserTable = parse.Default()
 		err = build.RunWithOptions(t.Context(), rel, &progress, builtFrameworksEmbedder{}, builtFrameworks{conn: conn}, fixtureOptions)
 		_ = conn.Close(context.Background())

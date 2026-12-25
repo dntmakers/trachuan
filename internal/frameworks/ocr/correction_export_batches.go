@@ -122,7 +122,7 @@ func encodeCorrectionBatches(run string, bundle bundleContents, source, recipe, 
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(data) > 1024*1024 {
+	if len(data) > maxBundleBatchesBytes {
 		return nil, nil, errors.New("correction batches exceed size limit")
 	}
 	return data, result, nil

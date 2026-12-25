@@ -16,11 +16,11 @@ def unique_object(pairs):
     return result
 
 
-def strict_json(data, max_depth=None):
+def strict_json(data, max_depth=None, **options):
     def invalid_constant(value):
         raise ValueError('invalid JSON constant')
     try:
-        obj = json_parse.loads(data, object_pairs_hook=unique_object, parse_constant=invalid_constant)
+        obj = json_parse.loads(data, object_pairs_hook=unique_object, parse_constant=invalid_constant, **options)
     except (ValueError, RecursionError) as error:
         raise ValueError('invalid JSON') from error
     if max_depth is not None:

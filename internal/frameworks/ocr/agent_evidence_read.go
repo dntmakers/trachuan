@@ -15,7 +15,7 @@ func readAgentEvidenceDirectory(path, run string) (agentEvidence, error) {
 		return result, err
 	}
 	defer func() { _ = dir.Close() }()
-	raw, err := readPrivateAt(dir, "check.json", 16*1024*1024)
+	raw, err := readPrivateAt(dir, "check.json", maxCheckEvidenceBytes)
 	if err != nil {
 		return result, err
 	}
@@ -23,7 +23,7 @@ func readAgentEvidenceDirectory(path, run string) (agentEvidence, error) {
 	if err != nil {
 		return result, err
 	}
-	batches, err := readPrivateAt(dir, "batches.json", 1024*1024)
+	batches, err := readPrivateAt(dir, "batches.json", maxBundleBatchesBytes)
 	if err != nil {
 		return result, err
 	}
@@ -45,7 +45,7 @@ func readAgentEvidenceDirectory(path, run string) (agentEvidence, error) {
 
 func decodeAgentEvidence(raw []byte, run string) (agentEvidence, error) {
 	var result agentEvidence
-	if len(raw) > 16*1024*1024 || json.Unmarshal(raw, &result) != nil {
+	if len(raw) > maxCheckEvidenceBytes || json.Unmarshal(raw, &result) != nil {
 		return result, errors.New("invalid agent evidence")
 	}
 	canonical, err := encodeAgentEvidence(result)
@@ -54,7 +54,7 @@ func decodeAgentEvidence(raw []byte, run string) (agentEvidence, error) {
 	}
 	for i, receipt := range result.Receipts {
 		ref := result.Replies[i]
-		if receipt.Batch != i+1 || receipt.ModelID != result.ModelID || receipt.SHA256 != ref.SHA256 || receipt.Size != ref.Size || !validFileReference(ref) || ref.Size < 1 || ref.Size > 262144 {
+		if receipt.Batch != i+1 || receipt.ModelID != result.ModelID || receipt.SHA256 != ref.SHA256 || receipt.Size != ref.Size || !validFileReference(ref) || ref.Size < 1 || ref.Size > maxCorrectionReplyBytes {
 			return result, errors.New("invalid agent evidence receipt")
 		}
 		if _, err = utcTime(receipt.DispatchedAt); err != nil {

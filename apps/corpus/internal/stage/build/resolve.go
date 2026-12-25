@@ -2,6 +2,7 @@ package build
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,15 +11,17 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/store"
+	"danny.vn/trachuan/internal/builderurl"
 	"danny.vn/trachuan/internal/pgdrop"
 	"github.com/jackc/pgx/v5"
 )
 
 // Database identifies a verified corpus database.
 type Database struct {
-	Name, URL string
-	Record    BuildRecord
-	Instance  string
+	Name, URL      string
+	Record         BuildRecord
+	Instance       string
+	PreviousReport []byte
 }
 
 // EnsureDatabase resolves a verified artifact into a local corpus database.
@@ -27,7 +30,7 @@ func EnsureDatabase(ctx context.Context, cfg Config, artifacts artifact.Store, a
 	if err != nil {
 		return Database{}, err
 	}
-	adminCfg, err := pgx.ParseConfig(cfg.BuilderURL)
+	adminCfg, err := builderurl.ConnConfig(cfg.BuilderURL)
 	if err != nil {
 		return Database{}, fmt.Errorf("parse builder connection: %w", err)
 	}
@@ -143,7 +146,7 @@ func EnsureDatabase(ctx context.Context, cfg Config, artifacts artifact.Store, a
 		return Database{}, fmt.Errorf("invalid builder URL")
 	}
 	u.Path = "/" + record.DatabaseName
-	return Database{Name: record.DatabaseName, URL: u.String(), Record: record, Instance: instance}, nil
+	return Database{Name: record.DatabaseName, URL: u.String(), Record: record, Instance: instance, PreviousReport: append([]byte(nil), record.previousReport...)}, nil
 }
 
 func databaseOwnership(ctx context.Context, conn *pgx.Conn, name string) (bool, bool, error) {
@@ -160,10 +163,43 @@ func VerifyForRun(ctx context.Context, cfg Config, q store.Querier, artifacts ar
 	return committedBuild(ctx, cfg, q, artifacts, run)
 }
 
+type VerifiedBuild struct {
+	artifact artifact.Result
+	record   BuildRecord
+	valid    bool
+	runHash  [32]byte
+}
+
+func (v VerifiedBuild) Values() (artifact.Result, BuildRecord, bool) {
+	return v.artifact, v.record, v.valid
+}
+
+func (v VerifiedBuild) ValidFor(run stage.Run) bool {
+	data, err := json.Marshal(run)
+	return err == nil && v.valid && v.runHash == sha256.Sum256(data)
+}
+
+func VerifyForRunWithRecord(ctx context.Context, cfg Config, q store.Querier, artifacts artifact.Store, run stage.Run) (VerifiedBuild, error) {
+	art, record, err := committedBuildWithRecord(ctx, cfg, q, artifacts, run)
+	if err != nil {
+		return VerifiedBuild{}, err
+	}
+	data, err := json.Marshal(run)
+	if err != nil {
+		return VerifiedBuild{}, fmt.Errorf("encode verified run: %w", err)
+	}
+	return VerifiedBuild{artifact: art, record: record, valid: true, runHash: sha256.Sum256(data)}, nil
+}
+
 func committedBuild(ctx context.Context, cfg Config, q store.Querier, artifacts artifact.Store, run stage.Run) (artifact.Result, error) {
+	art, _, err := committedBuildWithRecord(ctx, cfg, q, artifacts, run)
+	return art, err
+}
+
+func committedBuildWithRecord(ctx context.Context, cfg Config, q store.Querier, artifacts artifact.Store, run stage.Run) (artifact.Result, BuildRecord, error) {
 	raw, err := q.GetBuildInventory(ctx, run.ID)
 	if err != nil {
-		return artifact.Result{}, fmt.Errorf("read build item: %w", err)
+		return artifact.Result{}, BuildRecord{}, fmt.Errorf("read build item: %w", err)
 	}
 	var paths struct {
 		Items []struct {
@@ -177,7 +213,7 @@ func committedBuild(ctx context.Context, cfg Config, q store.Querier, artifacts 
 		} `json:"items"`
 	}
 	if err = json.Unmarshal(raw, &paths); err != nil {
-		return artifact.Result{}, fmt.Errorf("decode build artifact: %w", err)
+		return artifact.Result{}, BuildRecord{}, fmt.Errorf("decode build artifact: %w", err)
 	}
 
 	for _, item := range paths.Items {
@@ -185,19 +221,19 @@ func committedBuild(ctx context.Context, cfg Config, q store.Querier, artifacts 
 			continue
 		}
 		if item.Path == nil || item.InputHash == nil || item.RecipeHash == nil || item.ArtifactSHA256 == nil {
-			return artifact.Result{}, errors.New("invalid committed build artifact")
+			return artifact.Result{}, BuildRecord{}, errors.New("invalid committed build artifact")
 		}
 		art := artifact.Result{Path: *item.Path, SHA256: *item.ArtifactSHA256, InputHash: *item.InputHash}
 		record, _, err := verifyBuildArtifactContext(ctx, artifacts, art, run, cfg)
 		if err != nil {
-			return artifact.Result{}, fmt.Errorf("verify committed build artifact: %w", err)
+			return artifact.Result{}, BuildRecord{}, fmt.Errorf("verify committed build artifact: %w", err)
 		}
 		if record.BuildRecipeHash != *item.RecipeHash {
-			return artifact.Result{}, errors.New("invalid committed build artifact")
+			return artifact.Result{}, BuildRecord{}, errors.New("invalid committed build artifact")
 		}
-		return art, nil
+		return art, record, nil
 	}
-	return artifact.Result{}, errors.New("completed build artifact not found")
+	return artifact.Result{}, BuildRecord{}, errors.New("completed build artifact not found")
 }
 
 // EnsureForRun finds the committed build artifact and resolves its database.

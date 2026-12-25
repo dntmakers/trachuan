@@ -123,7 +123,7 @@ func prepareScreen(ctx context.Context, o classify.Options) (screenTarget, error
 	if cfg.BuilderDatabaseURL == "" {
 		return fail(fmt.Errorf("CORPUS_BUILDER_DATABASE_URL is required"))
 	}
-	poolConfig, err := pgxpool.ParseConfig(cfg.BuilderDatabaseURL)
+	poolConfig, err := builderPoolParser(cfg.BuilderDatabaseURL)
 	if err != nil {
 		return fail(fmt.Errorf("invalid classification release database configuration"))
 	}

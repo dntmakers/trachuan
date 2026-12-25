@@ -49,7 +49,7 @@ func validateAgentReceipts(raw []byte, replies [][]byte, start, end time.Time) (
 		}
 		reply := replies[receipt.Batch-1]
 		dispatched, err := utcTime(receipt.DispatchedAt)
-		if err != nil || dispatched.Before(start) || !dispatched.Before(end) || len(reply) == 0 || len(reply) > 262144 || receipt.Size != int64(len(reply)) || receipt.SHA256 != hashLine(reply) {
+		if err != nil || dispatched.Before(start) || !dispatched.Before(end) || len(reply) == 0 || len(reply) > maxCorrectionReplyBytes || receipt.Size != int64(len(reply)) || receipt.SHA256 != hashLine(reply) {
 			failed[receipt.Batch-1] = true
 		}
 		if receipt.ModelID == "" || len(receipt.ModelID) > 256 || !validCheckString(receipt.ModelID) {

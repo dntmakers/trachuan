@@ -42,18 +42,18 @@ func TestRun_SyntheticSourceOutput(t *testing.T) {
 	})
 	t.Setenv("FRAMEWORKS_SOURCE_DIR", dir)
 	var out bytes.Buffer
-	if err := RunWithOptions(t.Context(), []string{"alpha", "1.0"}, &out, build.NewLazyPDFRuntime(t.Context()), parse.Default()); err != nil {
+	if err := RunWithOptions(t.Context(), testConfig(t), []string{"alpha", "1.0"}, &out, build.NewLazyPDFRuntime(t.Context()), parse.Default()); err != nil {
 		t.Fatal(err)
 	}
 	out.Reset()
-	if err := RunWithOptions(t.Context(), []string{"edges"}, &out, build.NewLazyPDFRuntime(t.Context()), parse.Default()); err != nil {
+	if err := RunWithOptions(t.Context(), testConfig(t), []string{"edges"}, &out, build.NewLazyPDFRuntime(t.Context()), parse.Default()); err != nil {
 		t.Fatal(err)
 	}
 	if out.Len() != 0 {
 		t.Fatal("licensed edge statistics must be silent")
 	}
 	out.Reset()
-	if err := RunWithOptions(t.Context(), []string{"alpha", "1.0"}, &out, build.NewLazyPDFRuntime(t.Context()), parse.Default()); err != nil {
+	if err := RunWithOptions(t.Context(), testConfig(t), []string{"alpha", "1.0"}, &out, build.NewLazyPDFRuntime(t.Context()), parse.Default()); err != nil {
 		t.Fatal(err)
 	}
 	if out.String() != "controls: 1\n" {
@@ -65,12 +65,12 @@ func TestRun_SyntheticSourceOutput(t *testing.T) {
 			t.Fatal(err)
 		}
 		out.Reset()
-		err := RunWithOptions(t.Context(), []string{"alpha", "1.0"}, &out, build.NewLazyPDFRuntime(t.Context()), parse.Default())
+		err := RunWithOptions(t.Context(), testConfig(t), []string{"alpha", "1.0"}, &out, build.NewLazyPDFRuntime(t.Context()), parse.Default())
 		if err == nil || err.Error() != "frameworks command failed" || out.Len() != 0 {
 			t.Errorf("expected generic error and no output: %v", err)
 		}
 		out.Reset()
-		err = RunWithOptions(t.Context(), []string{"edges"}, &out, build.NewLazyPDFRuntime(t.Context()), parse.Default())
+		err = RunWithOptions(t.Context(), testConfig(t), []string{"edges"}, &out, build.NewLazyPDFRuntime(t.Context()), parse.Default())
 		if err == nil || err.Error() != "frameworks command failed" || out.Len() != 0 {
 			t.Errorf("expected generic edge error and no output: %v", err)
 		}
@@ -91,7 +91,7 @@ func TestRun_SyntheticSourceOutput(t *testing.T) {
 			t.Fatal(err)
 		}
 		out.Reset()
-		err := RunWithOptions(t.Context(), []string{"alpha", "1.0"}, &out, build.NewLazyPDFRuntime(t.Context()), parse.Default())
+		err := RunWithOptions(t.Context(), testConfig(t), []string{"alpha", "1.0"}, &out, build.NewLazyPDFRuntime(t.Context()), parse.Default())
 		if err == nil || err.Error() != "frameworks command failed" || out.Len() != 0 {
 			t.Errorf("expected generic error and no output: %v", err)
 		}
@@ -104,17 +104,17 @@ func TestRun_SyntheticSourceOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	out.Reset()
-	if err := RunWithOptions(t.Context(), []string{"alpha", "1.0"}, &out, build.NewLazyPDFRuntime(t.Context()), parse.Default()); err != nil || !strings.Contains(out.String(), "invalid citations:") {
+	if err := RunWithOptions(t.Context(), testConfig(t), []string{"alpha", "1.0"}, &out, build.NewLazyPDFRuntime(t.Context()), parse.Default()); err != nil || !strings.Contains(out.String(), "invalid citations:") {
 		t.Fatal("free diagnostic lost details")
 	}
 	out.Reset()
-	if err := RunWithOptions(t.Context(), []string{"edges"}, &out, build.NewLazyPDFRuntime(t.Context()), parse.Default()); err != nil || !strings.Contains(out.String(), "resolved:") {
+	if err := RunWithOptions(t.Context(), testConfig(t), []string{"edges"}, &out, build.NewLazyPDFRuntime(t.Context()), parse.Default()); err != nil || !strings.Contains(out.String(), "resolved:") {
 		t.Fatal("free edges lost details")
 	}
 }
 
 func TestRun_UsageNamesBothForms(t *testing.T) {
-	err := RunWithOptions(t.Context(), nil, &bytes.Buffer{}, build.NewLazyPDFRuntime(t.Context()), parse.Default())
+	err := RunWithOptions(t.Context(), testConfig(t), nil, &bytes.Buffer{}, build.NewLazyPDFRuntime(t.Context()), parse.Default())
 	if err == nil || !strings.Contains(err.Error(), "frameworks <code> <version>") || !strings.Contains(err.Error(), "frameworks edges") {
 		t.Fatal("usage omits command forms")
 	}
@@ -151,7 +151,7 @@ func TestRun_CustomCISBinding(t *testing.T) {
 		return &parse.Result{Nodes: []parse.Node{{Citation: "1", CitationNorm: "1", Parent: -1}}}, nil
 	}}
 	for _, args := range [][]string{{"alpha", "1.0"}, {"edges"}} {
-		if err := RunWithOptions(context.Background(), args, &bytes.Buffer{}, &inventedExtractor{}, table); err != nil {
+		if err := RunWithOptions(context.Background(), testConfig(t), args, &bytes.Buffer{}, &inventedExtractor{}, table); err != nil {
 			t.Errorf("%v: %v", args, err)
 		}
 	}
@@ -182,14 +182,14 @@ func TestRun_InventedPDF(t *testing.T) {
 	}}
 	extractor := &inventedExtractor{}
 	var out bytes.Buffer
-	if err := RunWithOptions(context.Background(), []string{"alpha", "1.0"}, &out, extractor, table); err != nil {
+	if err := RunWithOptions(context.Background(), testConfig(t), []string{"alpha", "1.0"}, &out, extractor, table); err != nil {
 		t.Fatal(err)
 	}
 	if out.String() != "controls: 1\n" {
 		t.Fatalf("unexpected output %q", out.String())
 	}
 	out.Reset()
-	if err := RunWithOptions(context.Background(), []string{"edges"}, &out, extractor, table); err != nil {
+	if err := RunWithOptions(context.Background(), testConfig(t), []string{"edges"}, &out, extractor, table); err != nil {
 		t.Fatal(err)
 	}
 	if out.Len() != 0 || extractor.calls != 2 {

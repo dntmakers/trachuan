@@ -3,11 +3,12 @@ package evaluate
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/build"
+	"danny.vn/trachuan/internal/frameworks/releaserow"
 	"danny.vn/trachuan/internal/frameworks/serve"
 	"github.com/jackc/pgx/v5"
 )
@@ -22,12 +23,13 @@ func Restored(ctx context.Context, req EvaluationRequest, restore Restore, open 
 		return result, hide("create evaluation cursor key", err)
 	}
 	err := restore(ctx, req.DatabaseRequest, "_eval", false, func(ctx context.Context, conn *pgx.Conn) error {
-		if err := verifyRestored(ctx, conn, req); err != nil {
+		version, err := verifyRestoredVersion(ctx, conn, req)
+		if err != nil {
 			return err
 		}
 		if req.InspectRestored != nil {
-			if err := req.InspectRestored(ctx, conn); err != nil {
-				return err
+			if inspectErr := req.InspectRestored(ctx, conn); inspectErr != nil {
+				return inspectErr
 			}
 		}
 		result.Restored = true
@@ -59,7 +61,10 @@ func Restored(ctx context.Context, req EvaluationRequest, restore Restore, open 
 		if err != nil {
 			return err
 		}
-		result.Invariant = checkInvariant(ctx, req, engine, invariantCopies{restore: restore, open: open, mutate: mutateClass}, key, status)
+		result.Invariant = checkInvariant(ctx, req, engine, invariantCopies{restore: restore, open: open, mutate: mutateClass}, key, status, version)
+		if version == 4 {
+			checkRetention(ctx, engine, req, result.Cases, &result.Invariant)
+		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -75,45 +80,45 @@ func Restored(ctx context.Context, req EvaluationRequest, restore Restore, open 
 	return result, nil
 }
 
-func verifyRestored(ctx context.Context, conn *pgx.Conn, req EvaluationRequest) error {
-	var rel, kind string
-	var sealed bool
-	var frameworkCount, versionCount, controlCount int
-	var actualFrameworks, actualVersions, actualControls int
-	var recipes [5]json.RawMessage
-	var inputs [5]string
-	var retrievalRecipe json.RawMessage
-	err := conn.QueryRow(ctx, `SELECT rel,kind,versions_sealed,framework_count,version_count,control_count,
- (SELECT count(*) FROM framework),(SELECT count(*) FROM framework_version),(SELECT count(*) FROM control),
- snapshot_recipe,parse_recipe,relate_recipe,chunk_recipe,embed_recipe,
- snapshot_input_hash,parse_input_hash,relate_input_hash,chunk_input_hash,embed_input_hash,retrieval_recipe FROM release WHERE singleton`).Scan(
-		&rel, &kind, &sealed, &frameworkCount, &versionCount, &controlCount, &actualFrameworks, &actualVersions, &actualControls,
-		&recipes[0], &recipes[1], &recipes[2], &recipes[3], &recipes[4], &inputs[0], &inputs[1], &inputs[2], &inputs[3], &inputs[4], &retrievalRecipe)
+func verifyRestoredVersion(ctx context.Context, conn *pgx.Conn, req EvaluationRequest) (int, error) {
+	row, err := releaserow.Read(ctx, conn, req.ParserTable, releaserow.Evaluation)
+	if errors.Is(err, releaserow.ErrSteps) {
+		return 0, fmt.Errorf("restored provenance mismatch")
+	}
+	if errors.Is(err, releaserow.ErrIndex) {
+		return 0, fmt.Errorf("restored retrieval recipe mismatch")
+	}
 	if err != nil {
-		return hide("verify restored release", err)
+		return 0, hide("verify restored release", err)
 	}
-	if rel != req.Rel || kind != "frameworks" || !sealed || frameworkCount != actualFrameworks || versionCount != actualVersions || controlCount != actualControls {
-		return fmt.Errorf("restored release mismatch")
+	if row.Rel != req.Rel {
+		return 0, fmt.Errorf("restored release mismatch")
 	}
-	for i, name := range []string{"snapshot", "parse", "relate", "chunk", "embed"} {
-		var value any
-		if json.Unmarshal(recipes[i], &value) != nil {
-			return fmt.Errorf("invalid restored recipe")
-		}
-		if build.RecipeSHA256(value) != req.RecipeHashes[name] || inputs[i] != req.InputHashes[name] {
-			return fmt.Errorf("restored provenance mismatch")
+	for i, step := range row.Steps {
+		name := step.Name
+		expected := req.StepRecipes[name]
+		if !exactjson.EqualJSON(row.Recipes[i], expected) || build.RecipeSHA256(expected) != req.RecipeHashes[name] || row.InputHashes[i] != req.InputHashes[name] {
+			return 0, fmt.Errorf("restored provenance mismatch")
 		}
 	}
-	expected, _ := json.Marshal(req.RetrievalRecipe)
-	if !equalJSON(retrievalRecipe, expected) {
-		return fmt.Errorf("restored retrieval recipe mismatch")
+	r := row.Index.Retrieval
+	if !exactjson.MatchesJSON(row.Retrieval, req.RetrievalRecipe) {
+		return 0, fmt.Errorf("restored retrieval recipe mismatch")
+	}
+	if r.Status == "measured" {
+		if req.Calibration == nil || req.CalibrationSHA256 != r.Abstention.CalibrationSHA256 || *r.Abstention.Threshold != req.Calibration.Threshold ||
+			(r.Version == 4) != (req.EntitledCalibration != nil) || r.Version == 4 && *r.Abstention.EntitledThreshold != req.EntitledCalibration.Threshold {
+			return 0, fmt.Errorf("restored calibration mismatch")
+		}
+	} else if r.Version != 2 || req.Calibration != nil || req.EntitledCalibration != nil || req.CalibrationSHA256 != "" {
+		return 0, fmt.Errorf("restored calibration mismatch")
 	}
 	var violations int
 	if err = conn.QueryRow(ctx, `SELECT (SELECT count(*) FROM control c LEFT JOIN control_text t ON t.control_id=c.id WHERE t.control_id IS NULL)`).Scan(&violations); err != nil {
-		return hide("verify restored records", err)
+		return 0, hide("verify restored records", err)
 	}
 	if violations != 0 {
-		return fmt.Errorf("incomplete restored records")
+		return 0, fmt.Errorf("incomplete restored records")
 	}
-	return nil
+	return r.Version, nil
 }

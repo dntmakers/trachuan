@@ -64,6 +64,13 @@ go run ./apps/corpus/cmd/corpus start vn 20261109 --until relate --no-previous-r
 go run ./apps/corpus/cmd/corpus status vn 20261109
 ```
 
+The builder URL carries its own non-empty password. While
+`CORPUS_BUILDER_DATABASE_URL` is set, every `corpus` command refuses, before any
+work, a URL without one and a shell that sets any `PG*` variable other than
+`PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` and `PGSSLMODE`, such
+as `PGPASSFILE` or `PGSERVICE`
+([frameworks build](../design/frameworks-build.md)); unset them first.
+
 `work/cache/vn` holds Vietnam source files (`files/`), OCR text (`ocr/`) and old
 database dumps (`dumps/`). The legacy archive in `trachuan-vn` uses
 `<country>/{files,ocr,dumps}` and `manifests/<country>.json` for sizes and MD5.

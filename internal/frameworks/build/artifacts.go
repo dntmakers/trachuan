@@ -13,13 +13,12 @@ import (
 	"reflect"
 	"slices"
 	"sort"
+
+	"danny.vn/trachuan/internal/exactjson"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
 
-type recipe struct {
-	Name       string         `json:"name"`
-	Version    int            `json:"version"`
-	Parameters map[string]any `json:"parameters"`
-}
+type recipe = steprecipe.Step
 
 type manifest struct {
 	Recipe      recipe             `json:"recipe"`
@@ -45,7 +44,7 @@ func readFileBounded(path string, limit int64) ([]byte, error) {
 		return nil, hide("inspect artifact", err)
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("artifact is not a regular file")
+		return nil, unsafePathError{fmt.Errorf("artifact is not a regular file")}
 	}
 	file, err := os.Open(path)
 	if err != nil {
@@ -146,7 +145,7 @@ func writeFile(dir, name string, data []byte, stages ...*stagedOutputs) error {
 		return err
 	}
 	if !contained(parent, dir) {
-		return fmt.Errorf("output directory outside step directory")
+		return unsafePathError{fmt.Errorf("output directory outside step directory")}
 	}
 	if err = os.MkdirAll(parent, 0700); err != nil {
 		return hide("create output directory", err)
@@ -239,25 +238,17 @@ func outputHashes(dir string) (map[string]string, error) {
 func validate(dir string, expected recipe, inputs map[string]*string) error {
 	info, err := os.Lstat(dir)
 	if err != nil || !info.IsDir() {
-		return fmt.Errorf("invalid step directory")
+		return unsafePathError{fmt.Errorf("invalid step directory")}
 	}
 	data, err := readFile(filepath.Join(dir, "manifest.json"))
 	if err != nil {
 		return err
 	}
 	var m manifest
-	if err = json.Unmarshal(data, &m); err != nil {
-		return hide("invalid manifest", err)
+	if err = decodeStepManifest(data, &m, expected.Name, nil); err != nil {
+		return fmt.Errorf("inputs or recipe changed: %w", err)
 	}
-	a, err := json.Marshal(expected)
-	if err != nil {
-		return hide("encode recipe", err)
-	}
-	b, err := json.Marshal(m.Recipe)
-	if err != nil {
-		return hide("encode recipe", err)
-	}
-	if !equalJSON(a, b) || !reflect.DeepEqual(inputs, m.Inputs) {
+	if !sameRecipe(expected, m.Recipe) || !reflect.DeepEqual(inputs, m.Inputs) {
 		return fmt.Errorf("inputs or recipe changed")
 	}
 	outputs, err := outputHashes(dir)
@@ -270,13 +261,7 @@ func validate(dir string, expected recipe, inputs map[string]*string) error {
 	return nil
 }
 
-func equalJSON(a, b []byte) bool {
-	var left, right any
-	if json.Unmarshal(a, &left) != nil || json.Unmarshal(b, &right) != nil {
-		return false
-	}
-	return reflect.DeepEqual(left, right)
-}
+func equalJSON(a, b []byte) bool { return exactjson.EqualJSON(a, b) }
 
 func syncDirectory(path string) error {
 	path, err := checkedDir(path)

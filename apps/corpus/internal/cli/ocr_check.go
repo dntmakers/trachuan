@@ -14,6 +14,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/batchapi"
 	"danny.vn/trachuan/apps/corpus/internal/config"
 	"danny.vn/trachuan/apps/corpus/internal/ocrcheck"
+	fwbuild "danny.vn/trachuan/internal/frameworks/build"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -99,6 +100,25 @@ type checkGuard interface {
 type checkDependencies struct {
 	renderer ocrcheck.Renderer
 	jpeg     ocrcheck.JPEGRenderer
+	config   func() (fwbuild.Config, error)
+}
+
+func (deps checkDependencies) renderers(o ocrcheck.Options) (ocrcheck.Renderer, ocrcheck.JPEGRenderer, error) {
+	renderer, jpegRenderer := deps.renderer, deps.jpeg
+	if o.Reconcile || o.Abandon != "" || renderer != nil && jpegRenderer != nil {
+		return renderer, jpegRenderer, nil
+	}
+	poppler, err := edgePoppler(deps.config)
+	if err != nil {
+		return nil, nil, err
+	}
+	if renderer == nil {
+		renderer = poppler
+	}
+	if jpegRenderer == nil {
+		jpegRenderer = poppler
+	}
+	return renderer, jpegRenderer, nil
 }
 
 func runOCRCheck(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -156,7 +176,12 @@ func (deps checkDependencies) run(ctx context.Context, args []string, stdout, st
 			guard = ocrcheck.WorkshopGuard{Invocation: inv, Workshop: workshop}
 		}
 	}
-	runner := ocrcheck.Runner{Contract: inv, Renderer: deps.renderer, JPEGRenderer: deps.jpeg, Repository: ocrcheck.NewGuardedDatabase(env.db, env.root, guard), LoadDocuments: func(ctx context.Context) ([]ocrcheck.Document, error) {
+	renderer, jpegRenderer, rendererErr := deps.renderers(o)
+	if rendererErr != nil {
+		_, _ = fmt.Fprintln(stderr, rendererErr)
+		return 1
+	}
+	runner := ocrcheck.Runner{Contract: inv, Renderer: renderer, JPEGRenderer: jpegRenderer, Repository: ocrcheck.NewGuardedDatabase(env.db, env.root, guard), LoadDocuments: func(ctx context.Context) ([]ocrcheck.Document, error) {
 		return env.checkDocuments(ctx, o.CheckerID(), o.CheckVersion >= 3)
 	}}
 	if o.Abandon == "" {

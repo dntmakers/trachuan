@@ -48,6 +48,48 @@ func (h handlerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 func fakeClient(h http.Handler) *http.Client { return &http.Client{Transport: handlerTransport{h}} }
 
+func TestClient_RetainsLegacyRecipeDecoding(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		recipe Recipe
+		change func(string) string
+	}{
+		{"missing zero", QueryRecipe1(), func(s string) string { return strings.Replace(s, `,"truncation":false`, "", 1) }},
+		{"unpaired surrogate", func() Recipe { r := QueryRecipe1(); r.Model = "�"; return r }(), func(s string) string { return strings.Replace(s, `"model":"�"`, `"model":"\ud800"`, 1) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := json.Marshal(Report{ProtocolVersion: 1, RecipeHash: tc.recipe.Hash(), Recipe: tc.recipe})
+			if err != nil {
+				t.Fatal(err)
+			}
+			changed := tc.change(string(raw))
+			if changed == string(raw) {
+				t.Fatal("fixture was not changed")
+			}
+			client := NewClient("http://embedder", fakeClient(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = fmt.Fprint(w, changed) })))
+			if _, err = client.Recipe(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestClient_RejectsCaseAliasedRecipeFields(t *testing.T) {
+	recipe := QueryRecipe1()
+	raw, err := json.Marshal(Report{ProtocolVersion: 1, RecipeHash: recipe.Hash(), Recipe: recipe})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := strings.Replace(string(raw), `"model":`, `"Model":"other","model":`, 1)
+	if bad == string(raw) {
+		t.Fatal("missing model")
+	}
+	client := NewClient("http://embedder", fakeClient(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = fmt.Fprint(w, bad) })))
+	if _, err = client.Recipe(context.Background()); err == nil {
+		t.Fatal("accepted case alias")
+	}
+}
+
 func TestQuery_RejectsChangedRecipe(t *testing.T) {
 	r := QueryRecipe1()
 	client := NewClient("http://embedder", fakeClient(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

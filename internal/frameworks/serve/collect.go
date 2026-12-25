@@ -14,31 +14,23 @@ const bodyDenseSQL = `SELECT id,version_id,control_id,ordinal,token_count,1-(emb
 const publicDenseSQL = `SELECT id,version_id,control_id,0,token_count,1-(embedding <=> $2::vector)
  FROM public_chunk WHERE version_id=ANY($1::bigint[])`
 
-func (e *Engine) collect(ctx context.Context, tx pgx.Tx, ids []int64, p projection, vector []float32, query string, controls map[int64]*control) ([]candidate, error) {
-	readable, reduced := []int64{}, []int64{}
-	for _, id := range ids {
-		if p.allowed[id] {
-			readable = append(readable, id)
-		} else {
-			reduced = append(reduced, id)
-		}
-	}
+func (e *Engine) collect(ctx context.Context, tx pgx.Tx, p projection, vector []float32, query string, controls map[int64]*control) ([]candidate, error) {
 	q, err := lexical.Query(query, e.lexical)
 	if err != nil {
 		return nil, ErrUnavailable
 	}
-	body, err := e.collectIndex(ctx, tx, readable, vector, q, false, controls)
+	body, err := e.collectIndex(ctx, tx, p.readable, vector, q, false, false, controls)
 	if err != nil {
 		return nil, err
 	}
-	public, err := e.collectIndex(ctx, tx, reduced, vector, q, true, controls)
+	public, err := e.collectIndex(ctx, tx, p.reduced, vector, q, true, p.licensedPath, controls)
 	if err != nil {
 		return nil, err
 	}
 	return append(body, public...), nil
 }
 
-func (e *Engine) collectIndex(ctx context.Context, tx pgx.Tx, versions []int64, vector []float32, query lexical.Vector, public bool, controls map[int64]*control) ([]candidate, error) {
+func (e *Engine) collectIndex(ctx context.Context, tx pgx.Tx, versions []int64, vector []float32, query lexical.Vector, public, local bool, controls map[int64]*control) ([]candidate, error) {
 	if len(versions) == 0 {
 		return nil, nil
 	}
@@ -80,7 +72,14 @@ func (e *Engine) collectIndex(ctx context.Context, tx pgx.Tx, versions []int64, 
 		if !ok || chunk.controlID != c.controlID || chunk.length != c.length || chunk.ordinal != c.ordinal {
 			return nil, ErrUnavailable
 		}
-		chunks[i].bm25 = sparseDot(chunk.postings, query)
+		postings := chunk.postings
+		if local {
+			postings = chunk.localPostings
+		}
+		if len(postings) == 0 {
+			return nil, ErrUnavailable
+		}
+		chunks[i].bm25 = sparseDot(postings, query)
 	}
 	return chunks, nil
 }

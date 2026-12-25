@@ -8,7 +8,7 @@ import (
 	"reflect"
 	"time"
 
-	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"danny.vn/trachuan/internal/exactjson"
 )
 
 type checkEvidence struct {
@@ -101,7 +101,7 @@ func readCheckEvidence(work string, attempt ledgerRecord) (checkEvidence, string
 	if err != nil {
 		return checkEvidence{}, "", err
 	}
-	if _, err = steprecipe.CanonicalJSON(data); err != nil {
+	if _, err = exactjson.CanonicalJSON(data); err != nil {
 		return checkEvidence{}, "", errors.New("invalid checker evidence")
 	}
 	var evidence checkEvidence

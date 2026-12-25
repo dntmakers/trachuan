@@ -15,7 +15,7 @@ func encodeOpenAIActivation(a openAIActivation) ([]byte, string, error) {
 		return nil, "", errors.New("invalid OpenAI activation")
 	}
 	data, err := json.Marshal(a)
-	if err != nil || len(data) > 1024*1024 {
+	if err != nil || len(data) > maxActivationBytes {
 		return nil, "", errors.New("invalid OpenAI activation")
 	}
 	return data, hashLine(data), nil
@@ -49,7 +49,7 @@ func writeOpenAIActivation(root string, a openAIActivation) (string, error) {
 	if err = verifyDirectoryIdentity(path, dir); err != nil {
 		return "", err
 	}
-	existing, readErr := readPrivateAt(dir, digest+".json", 1024*1024)
+	existing, readErr := readPrivateAt(dir, digest+".json", maxActivationBytes)
 	if readErr == nil {
 		if !bytes.Equal(existing, data) {
 			return "", errors.New("invalid OpenAI activation target")
@@ -79,7 +79,7 @@ func readOpenAIActivation(root, digest string) (openAIActivation, error) {
 		return a, err
 	}
 	defer func() { _ = dir.Close() }()
-	data, err := readPrivateAt(dir, digest+".json", 1024*1024)
+	data, err := readPrivateAt(dir, digest+".json", maxActivationBytes)
 	if err != nil {
 		return a, err
 	}

@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"danny.vn/trachuan/internal/exactjson"
 )
 
 type Report struct {
@@ -94,9 +96,34 @@ func (c *Client) request(ctx context.Context, path string, body any, out any) er
 }
 
 func (c *Client) Recipe(ctx context.Context) (Report, error) {
-	var r Report
-	if err := c.request(ctx, "/v1/recipe", nil, &r); err != nil {
+	var raw json.RawMessage
+	if err := c.request(ctx, "/v1/recipe", nil, &raw); err != nil {
 		return Report{}, err
+	}
+	fields, err := exactjson.KeyObject(raw)
+	if err != nil || !exactjson.ExactFieldNames(fields, []string{"protocol_version", "recipe_hash", "recipe"}) {
+		return Report{}, fmt.Errorf("invalid recipe report keys")
+	}
+	if recipeRaw := fields["recipe"]; len(recipeRaw) > 0 && !bytes.Equal(bytes.TrimSpace(recipeRaw), []byte("null")) {
+		recipeFields, fieldErr := exactjson.KeyObject(recipeRaw)
+		knownRaw, marshalErr := json.Marshal(Recipe{})
+		var known map[string]json.RawMessage
+		if fieldErr != nil || marshalErr != nil || json.Unmarshal(knownRaw, &known) != nil {
+			return Report{}, fmt.Errorf("invalid recipe report keys")
+		}
+		names := make([]string, 0, len(known))
+		for name := range known {
+			names = append(names, name)
+		}
+		if !exactjson.ExactFieldNames(recipeFields, names) {
+			return Report{}, fmt.Errorf("invalid recipe report keys")
+		}
+	}
+	var r Report
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err = decoder.Decode(&r); err != nil {
+		return Report{}, fmt.Errorf("decode embedder response: %w", err)
 	}
 	if r.ProtocolVersion != 1 || r.RecipeHash != r.Recipe.Hash() {
 		return Report{}, fmt.Errorf("invalid recipe report")

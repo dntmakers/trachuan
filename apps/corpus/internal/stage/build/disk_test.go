@@ -3,6 +3,7 @@ package build
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"path/filepath"
 	"testing"
@@ -40,7 +41,36 @@ func TestCheckDisks_RequiresDatabasePath(t *testing.T) {
 
 func TestWatchError_PreservesDiskFailure(t *testing.T) {
 	diskErr := errors.New("disk full")
-	if got := watchError(context.Canceled, diskErr); !errors.Is(got, diskErr) {
+	for _, result := range []error{context.Canceled, fmt.Errorf("restore: %w", context.Canceled)} {
+		got := watchError(result, diskErr)
+		if !errors.Is(got, diskErr) || errors.Is(got, context.Canceled) {
+			t.Fatalf("got %v", got)
+		}
+	}
+}
+
+func TestWatchError_SameFailureOnce(t *testing.T) {
+	diskErr := errors.New("disk full")
+	if got := watchError(diskErr, diskErr); got != diskErr {
+		t.Fatalf("got %v", got)
+	}
+	wrapped := fmt.Errorf("restore: %w", diskErr)
+	if got := watchError(wrapped, diskErr); got != wrapped {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestWatchError_KeepsCallbackFailureWithWatchFailure(t *testing.T) {
+	restoreErr := errors.New("pg_restore failed")
+	diskErr := errors.New("disk full")
+	got := watchError(restoreErr, diskErr)
+	if !errors.Is(got, restoreErr) || !errors.Is(got, diskErr) {
+		t.Fatalf("got %v", got)
+	}
+	if got := watchError(restoreErr, context.Canceled); got != restoreErr {
+		t.Fatalf("cancellation replaced the callback error: %v", got)
+	}
+	if got := watchError(nil, diskErr); got != diskErr {
 		t.Fatalf("got %v", got)
 	}
 }

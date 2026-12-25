@@ -9,6 +9,29 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/taxonomy"
 )
 
+func TestLegacyTaxonomyProof_RejectsCaseAliasedModel(t *testing.T) {
+	mapping, custom, overrides := []byte("mapping"), []byte("custom"), []byte("overrides")
+	full := taxonomy.Version(mapping, custom, overrides)
+	policy := ClassificationPolicy{Document: Recipe{Model: "model"}, Article: json.RawMessage(`{"Model":"other","model":"model"}`)}
+	hash, err := policy.Hash()
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := ClassificationSet{Version: 1, Source: ClassificationBuild{Country: "vn"}, Taxonomy: full, Policy: policy, PolicyHash: hash}
+	raw, err := json.Marshal(set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := artifact.Store{Root: t.TempDir()}
+	digest, err := writePackSet(context.Background(), store, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = VerifyLegacyTaxonomySet(context.Background(), store, digest, "vn", LegacyTaxonomyBinding{full, mapping, custom, overrides}); err == nil {
+		t.Fatal("accepted case-aliased model")
+	}
+}
+
 func TestLegacyTaxonomyProof_VerifiesSetWithoutArchives(t *testing.T) {
 	mapping, custom, overrides := []byte("mapping"), []byte("custom"), []byte("overrides")
 	full := taxonomy.Version(mapping, custom, overrides)

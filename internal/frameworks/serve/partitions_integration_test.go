@@ -46,8 +46,12 @@ func TestOpen_LoadsEveryPartitionWithoutPrivateText(t *testing.T) {
 		require.NotEmpty(t, part.controls)
 		require.NotEmpty(t, part.body.chunks)
 		require.NotEmpty(t, part.public.chunks)
-		require.Positive(t, part.body.stats.N)
-		require.NotEmpty(t, part.body.stats.DF)
+		for _, index := range []indexPartition{part.body, part.public} {
+			for _, chunk := range index.chunks {
+				require.NotEmpty(t, chunk.postings)
+				require.Nil(t, chunk.localPostings)
+			}
+		}
 	}
 	require.Equal(t, 206, reopened.partitions[2].citations["A-1"].mappings)
 	require.Equal(t, Counts{Controls: 4, EdgesResolved: 205}, reopened.partitions[2].counts)

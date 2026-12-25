@@ -217,3 +217,50 @@ func TestLoad_PhapdienPackage(t *testing.T) {
 		t.Fatalf("package=%q error=%v", cfg.PhapdienPackage, err)
 	}
 }
+
+func builderGetenv(raw string) func(string) string {
+	return func(key string) string {
+		switch key {
+		case "CORPUS_DATABASE_URL":
+			return "postgres://example"
+		case "CORPUS_BUILDER_DATABASE_URL":
+			return raw
+		}
+		return ""
+	}
+}
+
+func TestLoad_CanonicalizesBuilderURLAtTheEdge(t *testing.T) {
+	t.Setenv("PGSSLMODE", "disable")
+	got, err := Load(builderGetenv("postgresql://builder:secret@127.0.0.1:5432/postgres"))
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if want := "postgres://builder:secret@127.0.0.1:5432/postgres?sslmode=disable"; got.BuilderDatabaseURL != want {
+		t.Fatalf("BuilderDatabaseURL = %q, want %q", got.BuilderDatabaseURL, want)
+	}
+}
+
+func TestLoad_RefusesBuilderURLThatCanonicalizationRefuses(t *testing.T) {
+	for _, raw := range []string{
+		"postgres://builder@127.0.0.1:5432/postgres?sslmode=disable",
+		"postgres://builder:secret@127.0.0.1:5432/postgres?passfile=/tmp/pgpass",
+		"not a url",
+	} {
+		t.Setenv("PGPASSWORD", "")
+		if _, err := Load(builderGetenv(raw)); err == nil || strings.Contains(err.Error(), "secret") {
+			t.Fatalf("Load(%q) error = %v, want refusal without the URL", raw, err)
+		}
+	}
+	t.Setenv("PGSERVICE", "svc")
+	if _, err := Load(builderGetenv("postgres://builder:secret@127.0.0.1:5432/postgres?sslmode=disable")); err == nil {
+		t.Fatal("Load accepted a builder URL while PGSERVICE is set")
+	}
+}
+
+func TestLoad_AllowsAbsentBuilderURL(t *testing.T) {
+	t.Setenv("PGSERVICE", "svc")
+	if _, err := Load(builderGetenv("")); err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+}

@@ -15,7 +15,7 @@ import (
 )
 
 func TestFrameworksBuild_LawReleaseFlagRepeatableAndReachesOptions(t *testing.T) {
-	rel, raw, err := parseFrameworkBuildFlags([]string{
+	rel, raw, trial, err := parseFrameworkBuildFlags([]string{
 		"20990101",
 		"--law-release", "vn/20990101=/tmp/law-vn",
 		"--law-release=la/20990102=/tmp/law-la",
@@ -23,15 +23,7 @@ func TestFrameworksBuild_LawReleaseFlagRepeatableAndReachesOptions(t *testing.T)
 	require.NoError(t, err)
 	require.Equal(t, "20990101", rel)
 	require.Equal(t, []string{"vn/20990101=/tmp/law-vn", "la/20990102=/tmp/law-la"}, raw)
-
-	rel, selections, usageErr, err := parseFrameworkBuildArgs([]string{
-		"20990101",
-		"--law-release", "vn/20990101=/tmp/law-vn",
-	})
-	require.NoError(t, err)
-	require.False(t, usageErr)
-	require.Equal(t, "20990101", rel)
-	require.Equal(t, []lawinput.Selection{{Country: "vn", Rel: "20990101", Dir: "/tmp/law-vn"}}, selections)
+	require.False(t, trial)
 
 	var gotRel string
 	var gotOpts build.RunOptions

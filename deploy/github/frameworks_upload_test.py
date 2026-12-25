@@ -11,7 +11,7 @@ import unittest
 from repositories_test_support import enable_dual_policy
 from frameworks_test_support import (OBJECTS, PREVIOUS, REL, SENTINEL, STEPS, bind, calls, changes_bytes, digest,
                                      encoded, fake_dump, install_fakes, link_previous, manifest_object, object_bytes,
-                                     publish_tag, rebind_build, report_hash, state, write_run)
+                                     publish_tag, rebind_build, report_hash, state, state_four, write_run)
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / 'scripts/corpus-upload.sh'
@@ -103,6 +103,26 @@ sys.stdout.buffer.write(Path(args[5]).read_bytes())
 
 
 class FrameworksUploadTest(UploadCase):
+    def test_four_pair_is_refused_before_upload(self):
+        self.value = state_four()
+        self.save()
+        result = self.upload()
+        self.assert_refused(result)
+        self.assertIn('not signable', result.stderr)
+        self.assert_nothing_uploaded()
+
+    def test_malformed_versions_are_refused_before_upload(self):
+        for version in ([2], 2.0, '2', True):
+            value = state()
+            value['build']['recipe']['parameters']['retrieval_recipe']['version'] = version
+            value['build']['retrieval_recipe']['version'] = version
+            value['row']['retrieval_recipe']['version'] = version
+            self.save(bind(value))
+            result = self.upload()
+            with self.subTest(version=version):
+                self.assert_refused(result)
+                self.assert_nothing_uploaded()
+
     def test_aws_failure_reports_filtered_operation(self):
         result = self.upload(FAKE_FAIL_ON='list-objects-v2')
         self.assert_refused(result)
@@ -424,6 +444,45 @@ class FrameworksConfinementTest(UploadCase):
         self.assertNotIn(SENTINEL, result.stdout + result.stderr)
         self.assertEqual([call for call in self.calls() if 'put-object' in call['args']], [])
 
+    def test_replacing_dump_for_inspection_cannot_upload_a_mismatch(self):
+        original = self.base / OBJECTS['frameworks.dump']
+        recipe = json.dumps(self.value['row']['retrieval_recipe']).encode()
+        mismatched = self.value['dump'].replace(recipe, recipe.replace(b'"version": 2', b'"version": 4'), 1)
+        self.assertNotEqual(mismatched, self.value['dump'])
+        replacement = self.path / 'replacement.dump'
+        replacement.write_bytes(self.value['dump'])
+        self.value['dump'] = mismatched
+        self.save(bind(self.value))
+        restore = self.path / 'bin' / 'pg_restore'
+        real = restore.rename(self.path / 'restore')
+        marker = self.path / 'moved.dump'
+        restore.write_text(f'''#!/bin/sh
+set -eu
+case "$1" in
+    --schema-only) mv "{original}" "{marker}"; mv "{replacement}" "{original}" ;;
+esac
+"{real}" "$@"
+case "$1" in
+    --data-only) mv "{marker}" "{original}" ;;
+esac
+''')
+        restore.chmod(0o700)
+        result = self.upload()
+        self.assertFalse(replacement.exists())
+        self.assert_refused(result)
+        self.assert_nothing_uploaded()
+
+    def test_mismatched_dump_with_production_sidecars_is_never_uploaded(self):
+        value = state()
+        recipe = json.dumps(value['row']['retrieval_recipe']).encode()
+        self.assertIn(recipe, value['dump'])
+        value['dump'] = value['dump'].replace(recipe, recipe.replace(b'"version": 2', b'"version": 4'), 1)
+        self.save(bind(value))
+        result = self.upload()
+        self.assert_refused(result)
+        self.assertIn('dump retrieval recipe', result.stderr)
+        self.assertEqual(self.calls(), [])
+
     def test_consistent_schema_1_run_is_refused_before_any_client_call(self):
         value = state(schema_version=1)
         value['build']['recipe']['parameters']['schema_sha256'] = '0' * 64
@@ -433,6 +492,19 @@ class FrameworksConfinementTest(UploadCase):
         self.assert_refused(result)
         self.assertEqual(result.stderr.strip(), 'unsupported frameworks schema version')
         self.assertEqual(self.calls(), [])
+
+    def test_changed_later_dump_part_never_reaches_storage(self):
+        boundary = 64 * 1024**2
+        self.value['dump'] = fake_dump(2).ljust(boundary, b'x') + b'later'
+        bind(self.value)
+        self.save()
+        dump = self.base / OBJECTS['frameworks.dump']
+        self.assert_refused(self.upload(FAKE_CHANGE_NEXT_PART=str(dump)))
+        parts = self.remote / '.parts' / 'frameworks' / REL / 'frameworks.dump'
+        self.assertEqual([p.name for p in parts.iterdir()], ['1'])
+        self.assertEqual((parts / '1').stat().st_size, boundary)
+        self.assertFalse(self.stored('frameworks.dump').exists())
+        self.assertTrue(any('abort-multipart-upload' in call['args'] for call in self.calls()))
 
     def test_multipart_parts_stay_under_the_private_directory(self):
         self.value['dump'] = fake_dump(2) + b'x' * (64 * 1024**2 + 1)
@@ -509,13 +581,18 @@ class FrameworksConfinementTest(UploadCase):
         self.assertIn('sync folder refused', self.upload().stderr)
         self.assertEqual(self.calls(), [])
 
-    def test_symlinked_input_file_is_refused(self):
-        source = self.base / 'build/build.json'
-        moved = self.path / 'elsewhere.json'
-        source.rename(moved)
-        source.symlink_to(moved)
-        self.assert_refused(self.upload())
-        self.assertEqual(self.calls(), [])
+    def test_symlinked_artifacts_are_refused_before_clients_in_both_modes(self):
+        for name, relative in OBJECTS.items():
+            source = self.base / relative
+            moved = self.path / name
+            source.rename(moved)
+            source.symlink_to(moved)
+            for flags in [('--dry-run',), ()]:
+                with self.subTest(name=name, flags=flags):
+                    self.assert_refused(self.upload(*flags))
+                    self.assertEqual(self.calls(), [])
+            source.unlink()
+            moved.rename(source)
 
     def test_output_holds_identifiers_only_when_a_json_input_is_invalid(self):
         (self.base / 'evaluate/report.json').write_bytes(encoded(dict(note=SENTINEL))[:-1])

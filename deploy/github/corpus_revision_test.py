@@ -168,7 +168,8 @@ class RevisionTest(unittest.TestCase):
     def test_recipe_change_drops_the_watermark_of_a_revision(self):
         previous, candidate, before, after = revision_pair()
         set_records(previous, 'development', 'mrr', value=.7, high_water=.703)
-        candidate['retrieval_recipe']['dense_depth'] = 60
+        candidate['retrieval_recipe']['version'] = 2
+        candidate['retrieval_recipe'].pop('sibling_merge')
         candidate['recipes']['retrieval'] = recipe_fixture(candidate['retrieval_recipe'])[1]['retrieval']
         base_revision_records(candidate)
         set_records(candidate, 'development', 'mrr', tolerance=0)

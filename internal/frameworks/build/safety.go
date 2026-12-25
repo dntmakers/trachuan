@@ -14,6 +14,12 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+var errUnsafePath = errors.New("sync folder refused")
+
+type unsafePathError struct{ error }
+
+func (e unsafePathError) Is(target error) bool { return target == errUnsafePath }
+
 func realPath(path string) (string, error) {
 	current := string(filepath.Separator)
 	if !filepath.IsAbs(path) {
@@ -31,14 +37,14 @@ func realPath(path string) (string, error) {
 	directory := true
 	for _, part := range strings.Split(path, string(filepath.Separator)) {
 		if part != "" && !directory {
-			return "", fmt.Errorf("resolve path: parent is not a directory")
+			return "", unsafePathError{fmt.Errorf("resolve path: parent is not a directory")}
 		}
 		switch part {
 		case "", ".":
 			continue
 		case "..":
 			if missing {
-				return "", fmt.Errorf("resolve path: missing parent")
+				return "", unsafePathError{fmt.Errorf("resolve path: missing parent")}
 			}
 			current = filepath.Dir(current)
 			continue
@@ -147,7 +153,7 @@ func checkSync(path string, homes ...string) error {
 	for ancestor := path; ; ancestor = filepath.Dir(ancestor) {
 		if info, err := os.Lstat(filepath.Join(ancestor, ".dropbox")); err == nil {
 			if !info.IsDir() || !slices.Contains(resolvedHomes, ancestor) {
-				return fmt.Errorf("sync folder refused: %s", ancestor)
+				return fmt.Errorf("%w: %s", errUnsafePath, ancestor)
 			}
 		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return hide("inspect sync marker", err)
@@ -184,7 +190,7 @@ func checkHomeSync(path, home string) error {
 			return resolveErr
 		}
 		if inside(path, resolved) {
-			return fmt.Errorf("sync folder refused: %s", resolved)
+			return fmt.Errorf("%w: %s", errUnsafePath, resolved)
 		}
 	}
 	data, err := os.ReadFile(filepath.Join(home, ".dropbox/info.json"))
@@ -207,49 +213,23 @@ func checkHomeSync(path, home string) error {
 				return rootErr
 			}
 			if inside(path, root) {
-				return fmt.Errorf("sync folder refused: %s", root)
+				return fmt.Errorf("%w: %s", errUnsafePath, root)
 			}
 		}
 	}
 	return nil
 }
 
-func PrepareSafety() (string, string, error) { return prepare() }
-
 func prepare() (string, string, error) {
-	var source, work string
-	for _, name := range []string{"FRAMEWORKS_SOURCE_DIR", "FRAMEWORKS_WORK_DIR"} {
-		value := os.Getenv(name)
-		if value == "" {
-			return "", "", fmt.Errorf("%s is required", name)
-		}
-		path, err := checkedDir(value)
-		if err != nil {
-			return "", "", err
-		}
-		if name == "FRAMEWORKS_WORK_DIR" {
-			work = path
-		} else {
-			source = path
-		}
-	}
-	if err := disableCoreDumps(); err != nil {
-		return "", "", err
-	}
-	tmp, err := checkedDir(filepath.Join(work, "tmp"))
+	cfg, err := ConfigFromEnv()
 	if err != nil {
 		return "", "", err
 	}
-	if !contained(tmp, work) {
-		return "", "", fmt.Errorf("temporary directory outside work directory")
-	}
-	if err := makeDirectory(tmp); err != nil {
+	resolved, err := prepareConfig(cfg)
+	if err != nil {
 		return "", "", err
 	}
-	if err := os.Setenv("TMPDIR", tmp); err != nil {
-		return "", "", hide("set temporary directory", err)
-	}
-	return source, work, nil
+	return resolved.SourceDir, resolved.WorkDir, nil
 }
 
 func makeDirectory(path string) error {
@@ -261,7 +241,7 @@ func makeDirectory(path string) error {
 		return hide("inspect directory", err)
 	}
 	if !info.IsDir() {
-		return fmt.Errorf("directory refused: %s", path)
+		return unsafePathError{fmt.Errorf("directory refused: %s", path)}
 	}
 	return nil
 }
@@ -276,7 +256,7 @@ func removeTemp(path string) error {
 		return hide("inspect temporary step", err)
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("temporary step is a symlink")
+		return unsafePathError{fmt.Errorf("temporary step is a symlink")}
 	}
 	err = filepath.WalkDir(resolved, func(path string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {

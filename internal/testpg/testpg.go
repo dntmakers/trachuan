@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"testing"
 
+	"danny.vn/trachuan/internal/builderurl"
 	"danny.vn/trachuan/internal/pgdrop"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -127,7 +128,11 @@ func NewBuilder(t *testing.T) Builder {
 	builderURL := *base
 	builderURL.User = url.UserPassword(role, password)
 	builderURL.Path = "/postgres"
-	return Builder{URL: builderURL.String(), Role: role, Template: template}
+	canonical, err := builderurl.Canonical(builderURL.String())
+	if err != nil {
+		t.Fatalf("canonical builder URL: %v", err)
+	}
+	return Builder{URL: canonical, Role: role, Template: template}
 }
 
 func dropIfExists(ctx context.Context, conn *pgx.Conn, name string) error {

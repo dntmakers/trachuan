@@ -9,6 +9,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"danny.vn/trachuan/internal/frameworks/registry"
@@ -66,12 +67,12 @@ func TestRun_RefusesSyncFolders(t *testing.T) {
 
 func TestRun_ProcessProtection(t *testing.T) {
 	work := fixture(t)
+	beforeTmp := os.Getenv("TMPDIR")
 	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
-	path, err := filepath.EvalSymlinks(os.Getenv("TMPDIR"))
-	require.NoError(t, err)
 	realWork, err := filepath.EvalSymlinks(work)
 	require.NoError(t, err)
-	require.Equal(t, filepath.Join(realWork, "tmp"), path)
+	require.DirExists(t, filepath.Join(realWork, "tmp"))
+	require.Equal(t, beforeTmp, os.Getenv("TMPDIR"))
 	var limit unix.Rlimit
 	require.NoError(t, unix.Getrlimit(unix.RLIMIT_CORE, &limit))
 	require.Zero(t, limit.Cur)
@@ -131,6 +132,9 @@ func TestRun_RefusesNestedSyncDirectories(t *testing.T) {
 				work := fixture(t)
 				root := filepath.Join(work, directory)
 				require.NoError(t, os.MkdirAll(root, 0700))
+				if strings.HasPrefix(directory, "20990101/") {
+					require.NoError(t, RunOptions{}.writeRunMode(filepath.Join(work, "20990101")))
+				}
 				if kind == "marker" {
 					require.NoError(t, os.WriteFile(filepath.Join(root, ".dropbox"), nil, 0600))
 				} else {

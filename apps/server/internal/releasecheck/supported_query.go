@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/exactjson"
 )
 
 const queryDescriptionLimit = 64 << 10
@@ -71,7 +72,7 @@ func decodeQueryDescription(raw []byte) (embedding.Report, error) {
 	}
 	var recipe embedding.Recipe
 	var hash string
-	if _, err = decodeClosed(description["recipe"], recipeFields); err != nil || json.Unmarshal(description["recipe"], &recipe) != nil || json.Unmarshal(description["sha256"], &hash) != nil {
+	if _, err = decodeClosed(description["recipe"], recipeFields); err != nil || json.Unmarshal(description["recipe"], &recipe) != nil || !exactjson.MatchesJSON(description["recipe"], recipe) || json.Unmarshal(description["sha256"], &hash) != nil {
 		return embedding.Report{}, invalid
 	}
 	if !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(hash) || hash != recipe.Hash() {

@@ -3,8 +3,30 @@ package releaseverify
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 )
+
+func TestReadValue_GeneralJSONBounds(t *testing.T) {
+	for _, tc := range []struct {
+		name, raw string
+		accept    bool
+	}{
+		{"integer-4300", strings.Repeat("9", 4300), true},
+		{"integer-4301", strings.Repeat("9", 4301), false},
+		{"depth-900", strings.Repeat("[", 900) + "1" + strings.Repeat("]", 900), true},
+		{"depth-901", strings.Repeat("[", 901) + "1" + strings.Repeat("]", 901), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := json.NewDecoder(strings.NewReader(tc.raw))
+			d.UseNumber()
+			_, err := readValue(d)
+			if (err == nil) != tc.accept {
+				t.Fatalf("accepted=%t err=%v", err == nil, err)
+			}
+		})
+	}
+}
 
 func TestCanonical_PythonEncoding(t *testing.T) {
 	cases := []struct{ input, want string }{

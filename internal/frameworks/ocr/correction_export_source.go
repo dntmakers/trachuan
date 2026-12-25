@@ -66,7 +66,7 @@ func resolveCorrectionSourceBundle(l *ledger, visionKey, visionDigest, sourceDig
 			if e != nil {
 				return nil, checkManifest{}, e
 			}
-			manifest, e := readPrivateAt(dir, "manifest.json", 1024*1024)
+			manifest, e := readPrivateAt(dir, "manifest.json", maxBundleManifestBytes)
 			identityErr := verifyDirectoryIdentity(path, dir)
 			closeErr := dir.Close()
 			if identityErr != nil || closeErr != nil {

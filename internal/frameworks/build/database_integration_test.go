@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/testfixture"
 
 	"danny.vn/trachuan/internal/frameworks/relate"
 	"danny.vn/trachuan/internal/testpg"
@@ -101,4 +102,16 @@ func TestDatabase_EvidenceMismatchRollsBack(t *testing.T) {
 	var controls int
 	require.NoError(t, conn.QueryRow(context.Background(), `SELECT count(*) FROM control`).Scan(&controls))
 	require.Zero(t, controls)
+}
+
+func TestOrderedExportRecipeReader(t *testing.T) {
+	base, data := databaseFixture(t)
+	conn := frameworkDB(t)
+	require.NoError(t, loadDatabase(t.Context(), conn, base, "20990101", data, fakeEmbedder{}))
+	testfixture.CheckRecipeReader(t, false, func(t *testing.T, set testfixture.RecipeSet, _ string, _ int) error {
+		_, err := conn.Exec(t.Context(), testfixture.UpdateRecipes, set.Columns()...)
+		require.NoError(t, err)
+		_, err = OrderedExport(t.Context(), conn)
+		return err
+	})
 }

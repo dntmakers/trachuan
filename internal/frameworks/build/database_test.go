@@ -20,7 +20,7 @@ type fakeDatabase struct{ failure error }
 
 func (fakeDatabase) syntheticDownstream() bool { return true }
 
-func syntheticDownstreamProjector(_ context.Context, _ *pgx.Conn, rel string) (downstream.Identity, error) {
+func syntheticDownstreamProjector(_ context.Context, _ *pgx.Conn, rel string, _ parse.Table) (downstream.Identity, error) {
 	return downstream.Identity{
 		Header: downstream.IdentityHeader{
 			Version:  downstream.FormatVersion,
@@ -52,9 +52,11 @@ func (d *observingDatabase) Build(ctx context.Context, req DatabaseRequest, load
 
 func TestBuild_OwnershipUsesRequestedReleaseAndRealWorkRoot(t *testing.T) {
 	work := fixture(t)
-	target := filepath.Join(work, "nested/20990102")
-	require.NoError(t, os.MkdirAll(target, 0700))
-	require.NoError(t, os.Symlink(target, filepath.Join(work, "20990101")))
+	target := filepath.Join(work, "20990101")
+	require.NoError(t, os.Mkdir(work, 0700))
+	link := filepath.Join(filepath.Dir(work), "work-link")
+	require.NoError(t, os.Symlink(work, link))
+	t.Setenv("FRAMEWORKS_WORK_DIR", link)
 	database := &observingDatabase{}
 	require.NoError(t, testDefaultRun(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, database))
 	realWork, err := filepath.EvalSymlinks(work)
@@ -171,7 +173,7 @@ func (d fakeDatabase) Evaluate(ctx context.Context, req EvaluationRequest) (Eval
 			return EvaluationResult{}, err
 		}
 	}
-	return EvaluationResult{Restored: true, RetrievalRecipeStatus: "placeholder", CaseSets: map[string]CaseSetMetrics{}, Cases: []CaseResult{}, Gaps: []GapTotal{}}, nil
+	return syntheticEvaluation(req)
 }
 
 type finalPingFailureDatabase struct{ fakeDatabase }

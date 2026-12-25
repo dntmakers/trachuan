@@ -149,7 +149,7 @@ func TestRunStepRejectsInvalidRecipePairs(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			work := fixture(t)
-			require.NoError(t, RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, RunOptions{ParserTable: parse.Default(), recipePair: recipePair{2, 5}, projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector}))
+			require.NoError(t, testRunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, RunOptions{ParserTable: parse.Default(), recipePair: recipePair{2, 5}, projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector}))
 			base := filepath.Join(work, "20990101")
 			for _, step := range []string{"snapshot", "parse"} {
 				path := filepath.Join(base, step, "manifest.json")
@@ -178,7 +178,7 @@ func TestRunStepRejectsInvalidRecipePairs(t *testing.T) {
 			require.NoError(t, os.RemoveAll(filepath.Join(base, "relate")))
 			base, err := checkedDir(base)
 			require.NoError(t, err)
-			err = runStep(context.Background(), base, "relate", DatabaseRequest{RunID: "invented"}, "", &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}})
+			err = testRunStep(context.Background(), base, "relate", DatabaseRequest{RunID: "invented"}, "", &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}})
 			require.ErrorContains(t, err, "recipe")
 			require.NoDirExists(t, filepath.Join(base, "relate"))
 		})
@@ -189,7 +189,7 @@ func TestRunReplaysLegacyManifestsByteForByte(t *testing.T) {
 	fixtureDir, err := filepath.Abs("testdata")
 	require.NoError(t, err)
 	work := fixture(t)
-	require.NoError(t, RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, RunOptions{ParserTable: parse.Default(), recipePair: recipePair{2, 5}, projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector}))
+	require.NoError(t, testRunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, RunOptions{ParserTable: parse.Default(), recipePair: recipePair{2, 5}, projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector}))
 	base := filepath.Join(work, "20990101")
 	originals := map[string][]byte{}
 	for _, step := range []string{"snapshot", "parse"} {
@@ -228,12 +228,12 @@ func TestRunReplaysLegacyManifestsByteForByte(t *testing.T) {
 
 func TestRunStepReadsSealedVersionThreePair(t *testing.T) {
 	work := fixture(t)
-	require.NoError(t, RunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, recipePair: recipePair{3, 6}, projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector}))
+	require.NoError(t, testRunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, recipePair: recipePair{3, 6}, projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector}))
 	base, err := checkedDir(filepath.Join(work, "20990101"))
 	require.NoError(t, err)
 	for _, step := range []string{"snapshot", "parse"} {
 		var out bytes.Buffer
-		require.NoError(t, runStep(context.Background(), base, step, DatabaseRequest{RunID: "invented"}, "", &out, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}))
+		require.NoError(t, testRunStep(context.Background(), base, step, DatabaseRequest{RunID: "invented"}, "", &out, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}))
 		require.Contains(t, out.String(), step+" skipped")
 	}
 }
@@ -246,11 +246,11 @@ func TestRunStepWritesParseForVersionThreeSnapshot(t *testing.T) {
 	require.NoError(t, os.MkdirAll(base, 0700))
 	base, err = checkedDir(base)
 	require.NoError(t, err)
-	require.NoError(t, runStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, recipePair: recipePair{3, 6}, projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector}))
+	require.NoError(t, testRunStep(context.Background(), base, "snapshot", DatabaseRequest{RunID: "invented", WorkDir: work}, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, recipePair: recipePair{3, 6}, projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector}))
 	parseDir := filepath.Join(base, "parse")
 	require.NoDirExists(t, parseDir)
 	capture := &fakeCapture{}
-	err = runStep(context.Background(), base, "parse", DatabaseRequest{RunID: "invented"}, "", &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: capture})
+	err = testRunStep(context.Background(), base, "parse", DatabaseRequest{RunID: "invented"}, "", &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: capture})
 	require.NoError(t, err)
 	require.DirExists(t, parseDir)
 	require.Equal(t, 1, capture.gateCalls)
@@ -270,8 +270,8 @@ func TestLegacySnapshotRebuildsParseFive(t *testing.T) {
 	base, err = checkedDir(base)
 	require.NoError(t, err)
 	request := DatabaseRequest{RunID: "invented", WorkDir: work}
-	require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), recipePair: recipePair{2, 5}, projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector}))
-	require.NoError(t, runStep(context.Background(), base, "parse", request, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}))
+	require.NoError(t, testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), recipePair: recipePair{2, 5}, projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector}))
+	require.NoError(t, testRunStep(context.Background(), base, "parse", request, source, &bytes.Buffer{}, nil, nil, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}))
 	data, err := os.ReadFile(filepath.Join(base, "parse", "manifest.json"))
 	require.NoError(t, err)
 	var m manifest

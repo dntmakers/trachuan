@@ -10,14 +10,13 @@ import (
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"danny.vn/trachuan/internal/frameworks/relate"
+	"danny.vn/trachuan/internal/frameworks/releaserow"
 )
 
-type stepProvenance struct {
-	Recipe    recipe
-	InputHash string
-}
+type stepProvenance = releaserow.Provenance
 
 type databaseInputs struct {
+	build       recipe
 	parserTable parse.Table
 	versions    []registry.Framework
 	controls    []Control
@@ -32,6 +31,10 @@ type databaseInputs struct {
 	state       *runState
 }
 
+func (d databaseInputs) retrievalDraft() map[string]any {
+	return d.build.Parameters["retrieval_recipe"].(map[string]any)
+}
+
 func (d databaseInputs) relateRecipeVersion() int {
 	if step, ok := d.steps["relate"]; ok {
 		return step.Recipe.Version
@@ -40,13 +43,14 @@ func (d databaseInputs) relateRecipeVersion() int {
 }
 
 func readDatabaseInputs(base string, frozen *snapshotParseInputs) (databaseInputs, error) {
-	return readDatabaseInputsContext(context.Background(), base, frozen)
+	return readDatabaseInputsContext(context.Background(), base, frozen, buildRecipe())
 }
 
-func readDatabaseInputsContext(ctx context.Context, base string, frozen *snapshotParseInputs) (databaseInputs, error) {
-	var d databaseInputs
+func readDatabaseInputsContext(ctx context.Context, base string, frozen *snapshotParseInputs, build recipe) (databaseInputs, error) {
+	d := databaseInputs{build: build}
 	d.parserTable = frozen.registry.ParserTable
 	d.state = frozen.artifactState()
+	d.state.parserTable = d.parserTable
 	reg := frozen.registry
 	policy, err := frozen.read("gap-kinds.json", false)
 	if err != nil {
@@ -69,23 +73,8 @@ func readDatabaseInputsContext(ctx context.Context, base string, frozen *snapsho
 	if d.textSources, err = frozen.catalogProvenance(base); err != nil {
 		return d, err
 	}
-	caseData, err := frozen.read("trachuan/golden.csv", true)
-	if err != nil {
+	if d.cases, d.caseHash, err = frozen.goldenCases(d.controls); err != nil {
 		return d, err
-	}
-	review, err := frozen.read("trachuan/golden-review.yaml", true)
-	if err != nil {
-		return d, err
-	}
-	if err = validateGoldenReviewData(caseData, review); err != nil {
-		return d, err
-	}
-	if caseData != nil {
-		d.cases, err = MapGoldenCases(bytes.NewReader(caseData), reg, d.controls)
-		if err != nil {
-			return d, err
-		}
-		d.caseHash = digest(caseData)
 	}
 
 	if d.chunks, err = readStepRows[Chunk](frozen, base, "chunk", "chunks.jsonl"); err != nil {
@@ -110,24 +99,16 @@ func readDatabaseInputsContext(ctx context.Context, base string, frozen *snapsho
 	}
 	seen := map[string]bool{}
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed"} {
-		var raw []byte
-		if step == "snapshot" {
-			raw = frozen.manifestData
-		} else {
-			var stepArtifact *frozenStep
-			stepArtifact, err = d.state.capture(base, step)
-			if err == nil {
-				raw = stepArtifact.raw
+		m := frozen.manifest
+		if step != "snapshot" {
+			artifact, captureErr := d.state.capture(base, step)
+			if captureErr != nil {
+				return d, captureErr
 			}
+			m = artifact.manifest
 		}
-		if err != nil {
-			return d, err
-		}
-		var m manifest
-		if err = json.Unmarshal(raw, &m); err != nil {
-			return d, hide("decode step provenance", err)
-		}
-		d.steps[step] = stepProvenance{m.Recipe, stepInputHash(m.Inputs)}
+		var raw []byte
+		d.steps[step] = stepProvenance{Recipe: m.Recipe, InputHash: stepInputHash(m.Inputs)}
 		var gaps []Gap
 		if step == "snapshot" {
 			raw, err = frozen.read("gaps.jsonl", false)
@@ -164,4 +145,26 @@ func gapSubject(g Gap) string {
 		return *g.Citation
 	}
 	return "fw:" + g.Code + ":" + g.Version
+}
+
+func (frozen *snapshotParseInputs) goldenCases(controls []Control) ([]GoldenCase, string, error) {
+	caseData, err := frozen.read("trachuan/golden.csv", true)
+	if err != nil {
+		return nil, "", err
+	}
+	review, err := frozen.read("trachuan/golden-review.yaml", true)
+	if err != nil {
+		return nil, "", err
+	}
+	if err = validateGoldenReviewData(caseData, review); err != nil {
+		return nil, "", err
+	}
+	if caseData == nil {
+		return nil, "", nil
+	}
+	cases, err := MapGoldenCases(bytes.NewReader(caseData), frozen.registry, controls)
+	if err != nil {
+		return nil, "", err
+	}
+	return cases, digest(caseData), nil
 }

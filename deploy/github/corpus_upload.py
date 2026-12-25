@@ -1,10 +1,12 @@
 import argparse
+from contextlib import ExitStack, contextmanager
 import contextvars
 import hashlib
 import json
 import json_parse
 import os
 import re
+import secrets
 from pathlib import Path
 import subprocess
 import sys
@@ -18,6 +20,7 @@ from corpus_production import require_settled
 from manifest import positive
 from repositories import require_listed, write_repository
 from upload_lock import lock_fds, upload_lock
+from upload_source import PART_SIZE, HeldDirectory, changed, checked_parts, held_file
 
 
 ATTEMPT = contextvars.ContextVar('aws_attempt', default=1)
@@ -101,11 +104,6 @@ def etag(result):
     return value
 
 
-def require_validated(digest, size, expected, key):
-    if digest != expected[0] or size != expected[1]:
-        raise ValueError('local file changed after validation: ' + key.rsplit('/', 1)[1])
-
-
 def reuse_existing(client, common, expected):
     if expected is None:
         raise ValueError('cannot reuse an object without an expected hash')
@@ -128,65 +126,62 @@ def reuse_existing(client, common, expected):
     return dict(ContentLength=size, ETag=tag)
 
 
-def upload_file(path, key, client, part_size=64 * 1024**2, bucket='trachuan-releases', expected=None):
-    size = path.stat().st_size
-    positive(size, 'upload size')
-    common = ['--bucket', bucket, '--key', key]
-    if expected is not None and size != expected[1]:
-        raise ValueError('local file changed after validation: ' + key.rsplit('/', 1)[1])
+def upload_file(path, key, client, part_size=PART_SIZE, bucket='trachuan-releases', expected=None):
+    with held_file(path, part_size) as source:
+        size = source.stat().st_size
+        positive(size, 'upload size')
+        if expected is not None and size != expected[1]:
+            raise changed(key)
+        digest, parts = source.preflight
+        if expected is not None and digest != expected[0]:
+            raise changed(key)
+        with source.open('rb', buffering=0) as stream, tempfile.TemporaryDirectory() as temporary:
+            chunks = checked_parts(stream, key, digest, parts)
+            body = Path(temporary) / 'part'
+            common = ['--bucket', bucket, '--key', key]
+            if size > part_size:
+                return upload_parts(client, common, expected, size, chunks, body)
+            chunk, = chunks
+            body.write_bytes(chunk)
+            try:
+                return dict(ContentLength=size, ETag=etag(client(['put-object', *common, '--body', str(body),
+                                                                  '--content-length', str(size), '--if-none-match', '*'])))
+            except AWSError as error:
+                if error.code != 'PreconditionFailed':
+                    raise
+                return reuse_existing(client, common, expected)
 
-    def put(body):
-        try:
-            return dict(ContentLength=size, ETag=etag(client(['put-object', *common, '--body', str(body),
-                                                              '--content-length', str(size), '--if-none-match', '*'])))
-        except AWSError as error:
-            if error.code != 'PreconditionFailed':
-                raise
-            return reuse_existing(client, common, expected)
 
-    if size <= part_size:
-        if expected is None:
-            return put(path)
-        data = path.read_bytes()
-        require_validated(hashlib.sha256(data).hexdigest(), len(data), expected, key)
-        with tempfile.TemporaryDirectory() as temporary:
-            body = Path(temporary) / 'body'
-            body.write_bytes(data)
-            return put(body)
+def upload_parts(client, common, expected, size, chunks, body):
     deadline = elapsed_clock() + 12 * 60 * 60
     upload_id = client(['create-multipart-upload', *common]).get('UploadId')
     if not isinstance(upload_id, str) or not upload_id:
         raise ValueError('multipart upload did not return an upload id')
     multipart = [*common, '--upload-id', upload_id]
-    parts, transferred, stream = [], 0, hashlib.sha256()
+    parts, transferred = [], 0
     abort_attempted = False
     try:
-        with tempfile.TemporaryDirectory() as temporary, path.open('rb') as source:
-            body = Path(temporary) / 'part'
-            while chunk := source.read(part_size):
-                stream.update(chunk)
-                body.write_bytes(chunk)
-                number = len(parts) + 1
-                for attempt in range(4):
-                    token = ATTEMPT.set(attempt + 1)
-                    try:
-                        if elapsed_clock() >= deadline:
-                            raise ValueError('multipart upload deadline exceeded')
-                        result = client(['upload-part', *multipart, '--part-number', str(number),
-                                         '--body', str(body), '--content-length', str(len(chunk))])
-                        break
-                    except AWSError as error:
-                        if attempt == 3 or not error.retryable:
-                            raise
-                        time.sleep(2 ** attempt)
-                    finally:
-                        ATTEMPT.reset(token)
-                parts.append(dict(PartNumber=number, ETag=etag(result)))
-                transferred += len(chunk)
+        for chunk in chunks:
+            body.write_bytes(chunk)
+            number = len(parts) + 1
+            for attempt in range(4):
+                token = ATTEMPT.set(attempt + 1)
+                try:
+                    if elapsed_clock() >= deadline:
+                        raise ValueError('multipart upload deadline exceeded')
+                    result = client(['upload-part', *multipart, '--part-number', str(number),
+                                     '--body', str(body), '--content-length', str(len(chunk))])
+                    break
+                except AWSError as error:
+                    if attempt == 3 or not error.retryable:
+                        raise
+                    time.sleep(2 ** attempt)
+                finally:
+                    ATTEMPT.reset(token)
+            parts.append(dict(PartNumber=number, ETag=etag(result)))
+            transferred += len(chunk)
         if transferred != size:
             raise ValueError('local upload size changed')
-        if expected is not None:
-            require_validated(stream.hexdigest(), transferred, expected, key)
         if elapsed_clock() >= deadline:
             raise ValueError('multipart upload deadline exceeded')
         try:
@@ -221,6 +216,32 @@ def verify_receipts(receipts, client, bucket='trachuan-releases'):
             raise ValueError('uploaded object size or ETag changed: ' + key.rsplit('/', 1)[1])
 
 
+@contextmanager
+def release_sources(country, rel, directory, report):
+    with ExitStack() as stack:
+        held = HeldDirectory(directory, stack)
+        selected = stack.enter_context(held_file(report))
+        inputs = validated_inputs(country, rel, held, selected)
+        files = release_files(inputs.row, include_build='build.json' in inputs.expected,
+                              include_knowledge_report='knowledge-report.json' in inputs.expected)
+        sources = {name: selected if name == 'report.json' else held / name for name in files}
+        yield inputs, sources
+
+
+def save_report(directory, data):
+    staged = directory / ('.report.json.' + secrets.token_hex(16))
+    fd = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        staged.replace(directory / 'report.json')
+    except BaseException:
+        staged.unlink(missing_ok=True)
+        raise
+
+
 def upload(country, rel, directory, report, repository):
     require_listed(repository)
     from local_verifier import local_verifier
@@ -232,37 +253,43 @@ def upload(country, rel, directory, report, repository):
     def client(args):
         return aws_call(command, args)
 
-    inputs = validated_inputs(country, rel, directory, report)
-    require_cli()
-    require_empty_prefix(command, 'trachuan-releases', f'{country}/{rel}/')
-    row, candidate, sidecars = inputs.row, inputs.report, inputs.sidecars
-    if sidecars is not None:
-        print('Open findings allowed: review {review}, info {info}'.format(**sidecars['open']))
-        print('Findings against {rel}: new {new}, gone {gone}'.format(rel=sidecars['predecessor']['rel'], **sidecars['changed']))
-    with tempfile.TemporaryDirectory() as temporary:
-        require_settled(candidate, Path(temporary), repository, verifier=verifier)
-        verified_previous(candidate, Path(temporary), client, repository, release_row=row, sidecars=sidecars, verifier=verifier)
+    with release_sources(country, rel, directory, report) as (inputs, sources):
+        require_cli()
+        require_empty_prefix(command, 'trachuan-releases', f'{country}/{rel}/')
+        row, candidate, sidecars = inputs.row, inputs.report, inputs.sidecars
+        if sidecars is not None:
+            print('Open findings allowed: review {review}, info {info}'.format(**sidecars['open']))
+            print('Findings against {rel}: new {new}, gone {gone}'.format(rel=sidecars['predecessor']['rel'], **sidecars['changed']))
+        with tempfile.TemporaryDirectory() as temporary:
+            require_settled(candidate, Path(temporary), repository, verifier=verifier)
+            verified_previous(candidate, Path(temporary), client, repository, release_row=row, sidecars=sidecars, verifier=verifier)
 
-    receipts = {}
-    with tempfile.TemporaryDirectory() as temporary:
-        for name in release_files(row, include_build='build.json' in inputs.expected,
-                                  include_knowledge_report='knowledge-report.json' in inputs.expected):
-            source = directory / name
-            if name in inputs.data:
-                source = Path(temporary) / name
-                source.write_bytes(inputs.data[name])
-            key = f'{country}/{rel}/{name}'
-            receipts[key] = upload_file(source, key, client, expected=inputs.expected[name])
+        receipts = {}
+        with tempfile.TemporaryDirectory() as temporary:
+            for name, source in sources.items():
+                if name in inputs.data:
+                    source = Path(temporary) / name
+                    source.write_bytes(inputs.data[name])
+                key = f'{country}/{rel}/{name}'
+                receipts[key] = upload_file(source, key, client, expected=inputs.expected[name])
     verify_receipts(receipts, client)
-    (directory / 'report.json').write_bytes(inputs.data['report.json'])
+    save_report(directory, inputs.data['report.json'])
     subprocess.run(dispatch_command(repository, country, rel, inputs.expected['report.json'][0],
                                     inputs.expected['release.json'][0]), check=True, pass_fds=lock_fds())
 
 
 def print_dispatch(country, rel, directory, report, repository):
     identity(country, rel)
-    inputs = validated_inputs(country, rel, directory, report)
-    print(' '.join(dispatch_command(repository, country, rel, inputs.expected['report.json'][0], inputs.expected['release.json'][0])))
+    with release_sources(country, rel, directory, report) as (inputs, sources):
+        print(f'Require report previous rel and SHA-256 to equal the verified {country}-production manifest')
+        print('Require release of https://trachuan.vn/api/v1/public/status to equal that rel')
+        print('Verify previous signed manifest and report SHA-256; recompute comparisons before upload')
+        prefix = f's3://trachuan-releases/{country}/{rel}/'
+        print(f'Check empty prefix {prefix} with profile trachuan-release-upload')
+        for name in sources:
+            print(f'Upload and verify size and ETag: {prefix}{name}')
+        print(' '.join(dispatch_command(repository, country, rel, inputs.expected['report.json'][0],
+                                        inputs.expected['release.json'][0])))
 
 
 def main():
@@ -285,6 +312,9 @@ def main():
 if __name__ == '__main__':
     try:
         main()
+    except OSError:
+        print('cannot access release file', file=sys.stderr)
+        raise SystemExit(1) from None
     except (AWSError, ValueError) as error:
         print(error, file=sys.stderr)
         raise SystemExit(1) from None

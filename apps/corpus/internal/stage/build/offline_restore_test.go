@@ -19,7 +19,7 @@ func TestRestoreDatabase_RejectsInvalidConfiguration(t *testing.T) {
 func TestRestoreDatabase_AcceptsFrameworkSchemaFunctions(t *testing.T) {
 	script := filepath.Join(t.TempDir(), "pg_restore")
 	require.NoError(t, os.WriteFile(script, []byte("#!/bin/sh\nif [ \"$1\" = '-l' ]; then\n printf '%s\\n' '1; 0 0 FUNCTION public check_version_insert() builder'\nelse\n cat >/dev/null\nfi\n"), 0700))
-	cfg := Config{BuilderURL: "postgres://builder@127.0.0.1/postgres?sslmode=disable", PgRestore: script}
+	cfg := Config{BuilderURL: "postgres://builder:secret@127.0.0.1:5432/postgres?sslmode=disable", PgRestore: script}
 	require.NoError(t, RestoreDatabase(context.Background(), cfg, "frameworks_20990101_eval", "invented.dump"))
 }
 

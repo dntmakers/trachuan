@@ -1,6 +1,7 @@
 package build
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 
@@ -16,7 +17,9 @@ func parseRecipeOCR(r recipe, table parse.Table, gate int) (recipe, error) {
 		return recipe{}, err
 	}
 	var params map[string]any
-	if json.Unmarshal(data, &params) != nil {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if decoder.Decode(&params) != nil {
 		return recipe{}, fmt.Errorf("invalid parse recipe")
 	}
 	bindings, ok := params["parsers"].([]any)

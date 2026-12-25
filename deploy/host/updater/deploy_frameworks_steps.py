@@ -3,8 +3,13 @@ import re
 from . import deploy_corpus_sql as law
 from . import deploy_frameworks_check as check
 from . import deploy_frameworks_sql as sql
+from .deploy_corpus_verify import decode_strict
+from .deploy_recipe_numbers import integer, same_json
+from .deploy_frameworks_recipe_shapes import check_recipe_shapes
 from .deploy_frameworks_schema import objects, toc
-from .deploy_io import canonical, decode
+from .deploy_frameworks_step_recipes import check_steps
+from .deploy_frameworks_verify import exact_json
+from .deploy_io import canonical
 from .deploy_verify import positive
 
 
@@ -106,7 +111,28 @@ class Steps:
         raw = self.session(sql.release_row(), row)
         expected = dict({key: row['manifest'][key] for key in ('rel', 'schema_version', 'recipes', 'counts')},
                         kind='frameworks')
-        if not raw or canonical(decode(raw, 'frameworks release row')) != canonical(expected):
+        if raw:
+            decode_strict(raw, 'frameworks release row')
+        actual = exact_json(raw) if raw else None
+        bound = exact_json(canonical(expected))
+        if isinstance(actual, dict):
+            steps = actual.pop('steps', None)
+            try:
+                check_steps(steps)
+            except ValueError:
+                raise ValueError('restored release row differs from manifest') from None
+            if not isinstance(actual.get('recipes'), dict) or not same_json(steps['chunk'], actual['recipes'].get('chunk')):
+                raise ValueError('restored release row differs from manifest')
+            counts = actual.get('counts')
+            if (not integer(actual.get('schema_version')) or not isinstance(counts, dict)
+                    or any(not integer(counts.get(field)) for field in ('versions', 'controls'))):
+                raise ValueError('restored release row differs from manifest')
+        if isinstance(actual, dict) and isinstance(actual.get('recipes'), dict):
+            try:
+                check_recipe_shapes(actual['recipes'])
+            except ValueError:
+                raise ValueError('restored release row differs from manifest') from None
+        if not same_json(actual, bound):
             raise ValueError('restored release row differs from manifest')
 
     def smoke(self, row, image):

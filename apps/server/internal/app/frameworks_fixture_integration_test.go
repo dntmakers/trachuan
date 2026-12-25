@@ -39,12 +39,7 @@ func (d frameworkFixtureDatabase) Build(ctx context.Context, r build.DatabaseReq
 }
 
 func (d frameworkFixtureDatabase) Evaluate(ctx context.Context, req build.EvaluationRequest) (build.EvaluationResult, error) {
-	if req.InspectRestored != nil {
-		if err := req.InspectRestored(ctx, d.conn); err != nil {
-			return build.EvaluationResult{}, err
-		}
-	}
-	return build.EvaluationResult{RetrievalRecipeStatus: "placeholder"}, nil
+	return testframeworks.Evaluate(ctx, d.conn, req)
 }
 
 func frameworkFixtureSources(t *testing.T, changed bool) {
@@ -117,6 +112,8 @@ func frameworkFixtureWith(t *testing.T, changed bool, logicalRelease string, ext
 	}
 	var progress bytes.Buffer
 	fixtureOptions := testframeworks.RunOptions()
+	fixtureOptions.Config, err = build.ConfigFromEnv()
+	require.NoError(t, err)
 	fixtureOptions.ParserTable = parse.Default()
 	err = build.RunWithOptions(ctx, logicalRelease, &progress, frameworkFixtureEmbedder{}, frameworkFixtureDatabase{conn: conn}, fixtureOptions)
 	if err == nil {

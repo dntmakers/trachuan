@@ -18,7 +18,7 @@ func proofOpenAIDebit(vision bundleContents, visionPath string, sealed *sealedFi
 		activation, err = readOpenAIActivation(root, record.ActivationSHA256)
 	} else {
 		var data []byte
-		data, err = sealed.read("ocr/activation/"+record.ActivationSHA256+".json", 1024*1024)
+		data, err = sealed.read("ocr/activation/"+record.ActivationSHA256+".json", maxActivationBytes)
 		if err == nil {
 			activation, err = decodeActivation(data, record.ActivationSHA256)
 		}

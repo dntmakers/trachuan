@@ -60,12 +60,16 @@ func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest
 	if _, err := frozen.catalogProvenance(base); err != nil {
 		return err
 	}
-	vb, validateErr := validatedBuildManifest(base, state, buildRecipe())
+	expected, err := storedBuildRecipe(base, frozen)
+	if err != nil {
+		return err
+	}
+	vb, validateErr := validatedBuildManifest(base, frozen, expected)
 	if validateErr != nil {
 		return validateErr
 	}
 	built, raw := vb.manifest, vb.raw
-	data, err := readDatabaseInputsContext(ctx, base, frozen)
+	data, err := readDatabaseInputsContext(ctx, base, frozen, expected)
 	if err != nil {
 		return err
 	}
@@ -92,11 +96,13 @@ func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest
 	inspector := resolveRestoredInspector(frozen.inspectRestored)
 	var inspected *restoredInspection
 	req := EvaluationRequest{
+		ParserTable:       data.parserTable,
 		DatabaseRequest:   request,
 		Cases:             data.cases,
 		CaseFileSHA256:    data.caseHash,
 		Controls:          data.controls,
 		CalibrationSHA256: built.CalibrationSHA256,
+		StepRecipes:       map[string]json.RawMessage{},
 		RecipeHashes:      map[string]string{},
 		InputHashes:       map[string]string{},
 		RetrievalRecipe:   built.RetrievalRecipe,
@@ -116,18 +122,12 @@ func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest
 			return nil
 		},
 	}
-	if built.CalibrationSHA256 != "" {
-		calibrationRaw, readErr := state.read(base, "build", "calibration.json")
-		if readErr != nil {
-			return readErr
-		}
-		var record CalibrationRecord
-		if err = json.Unmarshal(calibrationRaw, &record); err != nil {
-			return hide("decode evaluation calibration", err)
-		}
-		req.Calibration = &record
-	}
+	req.Calibration, req.EntitledCalibration = vb.public, vb.entitled
 	for name, step := range data.steps {
+		req.StepRecipes[name], err = json.Marshal(step.Recipe)
+		if err != nil {
+			return hide("encode evaluation step", err)
+		}
 		req.RecipeHashes[name] = RecipeSHA256(step.Recipe)
 		req.InputHashes[name] = step.InputHash
 	}
@@ -153,22 +153,6 @@ func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest
 	if req.Calibration != nil {
 		report.Threshold = &req.Calibration.Threshold
 	}
-	baselineFiles := map[string]string{"public": "sources/frameworks-floors.yaml", "licensed": "trachuan/floors.yaml"}
-	baselines := map[string][]floorBaseline{}
-	floorHashes := map[string]string{}
-	for _, caseSet := range []string{"public", "licensed"} {
-		file, fileErr := frozen.read(baselineFiles[caseSet], true)
-		if fileErr != nil {
-			return fileErr
-		}
-		if file != nil {
-			baselines[caseSet], err = parseFloors(file)
-			if err != nil {
-				return err
-			}
-			floorHashes[caseSet] = digest(file)
-		}
-	}
 	result, err := evaluator.Evaluate(ctx, req)
 	if err != nil {
 		var staticErr *StaticEvaluationError
@@ -185,8 +169,8 @@ func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest
 		return hide("decode evaluation result", decodeErr)
 	}
 
-	if err := state.verifyExternal(base, "build", "frameworks.dump"); err != nil {
-		return err
+	if dumpErr := state.verifyExternal(base, "build", "frameworks.dump"); dumpErr != nil {
+		return dumpErr
 	}
 	if inspected == nil {
 		return ErrRestoredNotInspected
@@ -195,9 +179,20 @@ func evaluateStep(ctx context.Context, base, dir string, request DatabaseRequest
 	report.RestoredEdges = inspected.edges
 	report.Downstream = inspected.downstream
 	for _, caseSet := range []string{"public", "licensed"} {
-		report.Floors[caseSet] = checkFloors(baselines[caseSet], floorHashes[caseSet], result.CaseSets[caseSet])
+		report.Floors[caseSet], err = frozen.evaluationFloor(caseSet, result.CaseSets[caseSet])
+		if err != nil {
+			return err
+		}
 	}
-	report.PreviousDiff = comparePrevious(previous, previousData, result.Cases, report.CaseCounts)
+	four := built.Recipe.Version == 4
+	if err = bindReport(frozen, report, request.Rel, vb, data); err != nil {
+		return err
+	}
+	if evidence := compareRelease(frozen, previousData, &report, data.cases, four); evidence != nil {
+		if err := writeJSON(dir, pairedAbstentionOutput, evidence, frozen.stage); err != nil {
+			return err
+		}
+	}
 	report.QualityPass = qualityPass(report)
 	if err := writeFile(dir, downstreamIdentityOutput, inspected.identityBytes, frozen.stage); err != nil {
 		return err

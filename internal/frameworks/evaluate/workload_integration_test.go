@@ -98,7 +98,7 @@ func TestEvaluate_IntegrationWorkload(t *testing.T) {
 	scoreCases(ctx, base, req)
 	status, err := base.CorpusStatus(ctx, serve.StatusRequest{}, fullCaller())
 	require.NoError(t, err)
-	result := checkInvariant(ctx, req, base, copies, key, status)
+	result := checkInvariant(ctx, req, base, copies, key, status, 2)
 	require.True(t, result.Pass, "invariant failed: %+v", result.Callers)
 	require.Equal(t, 60, counts.embeds)
 	require.Equal(t, 864, counts.calibrations)

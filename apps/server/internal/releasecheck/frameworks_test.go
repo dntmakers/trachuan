@@ -19,7 +19,7 @@ func TestDescribeFrameworks_ClosedShapeAndRunningQueryHash(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := `{"schema_versions":[2],"retrieval_recipe_versions":[2],"lexical_recipe_versions":[1],"query_recipe_hash":"` + recipe.Hash() + `"}`
+		want := `{"schema_versions":[2],"retrieval_recipe_versions":[2,4],"lexical_recipe_versions":[1],"query_recipe_hash":"` + recipe.Hash() + `"}`
 		if string(raw) != want {
 			t.Fatalf("unexpected report: %s", raw)
 		}

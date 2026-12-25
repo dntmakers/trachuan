@@ -4,29 +4,27 @@ The primary session plans, writes documentation, edits and decides designs and A
 
 ## Routes
 
-Use the first route that works, left to right. The owner prefers the GPT agents Sol and Terra for writing and code review, and Carbon for design review (2026-12-04).
+Claude models design and write; Antigravity Gemini models only review, mostly Carbon (owner, 2026-12-25). GPT agents (Terra, Sol, Astra, Luna, the Codex plugin) are off the routes: use one only when the owner asks. Use the first route that works, left to right.
 
-|Work|First|Fallback|Claude stand-in|
-|-|-|-|-|
-|Design, ADR or contract draft (role `designer`)|Astra|Sol|Opus|
-|Design review (role `reviewer`)|Carbon|Sol|Fable|
-|Implementation and troubleshooting (role `implementer`)|Terra; Astra for hard items the brief names|Neon|Sonnet|
-|Code review (role `reviewer`)|Sol|Carbon|Opus|
-|Searches, summaries, mechanical reading|-|-|Claude `Explore` agent|
+|Work|First|Fallback|
+|-|-|-|
+|Design, ADR or contract draft (role `designer`)|Opus|Sonnet|
+|Design review (role `reviewer`)|Carbon|Fable|
+|Implementation and troubleshooting (role `implementer`)|Sonnet; Opus for hard items the brief names|the other of the two|
+|Code review (role `reviewer`)|Carbon|Fable|
+|Searches, summaries, mechanical reading|Claude `Explore` agent|-|
 
 The primary writes documentation and prose itself, edits every design draft and decides. Role rules are in `instructions/roles.md`; each brief names the role and points the worker there.
 
-Sol, Terra and Astra are GPT agents; Carbon and Neon are Antigravity models.
+Dispatch Claude workers with the project role agents in `.claude/agents/`: `designer` (Opus), `implementer` (Sonnet) and `reviewer` (Fable, the fallback review); each loads its role rules, so a brief holds only the task. Pass `model` `opus` to `implementer` for a hard item. Run independent slices in parallel, each in its own worktree. Plans and briefs name the model family, never a model ID. The worker's first report line is its runtime model ID, which must belong to the named family.
 
-Dispatch with the project role agents in `.claude/agents/`: `implementer` (Terra), `reviewer` (Sol) and `designer` (Astra); each loads its role rules, so a brief holds only the task. For a hard implementation item use `subagent_type` `astra` and name the implementer role in the brief. For a Claude stand-in pass `model` `sonnet`, `opus` or `fable` to the same role agent; for Astra use `subagent_type` `astra` and name the role in the brief. Never use Luna. Terra, Sol and Astra are the owner's user-level agents; each alias resolves to the newest model of its family, so plans and briefs name the family, never a model ID. The worker's first report line is its runtime model ID, which must belong to the named family. When a user-level agent cannot be dispatched, use the Codex plugin (`codex:codex-rescue` agent for work, `/codex:review` or `/codex:adversarial-review` for review) with `--model` set to the newest ID of the family in `~/.codex/models_cache.json`.
-
-Antigravity runs through the duolane bridge (`mcp__plugin_duolane_agy__*`, available while `duolane agy serve` runs). Model IDs come from `model_options` of `agy_create_session`, never from memory; Neon and Carbon are the newest IDs of those names. A writer turn is `agy_send_message` with the Neon ID: it can edit files and its session opens in the main checkout, so the brief names the worktree by absolute path and forbids Git state changes. A review turn is `agy_send_review` with the Carbon ID, or the `duolane:agy-reviewer` agent with the model named in the brief; a review turn is not a sandbox, so the brief still forbids edits. A review turn reads only files inside its workspace, the main checkout, and runs no commands: put the brief, the diff and the full text of each changed file in one bundle under the gitignored `work/review/` of the main checkout, tell the reviewer the checkout itself is the state before the change, name the bundle in the prompt, and delete it after the review. To keep polling out of the primary's context, dispatch a small Claude `Agent` (`model` `haiku`) as a relay: it sends the brief file's path to the named model, waits with `agy_get_status`, and returns the final result unchanged; it does none of the work itself. Continue a worker in the same Antigravity session, passing the model again on each turn.
+Carbon runs through the duolane bridge (`mcp__plugin_duolane_agy__*`, available while `duolane agy serve` runs). Take the newest Carbon ID from `model_options` of `agy_create_session`, never from memory. A review turn is `agy_send_review` with that ID, or the `duolane:agy-reviewer` agent with the model named in the brief; continue in the same session to confirm fixes, passing the model again on each turn. The primary sends review turns itself: the plugin's hook wakes the main conversation when the task ends, with its task ID and status, and the primary then reads the result once with `agy_get_status`; never poll. A subagent gets no such wake-up and must wait with `agy_get_status` and `wait_secs`. A `quota_exhausted` failure or a quota notice is not a result: never retry it automatically; take the next route. A review turn is not a sandbox, so the brief forbids edits. It reads only files inside its workspace, the main checkout, and runs no commands: put the brief, the diff, the check output and the full text of each changed file in one bundle under the gitignored `work/review/` of the main checkout, tell the reviewer the checkout itself is the state before the change, name the bundle in the prompt, and delete it after the review. Never use Antigravity to write code or drafts.
 
 Licensed framework material may go to every coding agent, Antigravity included (owner, 2026-12-14): [frameworks access](../docs/design/frameworks-access.md#licensed-material-and-where-it-may-be) lists the places and the approved uses.
 
-When a route is down or a turn fails twice, take the next column: Neon when the GPT writer fails, Carbon when Sol fails or wrote the change, Sol when the bridge or Carbon fails and Astra wrote the change. When neither works, use the Claude stand-in with the `Agent` `model` `sonnet`, `opus` or `fable`. Never fork for independent review: a fork inherits the parent model and context.
+Proxy: a session started through duolane has `HTTPS_PROXY` set; check with `[ -n "${HTTPS_PROXY:-${https_proxy:-}}" ]`. Only then unset the proxy variables for subprocesses that reach the network or localhost. In any other session add no proxy handling to commands or briefs.
 
-A reviewer never runs on the author's model. Carbon and Fable never write code; Astra writes code only for hard items the primary names (owner). Every worker has every tool, so a reviewer brief forbids edits, writing commands and Git. Give reviewers the exact diff, worktree status, local checks and exact-commit CI evidence. Resume the same reviewer to confirm fixes, and answer a worker's question in the same agent or session instead of starting a fresh one.
+When a route is down or a turn fails twice, take the next column. Never fork for independent review: a fork inherits the parent model and context. A reviewer never runs on the author's model; Carbon and Fable never write code. Every worker has every tool, so a reviewer brief forbids edits, writing commands and Git. Give reviewers the exact diff, worktree status, local checks and exact-commit CI evidence. Resume the same reviewer to confirm fixes, and answer a worker's question in the same agent or session instead of starting a fresh one.
 
 ## Flow
 
@@ -48,4 +46,4 @@ Review output: Verdict (`merge`, `fix first`, `redesign`); Findings ordered bloc
 
 ## Briefs and reports
 
-Follow AGENTS.md "Briefs and reports". Give a GPT implementer one or two concrete items per brief, each with its failing test and check command, then continue the same agent with SendMessage for the next; review briefs may stay whole. If Terra stops once without progress on a multi-step feature, move the step list to Neon. Keep briefs in the scratchpad and point at exact files. Workers send no progress messages and write no report files: the final message is the report. A worker may refuse a scope expansion sent by SendMessage; then start a fresh agent with the expanded brief. Workers take heavy checks through `scripts/heavy-slot.sh` and PostgreSQL tests through `scripts/itest.sh`, at most two heavy jobs at once across all sessions. Workers report an edit needed outside their paths instead of making it. Never hand-edit generated output; regenerate from the source and report every generated file changed.
+Follow AGENTS.md "Briefs and reports". Give an implementer one reviewable slice per brief, each item with its failing test and check command, then continue the same agent with SendMessage for the next; for a large slice ask for a plan first. Keep briefs in the scratchpad and point at exact files. Workers send no progress messages and write no report files: the final message is the report. A worker may refuse a scope expansion sent by SendMessage; then start a fresh agent with the expanded brief. Workers take heavy checks through `scripts/heavy-slot.sh` and PostgreSQL tests through `scripts/itest.sh`, at most two heavy jobs at once across all sessions. Workers report an edit needed outside their paths instead of making it. Never hand-edit generated output; regenerate from the source and report every generated file changed.

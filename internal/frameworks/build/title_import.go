@@ -20,16 +20,19 @@ import (
 
 type LocalOCRGate func(context.Context, *registry.Registry) (map[OCREditionKey]OCRGateDecision, error)
 
-func titleSources(ctx context.Context, extractor PDFExtractor, table parse.Table, gate LocalOCRGate) (*titleCatalog, string, error) {
+func titleSourcesWithConfig(ctx context.Context, cfg Config, extractor PDFExtractor, table parse.Table, gate LocalOCRGate) (*titleCatalog, string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, "", err
 	}
 	if err := disableCoreDumps(); err != nil {
 		return nil, "", err
 	}
-	source := os.Getenv("FRAMEWORKS_SOURCE_DIR")
+	source := cfg.SourceDir
 	if source == "" {
 		return nil, "", fmt.Errorf("source directory missing")
+	}
+	if !filepath.IsAbs(source) {
+		return nil, "", fmt.Errorf("source directory must be absolute")
 	}
 	source, err := checkedDir(source)
 	if err != nil {
@@ -37,9 +40,15 @@ func titleSources(ctx context.Context, extractor PDFExtractor, table parse.Table
 	}
 	dir, err := checkedDir(filepath.Join(source, "trachuan"))
 	if err != nil || !contained(dir, source) {
-		return nil, "", fmt.Errorf("invalid title directory")
+		return nil, "", unsafePathError{fmt.Errorf("invalid title directory")}
 	}
-	registryData, err := readFile("sources/frameworks.yaml")
+	if cfg.RegistryPath == "" {
+		return nil, "", fmt.Errorf("registry path is required")
+	}
+	if !filepath.IsAbs(cfg.RegistryPath) {
+		return nil, "", fmt.Errorf("registry path must be absolute")
+	}
+	registryData, err := readFile(cfg.RegistryPath)
 	if err != nil {
 		return nil, "", err
 	}
@@ -116,11 +125,19 @@ func ImportTitlesWithOptions(ctx context.Context, input string, extractor PDFExt
 }
 
 func ImportTitlesWithLocalGate(ctx context.Context, input string, extractor PDFExtractor, table parse.Table, gate LocalOCRGate) error {
+	cfg, err := ConfigFromEnv()
+	if err != nil {
+		return err
+	}
+	return ImportTitlesWithConfig(ctx, cfg, input, extractor, table, gate)
+}
+
+func ImportTitlesWithConfig(ctx context.Context, cfg Config, input string, extractor PDFExtractor, table parse.Table, gate LocalOCRGate) error {
 	table = table.Clone()
 	if err := table.Validate(); err != nil {
 		return err
 	}
-	catalog, dir, err := titleSources(ctx, extractor, table, gate)
+	catalog, dir, err := titleSourcesWithConfig(ctx, cfg, extractor, table, gate)
 	if err != nil {
 		return err
 	}
@@ -143,7 +160,7 @@ func ImportTitlesWithLocalGate(ctx context.Context, input string, extractor PDFE
 		return hide("stat title input", err)
 	}
 	if !info.Mode().IsRegular() {
-		return fmt.Errorf("title input is not a regular file")
+		return unsafePathError{fmt.Errorf("title input is not a regular file")}
 	}
 	r := csv.NewReader(f)
 	header, err := r.Read()
@@ -231,11 +248,19 @@ func CheckTitlesWithOptions(ctx context.Context, extractor PDFExtractor, table p
 }
 
 func CheckTitlesWithLocalGate(ctx context.Context, extractor PDFExtractor, table parse.Table, gate LocalOCRGate) error {
+	cfg, err := ConfigFromEnv()
+	if err != nil {
+		return err
+	}
+	return CheckTitlesWithConfig(ctx, cfg, extractor, table, gate)
+}
+
+func CheckTitlesWithConfig(ctx context.Context, cfg Config, extractor PDFExtractor, table parse.Table, gate LocalOCRGate) error {
 	table = table.Clone()
 	if err := table.Validate(); err != nil {
 		return err
 	}
-	catalog, dir, err := titleSources(ctx, extractor, table, gate)
+	catalog, dir, err := titleSourcesWithConfig(ctx, cfg, extractor, table, gate)
 	if err != nil {
 		return err
 	}
@@ -245,7 +270,7 @@ func CheckTitlesWithLocalGate(ctx context.Context, extractor PDFExtractor, table
 	}
 	titleDir, err := checkedDir(filepath.Dir(path))
 	if err != nil || !contained(titleDir, dir) {
-		return fmt.Errorf("invalid title path")
+		return unsafePathError{fmt.Errorf("invalid title path")}
 	}
 	path = filepath.Join(titleDir, filepath.Base(path))
 	if _, statErr := os.Stat(path); statErr != nil {

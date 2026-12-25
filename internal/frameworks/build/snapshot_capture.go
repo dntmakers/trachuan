@@ -125,7 +125,21 @@ func runRecipePair(requested recipePair, step string, exists bool, frozen *snaps
 }
 
 func SourceRegistry(table parse.Table) (*registry.Registry, error) {
-	data, err := readFile("sources/frameworks.yaml")
+	cfg, err := ConfigFromEnv()
+	if err != nil {
+		return nil, err
+	}
+	return SourceRegistryAt(cfg.RegistryPath, table)
+}
+
+func SourceRegistryAt(registryPath string, table parse.Table) (*registry.Registry, error) {
+	if registryPath == "" {
+		return nil, fmt.Errorf("registry path is required")
+	}
+	if !filepath.IsAbs(registryPath) {
+		return nil, fmt.Errorf("registry path must be absolute")
+	}
+	data, err := readFile(registryPath)
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +165,7 @@ func captureSnapshot(ctx context.Context, request OCRCaptureRequest, capture OCR
 			selection = true
 		}
 		if !filepath.IsLocal(file.Path) || !strings.HasPrefix(file.Path, "ocr/") || filepath.ToSlash(filepath.Clean(file.Path)) != file.Path {
-			return fmt.Errorf("invalid OCR capture path")
+			return unsafePathError{fmt.Errorf("invalid OCR capture path")}
 		}
 		hash, size, hashErr := hashStagedOutput(filepath.Join(dir, file.Path))
 		if hashErr != nil {

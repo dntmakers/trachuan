@@ -1,4 +1,4 @@
-package steprecipe
+package exactjson
 
 import (
 	"bytes"

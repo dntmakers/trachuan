@@ -13,6 +13,8 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/detector"
 	"danny.vn/trachuan/apps/corpus/internal/testdb"
+	"danny.vn/trachuan/internal/retrieval"
+	"danny.vn/trachuan/internal/retrieval/lexical"
 	"danny.vn/trachuan/internal/testpg"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -46,9 +48,21 @@ func TestReleaseRow_ReadOnlyMetadataAndAcceptedGaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	dense, err := json.Marshal(retrieval.DenseRecipe{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lex, err := lexical.Recipe1().JSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipe, err := retrieval.Recipe3().JSON()
+	if err != nil {
+		t.Fatal(err)
+	}
 	_, err = corpus.Exec(ctx, `INSERT INTO release VALUES (true,'vn',$1,7,
-	'{"document":{},"query":{}}','{"version":1}','{}','{"version":3}',
-	'',$2,$2,$2,'{"status":"not_run","release_eligible":false}','{}','2099-01-01T00:00:00Z')`, rel, hash)
+	$3::jsonb,'{"version":1}',$4::jsonb,$5::jsonb,
+	'',$2,$2,$2,'{"status":"not_run","release_eligible":false}','{}','2099-01-01T00:00:00Z')`, rel, hash, dense, lex, recipe)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +73,10 @@ func TestReleaseRow_ReadOnlyMetadataAndAcceptedGaps(t *testing.T) {
 	}
 	defer workshop.Close()
 	artifacts := artifact.Store{Root: t.TempDir()}
-	reportBody := []byte(`{"status":"complete"}`)
+	reportBody, err := json.Marshal(map[string]any{"version": 1, "scorer": "agent-eval/4", "status": "complete", "recipes": map[string]string{"query": hash, "document": hash, "chunk": hash, "lexical": hash, "retrieval": hash}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	evalArtifact, err := artifacts.Publish(ctx, "eval", hash, hash, func(dir string) error {
 		return os.WriteFile(filepath.Join(dir, "report.json"), reportBody, 0600)
 	})

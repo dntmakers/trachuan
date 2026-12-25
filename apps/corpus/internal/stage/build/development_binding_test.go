@@ -2,6 +2,7 @@ package build
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -13,8 +14,10 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/evaluation"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/internal/corpusdb"
+	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/releasechanges"
 	"danny.vn/trachuan/internal/retrieval"
+	"danny.vn/trachuan/internal/retrieval/lexical"
 )
 
 type bindingOptions struct {
@@ -27,6 +30,8 @@ type bindingOptions struct {
 	invalidKnowledge  bool
 	durations         map[string]int64
 	taxonomy          *TaxonomyStats
+	badRecipeField    string
+	nullChunk         bool
 }
 
 func bindingArtifact(t *testing.T, binding *string, oldRecipe bool, options ...bindingOptions) (artifact.Store, artifact.Result, stage.Run, Config, string) {
@@ -81,6 +86,16 @@ func bindingArtifact(t *testing.T, binding *string, oldRecipe bool, options ...b
 		}
 		record["changes_projection"] = ProjectionDigest{Version: releasechanges.Version, SHA256: h.Sum()}
 		record["changes_counts"] = h.Counts()
+	}
+	doc, query := embedding.DocumentRecipe1(), embedding.QueryRecipe1()
+	record["dense_recipe"] = retrieval.DenseRecipe{Version: 1, Model: doc.Model, Dimensions: doc.Dimensions, Document: doc, DocumentHash: doc.Hash(), Query: query, QueryHash: query.Hash()}
+	record["lexical_recipe"] = lexical.Recipe1()
+	record["chunk_recipe"] = json.RawMessage(`{"version":2}`)
+	if opts.nullChunk {
+		record["chunk_recipe"] = json.RawMessage(`null`)
+	}
+	if opts.badRecipeField != "" {
+		record[opts.badRecipeField] = json.RawMessage(`{"large":` + strings.Repeat("9", 401) + `}`)
 	}
 	policy := retrieval.Recipe4()
 	if opts.legacySchema {
@@ -139,6 +154,46 @@ func historicalInputHash(run stage.Run, inv Inventory, cfg Config) string {
 	return withHeadingExclusions(withDevelopmentHash(base, cfg.Suite.Hashes.Development), hashBytes([]byte("[]")))
 }
 
+func TestVerifyBuildArtifact_PreservesVerifiedCalibration(t *testing.T) {
+	binding := "current-fixture"
+	store, art, run, cfg, _ := bindingArtifact(t, &binding, false)
+	record, _, err := verifyBuildArtifact(store, art, run, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(store.Abs(art.Path), "calibration.json")
+	if err = os.Chmod(path, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(path, []byte(`{"threshold":0.50000000000000001}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(record.CalibrationJSON()); got != `{"threshold":0}` {
+		t.Fatalf("verified calibration changed: %s", got)
+	}
+}
+
+func TestVerifiedBuildBindsRunSnapshot(t *testing.T) {
+	run := stage.Run{ID: 1, Country: "vn", Rel: "20990101", Generation: 2}
+	raw, err := json.Marshal(run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	verified := VerifiedBuild{valid: true, runHash: sha256.Sum256(raw)}
+	if !verified.ValidFor(run) {
+		t.Fatal("verified run rejected")
+	}
+	run.Generation++
+	if verified.ValidFor(run) || (VerifiedBuild{}).ValidFor(run) {
+		t.Fatal("accepted different or unverified run")
+	}
+	run.Generation--
+	run.Snapshot.WorkerVersion = "changed"
+	if verified.ValidFor(run) {
+		t.Fatal("accepted changed snapshot")
+	}
+}
+
 func TestVerifyBuildArtifact_RejectsUnknownSchemaBeforeKnowledge(t *testing.T) {
 	binding := "current-fixture"
 	artifacts, art, run, cfg, _ := bindingArtifact(t, &binding, false, bindingOptions{schemaOverride: 12, invalidKnowledge: true})
@@ -163,6 +218,19 @@ func TestVerifyBuildArtifact_Schema9WithKnowledge(t *testing.T) {
 			data, fileErr := os.ReadFile(filepath.Join("testdata/schema9-knowledge", entry.Name()))
 			if fileErr != nil {
 				return fileErr
+			}
+			if entry.Name() == "build.json" {
+				var fields map[string]any
+				if fileErr = json.Unmarshal(data, &fields); fileErr != nil {
+					return fileErr
+				}
+				doc, query := embedding.DocumentRecipe1(), embedding.QueryRecipe1()
+				fields["dense_recipe"] = retrieval.DenseRecipe{Version: 1, Model: doc.Model, Dimensions: doc.Dimensions, Document: doc, DocumentHash: doc.Hash(), Query: query, QueryHash: query.Hash()}
+				fields["lexical_recipe"] = lexical.Recipe1()
+				fields["chunk_recipe"] = map[string]any{"version": 2}
+				if data, fileErr = json.Marshal(fields); fileErr != nil {
+					return fileErr
+				}
 			}
 			if fileErr = os.WriteFile(filepath.Join(dir, entry.Name()), data, 0600); fileErr != nil {
 				return fileErr
@@ -265,6 +333,34 @@ func TestVerifyBuildArtifact_DevelopmentBinding(t *testing.T) {
 				if err != nil || string(data) != "synthetic dump" {
 					t.Fatalf("verified dump: %v", err)
 				}
+			}
+		})
+	}
+}
+
+func TestVerifyForRun_AcceptsNullChunkAsAbsent(t *testing.T) {
+	binding := "current-fixture"
+	artifacts, art, run, cfg, rowRecipe := bindingArtifact(t, &binding, false, bindingOptions{nullChunk: true})
+	raw, err := json.Marshal(map[string]any{"items": []any{map[string]any{"stage": "build", "item_key": "vn/20990101", "state": "done", "path": art.Path, "input_hash": art.InputHash, "recipe_hash": rowRecipe, "artifact_sha256": art.SHA256}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = VerifyForRun(context.Background(), cfg, inventoryQueryStub{raw: raw}, artifacts, run); err != nil {
+		t.Fatalf("refused absent chunk recipe: %v", err)
+	}
+}
+
+func TestVerifyForRun_RejectsInadmissibleBuildRecipes(t *testing.T) {
+	for _, field := range []string{"dense_recipe", "lexical_recipe", "chunk_recipe"} {
+		t.Run(field, func(t *testing.T) {
+			binding := "current-fixture"
+			artifacts, art, run, cfg, rowRecipe := bindingArtifact(t, &binding, false, bindingOptions{badRecipeField: field})
+			raw, err := json.Marshal(map[string]any{"items": []any{map[string]any{"stage": "build", "item_key": "vn/20990101", "state": "done", "path": art.Path, "input_hash": art.InputHash, "recipe_hash": rowRecipe, "artifact_sha256": art.SHA256}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = VerifyForRun(context.Background(), cfg, inventoryQueryStub{raw: raw}, artifacts, run); err == nil {
+				t.Fatal("accepted inadmissible " + field)
 			}
 		})
 	}

@@ -36,7 +36,9 @@ func (d fixtureDatabase) Build(ctx context.Context, r build.DatabaseRequest, loa
 	return nil
 }
 
-func fixtureSources(t *testing.T, root string, changed bool) {
+type fixtureEdition struct{ code, version, access string }
+
+func fixtureSources(t *testing.T, root string, changed bool, additions ...fixtureEdition) {
 	t.Helper()
 	source, work := filepath.Join(root, "source"), filepath.Join(root, "work")
 	require.NoError(t, os.MkdirAll(filepath.Join(source, "trachuan"), 0700))
@@ -48,10 +50,11 @@ func fixtureSources(t *testing.T, root string, changed bool) {
 	var registry, titles strings.Builder
 	registry.WriteString("frameworks:\n")
 	titles.WriteString("code,version,citation,title\n")
-	for i, v := range []struct{ code, version, access string }{
+	editions := []fixtureEdition{
 		{"fw-alpha", "1", "licensed"}, {"fw-alpha", "2", "licensed"},
 		{"fw-beta", "1", "free"}, {"fw-gamma", "1", "licensed"},
-	} {
+	}
+	for i, v := range append(editions, additions...) {
 		term, repeats := "quartz", 20
 		if changed && v.code == "fw-alpha" && v.version == "2" {
 			term, repeats = "nebula", 800
@@ -87,7 +90,7 @@ func buildFixtureMode(t *testing.T, changed, extended bool) (*Engine, *queryTrac
 	return buildFixtureWithCases(t, changed, extended, false)
 }
 
-func buildFixtureWithCases(t *testing.T, changed, extended, calibrated bool) (*Engine, *queryTrace) {
+func buildFixtureWithCases(t *testing.T, changed, extended, calibrated bool, additions ...fixtureEdition) (*Engine, *queryTrace) {
 	t.Helper()
 	ctx := context.Background()
 	template := testpg.NewBuilder(t)
@@ -105,12 +108,14 @@ func buildFixtureWithCases(t *testing.T, changed, extended, calibrated bool) (*E
 	conn, err := pgx.Connect(ctx, base.String())
 	require.NoError(t, err)
 	root := t.TempDir()
-	fixtureSources(t, root, changed)
+	fixtureSources(t, root, changed, additions...)
 	if calibrated {
 		fixtureGoldenCases(t, root)
 	}
 	var progress bytes.Buffer
 	fixtureOptions := testframeworks.RunOptions()
+	fixtureOptions.Config, err = build.ConfigFromEnv()
+	require.NoError(t, err)
 	fixtureOptions.ParserTable = parse.Default()
 	err = build.RunWithOptions(ctx, "20990101", &progress, syntheticEmbedder{}, fixtureDatabase{conn: conn}, fixtureOptions, openFixtureCalibration)
 	if err == nil && extended {

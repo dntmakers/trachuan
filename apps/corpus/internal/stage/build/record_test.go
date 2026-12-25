@@ -6,11 +6,37 @@ import (
 	"testing"
 )
 
+func TestCalibration_RejectsCaseAliasedThreshold(t *testing.T) {
+	calibration := []byte(`{"Threshold":0.75000000000000001,"threshold":0.75}`)
+	recipe := []byte(fmt.Sprintf(`{"abstention":{"threshold":0.75,"calibration_sha256":"%x"}}`, sha256.Sum256(calibration)))
+	if err := verifyCalibration(recipe, calibration); err == nil {
+		t.Fatal("accepted case-aliased threshold")
+	}
+}
+
+func TestCalibration_RejectsDuplicateThreshold(t *testing.T) {
+	calibration := []byte(`{"threshold":0.50000000000000001,"threshold":0.5}`)
+	recipe := []byte(fmt.Sprintf(`{"abstention":{"threshold":0.5,"calibration_sha256":"%x"}}`, sha256.Sum256(calibration)))
+	if err := verifyCalibration(recipe, calibration); err == nil {
+		t.Fatal("accepted duplicate threshold")
+	}
+}
+
 func TestCalibration_RejectsThresholdMismatch(t *testing.T) {
 	calibration := []byte(`{"threshold":0.2}`)
 	recipe := []byte(fmt.Sprintf(`{"abstention":{"threshold":0.7,"calibration_sha256":"%x"}}`, sha256.Sum256(calibration)))
 	if err := verifyCalibration(recipe, calibration); err == nil {
 		t.Fatal("accepted threshold mismatch")
+	}
+}
+
+func TestCalibration_RejectsRoundedThresholds(t *testing.T) {
+	for _, values := range [][2]string{{"0.75", "0.75000000000000001"}, {"0.75000000000000001", "0.75"}} {
+		calibration := []byte(fmt.Sprintf(`{"threshold":%s}`, values[1]))
+		recipe := []byte(fmt.Sprintf(`{"abstention":{"threshold":%s,"calibration_sha256":"%x"}}`, values[0], sha256.Sum256(calibration)))
+		if err := verifyCalibration(recipe, calibration); err == nil {
+			t.Errorf("accepted thresholds %v", values)
+		}
 	}
 }
 

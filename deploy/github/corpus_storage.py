@@ -6,7 +6,8 @@ import subprocess
 import tempfile
 
 from corpus_evidence import LIMITS, SIDECARS
-from corpus_manifest import decode, identity, sha256
+from corpus_manifest import LAW_LIMITS, decode, decode_report, identity, sha256
+from corpus_sealed import MANIFEST_LIMIT
 from manifest import require_match
 from object_store import ObjectReader, require_free_space, require_pinned_cli, s3_endpoint
 
@@ -17,7 +18,7 @@ def download(country, rel, report_sha256, release_sha256, directory):
     require_match(r'[0-9a-f]{64}', release_sha256, 'release SHA-256')
     endpoint = s3_endpoint()
     require_pinned_cli()
-    directory.mkdir(parents=True, exist_ok=False)
+    directory.mkdir(mode=0o700, parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory() as temporary:
         reader = ObjectReader('trachuan-releases', endpoint, temporary)
         limits = {'corpus.dump': 16 * 1024**3, 'MANIFEST.sha256': 1024**2,
@@ -33,7 +34,7 @@ def download(country, rel, report_sha256, release_sha256, directory):
                         continue
                     raise ValueError('cannot read object: ' + name) from exc
                 raise
-        require_free_space(objects, directory, 'corpus')
+        require_free_space(objects, directory, 'corpus', LAW_LIMITS, digest_only=('corpus.dump',), generated=2 * MANIFEST_LIMIT)
 
         def fetch(name):
             expected, etag = objects[name]
@@ -50,7 +51,7 @@ def download(country, rel, report_sha256, release_sha256, directory):
         if not isinstance(row, dict) or row.get('country') != country or row.get('rel') != rel:
             raise ValueError('downloaded release identity differs from request')
         fetch('MANIFEST.sha256')
-        report = decode((directory / 'report.json').read_bytes())
+        report = decode_report((directory / 'report.json').read_bytes())
         manifest = (directory / 'MANIFEST.sha256').read_bytes()
         if not isinstance(report, dict) or report.get('build_artifact_sha256') != hashlib.sha256(manifest).hexdigest():
             raise ValueError('build manifest differs from report')

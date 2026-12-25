@@ -56,6 +56,23 @@ type fixture struct {
 	members   members
 }
 
+func TestResolveInputsUsesVerifiedBuildRecord(t *testing.T) {
+	f := newFixture(t, noneDecision())
+	f.stage.lookup = func(_ context.Context, env stage.Env, _ store.Querier, _ stage.Run) (artifact.Result, error) {
+		path := filepath.Join(env.Artifacts.Abs(f.build.Path), "build.json")
+		if err := os.Chmod(path, 0600); err != nil {
+			return artifact.Result{}, err
+		}
+		if err := os.WriteFile(path, []byte(`{}`), 0600); err != nil {
+			return artifact.Result{}, err
+		}
+		return f.build, nil
+	}
+	if _, err := f.stage.resolveInputs(context.Background(), f.env, f.run, true); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestResolveRefusesGapPolicy(t *testing.T) {
 	f := newFixture(t, stage.PreviousReport{})
 	f.run.Snapshot.GapPolicy = &stage.GapPolicy{}
@@ -91,8 +108,8 @@ func newFixture(t *testing.T, decision stage.PreviousReport) *fixture {
 	artifacts := artifact.Store{Root: realTempDir(t)}
 	f := &fixture{t: t, previous: previousRel, env: stage.Env{Artifacts: artifacts}, queries: &fakeQueries{inventories: map[int64]json.RawMessage{}, runs: map[string]store.Run{}}}
 	f.run = stage.Run{ID: 2, Country: "vn", Rel: testRel, Snapshot: stage.Snapshot{PreviousReport: &decision}}
-	f.build = f.publish("build", strings.Repeat("1", 64), map[string]string{"build.json": "{}"})
-	f.report = map[string]any{"status": "complete", "country": "vn", "rel": testRel, "build_artifact_sha256": f.build.SHA256, "dump_sha256": strings.Repeat("d", 64), "previous_diff": map[string]any{"reason": "no previous report"}}
+	f.build = f.publish("build", strings.Repeat("1", 64), map[string]string{"build.json": buildRecipeFixture(t, "{}")})
+	f.report = map[string]any{"version": 1, "recipes": map[string]string{"query": strings.Repeat("a", 64), "document": strings.Repeat("a", 64), "chunk": strings.Repeat("a", 64), "lexical": strings.Repeat("a", 64), "retrieval": strings.Repeat("a", 64)}, "status": "complete", "country": "vn", "rel": testRel, "build_artifact_sha256": f.build.SHA256, "dump_sha256": strings.Repeat("d", 64), "previous_diff": map[string]any{"reason": "no previous report"}}
 	f.stage = New(Config{})
 	f.stage.queries = func(stage.Env) store.Querier { return f.queries }
 	f.stage.lookup = func(context.Context, stage.Env, store.Querier, stage.Run) (artifact.Result, error) {
@@ -351,7 +368,7 @@ func TestProcess_DetectorFindingsAndCounts(t *testing.T) {
 	if got := file.Detectors["cross"]; got != (DetectorCounts{Complete: true, Severity: detector.Review, Observed: 3, NotObservable: 1}) || len(file.Findings) != 1 {
 		t.Fatalf("file = %+v", file)
 	}
-	if seen.Run.Rel != testRel || seen.BuildDir == "" || filepath.Base(seen.ReportPath) != "report.json" {
+	if seen.Run.Rel != testRel || seen.BuildDir == "" || len(seen.ReportBytes) == 0 {
 		t.Fatalf("inputs = %+v", seen)
 	}
 }
@@ -573,7 +590,7 @@ func TestProcess_ReportMustMatchRunAndDecision(t *testing.T) {
 
 func TestPlan_RejectsSchema9WithoutLock(t *testing.T) {
 	f := newFixture(t, noneDecision())
-	f.build = f.publish("build", strings.Repeat("2", 64), map[string]string{"build.json": `{"schema_version":9}`})
+	f.build = f.publish("build", strings.Repeat("2", 64), map[string]string{"build.json": buildRecipeFixture(t, `{"schema_version":9}`)})
 	f.report["build_artifact_sha256"] = f.build.SHA256
 	f.sync()
 	_, _, err := f.process()

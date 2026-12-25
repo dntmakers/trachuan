@@ -30,17 +30,18 @@ class CorpusWorkflowTest(unittest.TestCase):
         self.assertIn('.github/workflows/corpus-release.yml:', (ROOT / '.github/actionlint.yaml').read_text())
 
     def test_checkout_holds_the_full_main_history_for_fixture_lookup(self):
-        text = (ROOT / '.github/workflows/corpus-release.yml').read_text()
-        checkout = text[text.index('uses: actions/checkout@'):text.index('Install AWS CLI')]
-        self.assertIn('          fetch-depth: 0\n', checkout)
-        self.assertIn('          persist-credentials: false\n', checkout)
+        workflow = yaml.safe_load(WORKFLOW.read_text())
+        checkout = next(step for step in workflow['jobs']['release']['steps'] if step.get('uses', '').startswith('actions/checkout@'))
+        self.assertEqual(checkout['with']['fetch-depth'], 0)
+        self.assertFalse(checkout['with']['persist-credentials'])
 
     def test_installs_verified_aws_before_credentials(self):
         text = (ROOT / '.github/workflows/corpus-release.yml').read_text()
-        install = text.index('Install AWS CLI')
-        download = text.index('Download corpus objects')
-        self.assertLess(install, download)
-        step = text[install:download]
+        workflow = yaml.safe_load(text)
+        for job in workflow['jobs'].values():
+            names = [step.get('name') for step in job['steps']]
+            self.assertLess(names.index('Install AWS CLI'), next(i for i, name in enumerate(names) if name and name.startswith('Download corpus objects')))
+        step = next(step['run'] for step in workflow['jobs']['verify-dump']['steps'] if step.get('name') == 'Install AWS CLI')
         for value in ('awscli-exe-linux-aarch64-2.40.0.zip',
                       'd293743e9e79dc69dc79dcbc23e26d1258193f0dd1253ba0c09ccf56b6123c6e',
                       'sha256sum --check --strict', '$RUNNER_TEMP', '$GITHUB_PATH', 'aws-cli/2.40.0'):
@@ -111,6 +112,20 @@ class CorpusDispatchInputTest(unittest.TestCase):
         self.assertEqual(self.steps[-1], resign)
         self.assertEqual(resign['env'], {'GITHUB_TOKEN': '${{ secrets.GITHUB_TOKEN }}', 'ACTOR': '${{ github.actor }}'})
         self.assertNotRegex(resign['run'], r'AWS_|OCI_|aws |corpus_(manifest|publish|storage|previous)')
+
+    def test_dump_verification_is_isolated_and_skipped_for_resigning(self):
+        verify = self.workflow['jobs']['verify-dump']
+        self.assertEqual(self.job['needs'], 'verify-dump')
+        self.assertNotIn('id-token', verify['permissions'])
+        self.assertNotIn('packages', verify['permissions'])
+        for name in ('Download corpus objects for verification', 'Verify corpus dump row'):
+            step = next(step for step in verify['steps'] if step.get('name') == name)
+            self.assertEqual(step['if'], "inputs.release_sha256 != ''")
+        self.assertEqual(set(verify['outputs']), {'dump_sha256', 'row_sha256', 'recipes_plain'})
+        env = self.step('Validate, sign')['env']
+        for key, output in (('VERIFIED_DUMP_SHA256', 'dump_sha256'), ('VERIFIED_ROW_SHA256', 'row_sha256'),
+                            ('VERIFIED_RECIPES_PLAIN', 'recipes_plain')):
+            self.assertEqual(env[key], '${{ needs.verify-dump.outputs.' + output + ' }}')
 
     def test_no_step_before_publish_runs_registry_tools_with_the_read_key(self):
         publish = self.steps.index(self.step('Validate, sign'))

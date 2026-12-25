@@ -77,7 +77,7 @@ func validateInitState(managed, work string) error {
 	if err != nil || len(names) != 1 || names[0] != "ledger.jsonl" {
 		return errors.New("invalid OCR initialization state")
 	}
-	content, err := readPrivateAt(dir, "ledger.jsonl", 32*1024*1024)
+	content, err := readPrivateAt(dir, "ledger.jsonl", maxLedgerBytes)
 	if err != nil {
 		return errors.New("invalid OCR initialization state")
 	}

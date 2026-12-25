@@ -35,34 +35,36 @@ func TestDescribeSupportedQuery_RefusesInvalidInput(t *testing.T) {
 		return strings.Replace(valid, old, new, 1)
 	}
 	cases := map[string]string{
-		"empty":                    "",
-		"null":                     "null",
-		"array":                    "[]",
-		"empty object":             "{}",
-		"missing hash":             `{"recipe":` + string(encodeJSON(t, recipe)) + `}`,
-		"missing recipe":           `{"sha256":"` + hash + `"}`,
-		"extra field":              replace(`{"recipe"`, `{"extra":1,"recipe"`),
-		"duplicate hash":           replace(`"sha256"`, `"sha256":"`+hash+`","sha256"`),
-		"duplicate recipe field":   replace(`"model"`, `"model":"x","model"`),
-		"unknown recipe field":     replace(`"model"`, `"extra":"x","model"`),
-		"missing recipe field":     replace(`"pooling":"cls",`, ``),
-		"null recipe field":        replace(`"pooling":"cls"`, `"pooling":null`),
-		"float dimensions":         replace(`"dimensions":1024`, `"dimensions":1024.0`),
-		"string dimensions":        replace(`"dimensions":1024`, `"dimensions":"1024"`),
-		"numeric special tokens":   replace(`"special_tokens":true`, `"special_tokens":1`),
-		"hash of another recipe":   replace(hash, embedding.TestRecipe().Hash()),
-		"uppercase hash":           replace(hash, strings.ToUpper(hash)),
-		"hash as a number":         replace(`"`+hash+`"`, `1`),
-		"changed recipe":           replace(`"pooling":"cls"`, `"pooling":"mean"`),
-		"trailing value":           valid + "{}",
-		"two documents":            valid + valid,
-		"invalid UTF-8":            replace(`"pooling":"cls"`, "\"pooling\":\"cls\xff\""),
-		"oversized":                valid + strings.Repeat(" ", queryDescriptionLimit),
-		"recipe as a string":       `{"recipe":"x","sha256":"` + hash + `"}`,
-		"recipe as null":           `{"recipe":null,"sha256":"` + hash + `"}`,
-		"truncated":                valid[:len(valid)/2],
-		"nonfinite":                replace(`"dimensions":1024`, `"dimensions":NaN`),
-		"array instead of a value": replace(`"dimensions":1024`, `"dimensions":[1024]`),
+		"empty":                      "",
+		"null":                       "null",
+		"array":                      "[]",
+		"empty object":               "{}",
+		"missing hash":               `{"recipe":` + string(encodeJSON(t, recipe)) + `}`,
+		"missing recipe":             `{"sha256":"` + hash + `"}`,
+		"extra field":                replace(`{"recipe"`, `{"extra":1,"recipe"`),
+		"duplicate hash":             replace(`"sha256"`, `"sha256":"`+hash+`","sha256"`),
+		"duplicate recipe field":     replace(`"model"`, `"model":"x","model"`),
+		"unknown recipe field":       replace(`"model"`, `"extra":"x","model"`),
+		"extra numeric recipe field": replace(`"model"`, `"extra":0,"model"`),
+		"missing recipe field":       replace(`"pooling":"cls",`, ``),
+		"missing zero recipe field":  replace(`,"truncation":false`, ``),
+		"null recipe field":          replace(`"pooling":"cls"`, `"pooling":null`),
+		"float dimensions":           replace(`"dimensions":1024`, `"dimensions":1024.0`),
+		"string dimensions":          replace(`"dimensions":1024`, `"dimensions":"1024"`),
+		"numeric special tokens":     replace(`"special_tokens":true`, `"special_tokens":1`),
+		"hash of another recipe":     replace(hash, embedding.TestRecipe().Hash()),
+		"uppercase hash":             replace(hash, strings.ToUpper(hash)),
+		"hash as a number":           replace(`"`+hash+`"`, `1`),
+		"changed recipe":             replace(`"pooling":"cls"`, `"pooling":"mean"`),
+		"trailing value":             valid + "{}",
+		"two documents":              valid + valid,
+		"invalid UTF-8":              replace(`"pooling":"cls"`, "\"pooling\":\"cls\xff\""),
+		"oversized":                  valid + strings.Repeat(" ", queryDescriptionLimit),
+		"recipe as a string":         `{"recipe":"x","sha256":"` + hash + `"}`,
+		"recipe as null":             `{"recipe":null,"sha256":"` + hash + `"}`,
+		"truncated":                  valid[:len(valid)/2],
+		"nonfinite":                  replace(`"dimensions":1024`, `"dimensions":NaN`),
+		"array instead of a value":   replace(`"dimensions":1024`, `"dimensions":[1024]`),
 	}
 	for name, input := range cases {
 		if _, err := DescribeSupportedQuery(t.Context(), strings.NewReader(input), fixtureAuthSchemaVersion); err == nil {
@@ -74,6 +76,18 @@ func TestDescribeSupportedQuery_RefusesInvalidInput(t *testing.T) {
 	}
 	if _, err := DescribeSupportedQuery(t.Context(), strings.NewReader(valid+"\n \n"), fixtureAuthSchemaVersion); err != nil {
 		t.Errorf("refused trailing whitespace: %v", err)
+	}
+}
+
+func TestDescribeSupportedQuery_RejectsUnpairedSurrogate(t *testing.T) {
+	valid := string(sharedFixture(t, "query-description.json"))
+	recipe := embedding.QueryRecipe1()
+	oldHash := recipe.Hash()
+	recipe.Pooling = "�"
+	bad := strings.Replace(valid, `"pooling":"cls"`, `"pooling":"\ud800"`, 1)
+	bad = strings.Replace(bad, oldHash, recipe.Hash(), 1)
+	if _, err := DescribeSupportedQuery(t.Context(), strings.NewReader(bad), fixtureAuthSchemaVersion); err == nil {
+		t.Fatal("accepted unpaired surrogate")
 	}
 }
 

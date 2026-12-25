@@ -8,8 +8,9 @@ import (
 
 func openingProjectionRules() map[string]statementRule {
 	rules := []statementRule{
-		{"release", `SELECT kind,rel,schema_version,versions_sealed,dense_recipe,lexical_recipe,retrieval_recipe,
- chunk_recipe,snapshot_recipe,parse_recipe,relate_recipe,embed_recipe FROM release WHERE singleton`},
+		{"release", `SELECT singleton,kind,rel,schema_version,versions_sealed,
+ snapshot_recipe,parse_recipe,relate_recipe,chunk_recipe,embed_recipe,
+ dense_recipe,lexical_recipe,retrieval_recipe FROM public.release r`},
 		{"catalog", `SELECT atttypmod FROM pg_attribute WHERE attrelid=$1::regclass AND attname='embedding' AND NOT attisdropped`},
 		{"catalog", `SELECT r.relname||' column '||a.attname||' '||pg_catalog.format_type(a.atttypid,a.atttypmod)
  ||CASE WHEN a.attcollation=t.typcollation THEN '' ELSE ' COLLATE '||a.attcollation::regcollation END||' '||a.attnotnull
@@ -33,8 +34,10 @@ func openingProjectionRules() map[string]statementRule {
  AS ends(code,version,citation,version_id,outgoing) WHERE ends.code IS NOT NULL GROUP BY ends.code,ends.version,ends.citation`},
 		{"openIndex", `SELECT id,version_id,control_id,ordinal,token_count FROM body_chunk`},
 		{"public", `SELECT id,version_id,control_id,0,token_count FROM public_chunk`},
-		{"openIndex", `SELECT version_id,chunk_id,token,tf FROM body_posting`},
-		{"public", `SELECT version_id,chunk_id,token,tf FROM public_posting`},
+		{"openIndex", `SELECT version_id,chunk_id,token,tf FROM body_posting ORDER BY version_id`},
+		{"public", `SELECT p.version_id,p.chunk_id,p.token,p.tf,f.df FROM public_posting p
+ JOIN (SELECT token,count(*) AS df FROM public_posting GROUP BY token) f USING (token)
+ ORDER BY p.version_id`},
 	}
 	indexed := map[string]statementRule{}
 	for _, rule := range rules {

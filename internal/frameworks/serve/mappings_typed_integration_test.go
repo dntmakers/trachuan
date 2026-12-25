@@ -47,6 +47,8 @@ func buildSchemaTwoFixtureWith(t *testing.T, changed bool, extra func(context.Co
 	fixtureSources(t, root, changed)
 	var progress bytes.Buffer
 	fixtureOptions := testframeworks.RunOptions()
+	fixtureOptions.Config, err = build.ConfigFromEnv()
+	require.NoError(t, err)
 	fixtureOptions.ParserTable = parse.Default()
 	err = build.RunWithOptions(ctx, "20990101", &progress, syntheticEmbedder{}, fixtureDatabase{conn: conn}, fixtureOptions, openFixtureCalibration)
 	require.NoError(t, err)

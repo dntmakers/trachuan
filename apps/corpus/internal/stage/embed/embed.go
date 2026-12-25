@@ -1,7 +1,6 @@
 package embed
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -30,20 +29,7 @@ func New(client *embedding.Client, expected embedding.Recipe) *Stage {
 func (*Stage) Name() string { return "embed" }
 
 func (s *Stage) Recipe(stage.Snapshot) string {
-	v := struct {
-		Version        int              `json:"version"`
-		Document       embedding.Recipe `json:"document"`
-		DocumentHash   string           `json:"document_hash"`
-		Input          string           `json:"input"`
-		BatchTexts     int              `json:"batch_texts"`
-		BodyBytes      int              `json:"body_bytes"`
-		ArtifactFormat int              `json:"artifact_format"`
-	}{1, s.expected, s.expected.Hash(), `strip(context_prefix)+"\n"+strip(content)`, 16, 1048576, 1}
-	var b bytes.Buffer
-	e := json.NewEncoder(&b)
-	e.SetEscapeHTML(false)
-	_ = e.Encode(v)
-	return stage.RecipeHash("embed", "dense/1", string(bytes.TrimSuffix(b.Bytes(), []byte("\n"))))
+	return embedding.StageRecipeHash(s.expected)
 }
 
 func (s *Stage) Plan(ctx context.Context, env stage.Env, run stage.Run) ([]stage.Item, error) {

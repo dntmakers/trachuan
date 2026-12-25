@@ -114,7 +114,7 @@ func proveCorrectionEditsMode(pages []bundlePage, findings []checkFinding, edits
 		}
 		row := correctionEditRow{e.Page, e.FindingSHA256, start, end, e.After}
 		data, err := json.Marshal(row)
-		if err != nil || len(data)+1 > 16*1024*1024-rowBytes {
+		if err != nil || len(data)+1 > maxCorrectionEditBytes-rowBytes {
 			return fail()
 		}
 		rowBytes += len(data) + 1

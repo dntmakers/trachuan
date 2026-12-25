@@ -385,6 +385,36 @@ class PublishSealedOrderingAndCleanupTest(unittest.TestCase):
             self.addCleanup(p.stop)
         return corpus_sealed.publish_sealed(SAMPLE_MANIFEST, CHANNEL, TAG, REPOSITORY, REF, COMMIT)
 
+    def test_frameworks_sealed_handoff_uses_frameworks_identity(self):
+        harness = FakeLinuxMemfdHarness(self.root)
+        bundle = make_bundle(SAMPLE_MANIFEST)
+        raw_oci = make_oci_manifest(SAMPLE_MANIFEST, bundle)
+        artifact_digest = 'sha256:' + hashlib.sha256(raw_oci).hexdigest()
+        seen = []
+        def fake_run(args, *, cwd, pass_fds=(), **kwargs):
+            seen.append(args[:2])
+            if args[:2] == ['cosign', 'sign-blob']:
+                self.assertEqual(os.pread(pass_fds[0], len(SAMPLE_MANIFEST), 0), SAMPLE_MANIFEST)
+                os.write(pass_fds[1], bundle)
+                return b'', b''
+            if args[:2] == ['cosign', 'verify-blob']:
+                self.assertEqual(args[args.index('--certificate-identity') + 1],
+                                 f'https://github.com/{REPOSITORY}/.github/workflows/frameworks-release.yml@{REF}')
+                return b'', b''
+            if args[:2] == ['oras', 'push']:
+                return push_json(artifact_digest), b''
+            if args[:3] == ['oras', 'manifest', 'fetch']:
+                return raw_oci, b''
+            self.fail('unexpected command')
+        patches = harness.patches() + [patch.object(corpus_sealed, 'run_bounded', side_effect=fake_run)]
+        for item in patches:
+            item.start()
+            self.addCleanup(item.stop)
+        result = corpus_sealed.publish_sealed(SAMPLE_MANIFEST, CHANNEL, 'frameworks-20990102', REPOSITORY, REF, COMMIT,
+                                               workflow='frameworks-release.yml')
+        self.assertEqual(result.artifact_digest, artifact_digest)
+        self.assertEqual(seen, [['cosign', 'sign-blob'], ['cosign', 'verify-blob'], ['oras', 'push'], ['oras', 'manifest']])
+
     def test_seals_manifest_and_bundle_before_verify_and_cleans_up(self):
         harness = FakeLinuxMemfdHarness(self.root)
         bundle = make_bundle(SAMPLE_MANIFEST)

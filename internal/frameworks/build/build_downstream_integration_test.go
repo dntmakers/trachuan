@@ -23,7 +23,7 @@ func TestBuildDownstream_BootstrapWritesIdentityChangesAndResumes(t *testing.T) 
 	conn := frameworkDB(t)
 	var out bytes.Buffer
 	opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
-	require.NoError(t, RunWithOptions(ctx, "20990101", &out, fakeEmbedder{}, sourceTestDatabase{conn: conn}, opts))
+	require.NoError(t, testRunWithOptions(ctx, "20990101", &out, fakeEmbedder{}, sourceTestDatabase{conn: conn}, opts))
 	require.Contains(t, out.String(), "build complete")
 
 	dir := filepath.Join(work, "20990101", "build")
@@ -88,11 +88,11 @@ func TestBuildDownstream_BootstrapWritesIdentityChangesAndResumes(t *testing.T) 
 	require.Empty(t, parsedCh.Records)
 
 	out.Reset()
-	require.NoError(t, RunWithOptions(ctx, "20990101", &out, fakeEmbedder{}, fakeDatabase{failure: errors.New("must skip build")}, opts))
+	require.NoError(t, testRunWithOptions(ctx, "20990101", &out, fakeEmbedder{}, fakeDatabase{failure: errors.New("must skip build")}, opts))
 	require.Contains(t, out.String(), "build skipped")
 
 	require.NoError(t, os.WriteFile(idPath, append(bytes.Clone(idBytes), '\n'), 0600))
-	err = RunWithOptions(ctx, "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{failure: errors.New("must refuse before build")}, opts)
+	err = testRunWithOptions(ctx, "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{failure: errors.New("must refuse before build")}, opts)
 	require.ErrorContains(t, err, "build: output validation failed")
 }
 
@@ -113,7 +113,7 @@ func TestBuildDownstream_WithFrozenPredecessorComparesAndBinds(t *testing.T) {
 
 	ctx := context.Background()
 	conn := frameworkDB(t)
-	require.NoError(t, RunWithOptions(ctx, "20990102", &bytes.Buffer{}, fakeEmbedder{}, sourceTestDatabase{conn: conn}, opts))
+	require.NoError(t, testRunWithOptions(ctx, "20990102", &bytes.Buffer{}, fakeEmbedder{}, sourceTestDatabase{conn: conn}, opts))
 	require.Equal(t, 1, calls)
 
 	dir := filepath.Join(checkedWork, "20990102", "build")
@@ -165,7 +165,7 @@ func TestBuildDownstream_RefusesTamperedFrozenPredecessorIdentity(t *testing.T) 
 	require.NoError(t, os.MkdirAll(base, 0700))
 	request := DatabaseRequest{RunID: "invented", WorkDir: checkedWork, Rel: "20990102"}
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed"} {
-		require.NoError(t, runStep(ctx, base, step, request, source, &bytes.Buffer{}, fakeEmbedder{}, nil, opts), step)
+		require.NoError(t, testRunStep(ctx, base, step, request, source, &bytes.Buffer{}, fakeEmbedder{}, nil, opts), step)
 	}
 
 	secretMarker := "SENSITIVE_PRIVATE_CONTROL_TEXT_42"
@@ -173,7 +173,7 @@ func TestBuildDownstream_RefusesTamperedFrozenPredecessorIdentity(t *testing.T) 
 	require.NoError(t, os.WriteFile(filepath.Join(base, "snapshot", "trachuan", "previous-identity.jsonl"), tampered, 0600))
 
 	conn := frameworkDB(t)
-	err = runStep(ctx, base, "build", request, source, &bytes.Buffer{}, fakeEmbedder{}, sourceTestDatabase{conn: conn}, opts)
+	err = testRunStep(ctx, base, "build", request, source, &bytes.Buffer{}, fakeEmbedder{}, sourceTestDatabase{conn: conn}, opts)
 	require.ErrorContains(t, err, "snapshot input changed")
 	require.NotContains(t, err.Error(), secretMarker)
 	require.NoDirExists(t, filepath.Join(base, "build"))

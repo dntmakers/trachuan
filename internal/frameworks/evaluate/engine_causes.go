@@ -60,7 +60,17 @@ func captureOperation[T any](ctx context.Context, operation func(context.Context
 
 type causeEngine struct{ Engine }
 
-func WithFailureCauses(e Engine) Engine { return causeEngine{e} }
+type entitledCauseEngine struct {
+	causeEngine
+	entitledEngine
+}
+
+func WithFailureCauses(e Engine) Engine {
+	if entitled, ok := e.(entitledEngine); ok {
+		return entitledCauseEngine{causeEngine{e}, entitled}
+	}
+	return causeEngine{e}
+}
 func (e causeEngine) Search(ctx context.Context, r serve.Request, c serve.Caller) (serve.Response, error) {
 	return captureOperation(ctx, func(ctx context.Context) (serve.Response, error) { return e.Engine.Search(ctx, r, c) })
 }
@@ -77,12 +87,18 @@ func (e causeEngine) QualityGaps(ctx context.Context, r serve.GapsRequest, c ser
 	return captureOperation(ctx, func(ctx context.Context) (serve.GapsResponse, error) { return e.Engine.QualityGaps(ctx, r, c) })
 }
 func (e causeEngine) CalibrationSearch(ctx context.Context, q string) (*float64, bool, error) {
+	return captureCalibration(ctx, q, e.Engine.CalibrationSearch)
+}
+func (e entitledCauseEngine) EntitledCalibrationSearch(ctx context.Context, q string) (*float64, bool, error) {
+	return captureCalibration(ctx, q, e.entitledEngine.EntitledCalibrationSearch)
+}
+func captureCalibration(ctx context.Context, q string, search func(context.Context, string) (*float64, bool, error)) (*float64, bool, error) {
 	type result struct {
 		score  *float64
 		lookup bool
 	}
 	value, err := captureOperation(ctx, func(ctx context.Context) (result, error) {
-		s, l, err := e.Engine.CalibrationSearch(ctx, q)
+		s, l, err := search(ctx, q)
 		return result{s, l}, err
 	})
 	return value.score, value.lookup, err

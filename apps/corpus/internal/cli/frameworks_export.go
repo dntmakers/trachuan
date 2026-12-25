@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
+	"danny.vn/trachuan/internal/frameworks/build"
 	frameworkexport "danny.vn/trachuan/internal/frameworks/export"
 	"danny.vn/trachuan/internal/releaseverify"
 )
@@ -60,7 +60,7 @@ func parseFrameworkExportArgs(args []string) (string, string, string, error) {
 	return rel, signedDir, outDir, nil
 }
 
-func runFrameworksExportWith(ctx context.Context, args []string, errout io.Writer, runExport func(context.Context, frameworkexport.Request) error) int {
+func runFrameworksExportWith(ctx context.Context, args []string, errout io.Writer, cfg build.Config, cfgErr error, runExport func(context.Context, frameworkexport.Request) error) int {
 	rel, signedDir, outDir, err := parseFrameworkExportArgs(args)
 	if err != nil {
 		_, _ = fmt.Fprintln(errout, frameworksExportUsage)
@@ -70,9 +70,13 @@ func runFrameworksExportWith(ctx context.Context, args []string, errout io.Write
 		_, _ = fmt.Fprintln(errout, "invalid frameworks release")
 		return 2
 	}
+	if cfgErr != nil {
+		_, _ = fmt.Fprintln(errout, cfgErr)
+		return 1
+	}
 	req := frameworkexport.Request{
 		Rel:              rel,
-		WorkDir:          os.Getenv("FRAMEWORKS_WORK_DIR"),
+		WorkDir:          cfg.WorkDir,
 		SignedReleaseDir: signedDir,
 		OutDir:           outDir,
 	}

@@ -43,13 +43,7 @@ func (d restoredEvalDatabase) Evaluate(ctx context.Context, req EvaluationReques
 			return EvaluationResult{}, err
 		}
 	}
-	return EvaluationResult{
-		Restored:              true,
-		RetrievalRecipeStatus: "placeholder",
-		CaseSets:              map[string]CaseSetMetrics{},
-		Cases:                 []CaseResult{},
-		Gaps:                  []GapTotal{},
-	}, nil
+	return syntheticEvaluation(req)
 }
 
 func setupAllThreeKindsRun(t *testing.T, staleOnly bool) (typedRelateEnv, string) {
@@ -82,7 +76,7 @@ func setupAllThreeKindsRun(t *testing.T, staleOnly bool) (typedRelateEnv, string
 	request := DatabaseRequest{WorkDir: env.work, Rel: "20990101", RunID: "invented"}
 	require.NoError(t, os.MkdirAll(env.base, 0700))
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed", "build"} {
-		require.NoError(t, runStep(ctx, env.base, step, request, env.source, &bytes.Buffer{}, fakeEmbedder{}, db, env.opts), step)
+		require.NoError(t, testRunStep(ctx, env.base, step, request, env.source, &bytes.Buffer{}, fakeEmbedder{}, db, env.opts), step)
 	}
 	return env, lawQuote
 }
@@ -98,7 +92,7 @@ func runEvaluateWithCount(t *testing.T, env typedRelateEnv, tamper func(context.
 	request := DatabaseRequest{WorkDir: env.work, Rel: "20990101", RunID: "invented-eval"}
 	opts := env.opts
 	opts.state = &runState{}
-	return runStep(context.Background(), env.base, "evaluate", request, env.source, &bytes.Buffer{}, fakeEmbedder{}, db, opts)
+	return testRunStep(context.Background(), env.base, "evaluate", request, env.source, &bytes.Buffer{}, fakeEmbedder{}, db, opts)
 }
 
 func resealStepManifest(t *testing.T, stepDir string) {

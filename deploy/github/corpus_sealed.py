@@ -277,12 +277,16 @@ def _private_dir(parent, name):
     return path
 
 
-def publish_sealed(manifest_bytes, target_channel, tag, repository, ref, commit):
+def publish_sealed(manifest_bytes, target_channel, tag, repository, ref, commit, *, workflow='corpus-release.yml'):
     require_listed(repository)
     require_match(r'[0-9a-f]{40}', commit, 'commit')
     if ref != 'refs/heads/main':
         raise ValueError('dispatch corpus release from main')
-    require_match(r'[a-z]{2}-[0-9]{8}_[0-9]+', tag, 'corpus tag')
+    patterns = {'corpus-release.yml': r'[a-z]{2}-[0-9]{8}_[0-9]+',
+                'frameworks-release.yml': r'frameworks-[0-9]{8}(?:_[1-9][0-9]?)?'}
+    if workflow not in patterns:
+        raise ValueError('invalid corpus signing workflow')
+    require_match(patterns[workflow], tag, 'corpus tag')
     require_linux_sealing()
 
     with seal_bytes('corpus-manifest', manifest_bytes, MANIFEST_LIMIT) as sealed_manifest, \
@@ -310,7 +314,7 @@ def publish_sealed(manifest_bytes, target_channel, tag, repository, ref, commit)
             sealed_manifest.verify_intact()
             sealed_bundle.verify_intact()
 
-            identity = f'https://github.com/{repository}/.github/workflows/corpus-release.yml@{ref}'
+            identity = f'https://github.com/{repository}/.github/workflows/{workflow}@{ref}'
             run_bounded(
                 ['cosign', 'verify-blob', '--bundle', sealed_bundle.proc_path,
                  '--certificate-identity', identity, '--certificate-oidc-issuer', OIDC_ISSUER,

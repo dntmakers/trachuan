@@ -7,6 +7,7 @@ import (
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/taxonomy"
+	"danny.vn/trachuan/internal/exactjson"
 )
 
 type LegacyTaxonomyBinding struct {
@@ -38,8 +39,10 @@ func VerifyLegacyTaxonomySet(ctx context.Context, store artifact.Store, hash, co
 	if err != nil {
 		return proof, fmt.Errorf("verify legacy set: %w", err)
 	}
+	fields, err := exactjson.KeyObject(set.Policy.Article)
+	var model string
 	var article Recipe
-	if err = json.Unmarshal(set.Policy.Article, &article); err != nil || article.Model == "" {
+	if err != nil || !exactjson.ExactFieldNames(fields, []string{"model"}) || json.Unmarshal(set.Policy.Article, &article) != nil || json.Unmarshal(fields["model"], &model) != nil || model == "" {
 		return proof, fmt.Errorf("invalid legacy article model")
 	}
 	seenLocks := map[LegacyDocumentLock]bool{}
@@ -64,7 +67,7 @@ func VerifyLegacyTaxonomySet(ctx context.Context, store artifact.Store, hash, co
 				return fmt.Errorf("invalid legacy article history")
 			}
 			localArticles[key] = true
-			history := LegacyOpaqueArticle{item.Key, item.Anchor, article.Model}
+			history := LegacyOpaqueArticle{item.Key, item.Anchor, model}
 			if !seenArticles[history] {
 				seenArticles[history] = true
 				proof.OpaqueArticles = append(proof.OpaqueArticles, history)

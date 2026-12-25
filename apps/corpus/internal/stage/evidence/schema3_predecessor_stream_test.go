@@ -42,9 +42,11 @@ func installSyntheticSignedCapsule(t *testing.T, f *fixture, hasEvidence bool) (
 	}
 	reportHash, dumpHash, buildHash := bareSHA256(report), strings.Repeat("a", 64), strings.Repeat("b", 64)
 	manifest := map[string]any{"kind": "trachuan.corpus-release", "version": 1, "country": "vn", "rel": previousRel,
-		"database": "corpus_vn_" + previousRel, "previous": "20981231_1", "dump": map[string]any{"sha256": dumpHash},
+		"database": "corpus_vn_" + previousRel, "previous": "20981231_1", "dump": map[string]any{"sha256": dumpHash, "object": "vn/" + previousRel + "/corpus.dump", "size": 1},
+		"repository": "dntmakers/trachuan", "commit": strings.Repeat("1", 40), "sequence": 1, "schema_version": 8,
+		"extensions": map[string]any{"vector": "1.0", "ltree": "1.0"}, "heading_evidence": map[string]any{"projection": 1, "scan_sha256": strings.Repeat("a", 64), "exclusions_sha256": strings.Repeat("a", 64)},
 		"report": map[string]any{"sha256": reportHash, "quality_pass": true}, "build_artifact_sha256": buildHash,
-		"recipes": map[string]any{"retrieval": recipeObject}}
+		"recipes": map[string]any{"retrieval": recipeObject, "dense": map[string]any{"query_hash": strings.Repeat("2", 64)}, "lexical": map[string]any{"version": 1}, "chunk": map[string]any{"version": 1}}}
 	members := map[string][]byte{stage.PreviousReportFile: report, releasechange.PredecessorBundleFile: []byte(`{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json"}`)}
 	var findings, identity []byte
 	var validated *releasechange.ValidatedIdentity

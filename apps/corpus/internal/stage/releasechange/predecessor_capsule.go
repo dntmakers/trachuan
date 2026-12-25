@@ -12,6 +12,8 @@ import (
 
 	"danny.vn/trachuan/apps/corpus/internal/artifact"
 	"danny.vn/trachuan/apps/corpus/internal/stage"
+	"danny.vn/trachuan/internal/exactjson"
+	"danny.vn/trachuan/internal/releaseverify"
 )
 
 func LoadVerifiedPredecessor(ctx context.Context, artifacts artifact.Store, run stage.Run) (VerifiedPredecessor, error) {
@@ -123,18 +125,22 @@ func parseCapsuleManifest(data []byte, country, rel string) (VerifiedManifest, e
 	if len(data) == 0 || len(data) > ManifestSizeLimit || !utf8.Valid(data) {
 		return VerifiedManifest{}, refuse("invalid capsule manifest bytes")
 	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.UseNumber()
-	val, err := decodeUniqueJSONDepth(dec, 0)
+	if err := exactjson.CheckRecipeEnvelope(data, 64, false, []string{"recipes", "dense"}, []string{"recipes", "chunk"}, []string{"recipes", "lexical"}, []string{"recipes", "retrieval"}); err != nil {
+		return VerifiedManifest{}, refuse("decode capsule manifest: %v", err)
+	}
+	m, err := releaseverify.DecodeManifestJSON(data)
 	if err != nil {
 		return VerifiedManifest{}, refuse("decode capsule manifest: %v", err)
 	}
-	if _, err = dec.Token(); !errors.Is(err, io.EOF) {
-		return VerifiedManifest{}, refuse("trailing capsule manifest JSON")
-	}
-	m, ok := val.(map[string]any)
+	recipes, ok := m["recipes"].(map[string]any)
 	if !ok {
-		return VerifiedManifest{}, refuse("capsule manifest is not a JSON object")
+		return VerifiedManifest{}, refuse("capsule manifest recipes missing")
+	}
+	for _, name := range []string{"dense", "chunk", "lexical", "retrieval"} {
+		raw, encodeErr := json.Marshal(recipes[name])
+		if encodeErr != nil || !exactjson.ValidRecipe(raw) {
+			return VerifiedManifest{}, refuse("invalid capsule %s recipe", name)
+		}
 	}
 	if m["kind"] != "trachuan.corpus-release" || m["version"] != json.Number("1") || m["database"] != "corpus_"+country+"_"+rel {
 		return VerifiedManifest{}, refuse("invalid capsule manifest identity")

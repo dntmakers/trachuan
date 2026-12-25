@@ -54,6 +54,8 @@ server-run: ## Start the local server
 
 test: ## Run unit tests
 	go test ./...
+	go test -tags frameworksproof -count=1 ./apps/corpus/cmd/corpus ./apps/corpus/internal/cli ./internal/frameworks/...
+	@tmp="$$(mktemp -d)" || exit $$?; trap 'rm -rf "$$tmp"' EXIT; go build -tags frameworksproof -o "$$tmp/corpus" ./apps/corpus/cmd/corpus
 
 # Local runs reuse the native PostgreSQL password from .env for pgx; CI sets the password in its URL.
 LOAD_ENV := set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
@@ -61,6 +63,9 @@ LOAD_ENV := set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
 
 test-integration: ## Run integration tests (loads .env when present)
 	$(LOAD_ENV); go test -tags integration -count=1 ./...
+
+test-frameworks-proof-integration: ## Run tagged frameworks proof integration tests
+	$(LOAD_ENV); go test -tags integration,frameworksproof -count=1 ./apps/corpus/cmd/corpus ./apps/corpus/internal/cli ./internal/frameworks/...
 
 test-templates-prune: ## Drop stale test templates and idle 2099 test databases; first stop local tests, e2e runs and manual test database sessions (loads .env when present)
 	$(LOAD_ENV); go run ./apps/corpus/cmd/test-templates-prune
@@ -127,4 +132,4 @@ services-down: ## Stop the local Temporal server and PostgreSQL, keep their data
 	bash deploy/local/temporal.sh down
 	bash deploy/local/postgres.sh down
 
-.PHONY: e2e web-dev web-test web-build schema-gen schema-check server-run help hooks-install lengths-check pre-push docs-fmt queryembed-native queryembed-test-ort queryembed-run docembed-test docembed-run test test-integration test-proof generate sqlc-check db-up db-setup temporal-up services-up services-down
+.PHONY: e2e web-dev web-test web-build schema-gen schema-check server-run help hooks-install lengths-check pre-push docs-fmt queryembed-native queryembed-test-ort queryembed-run docembed-test docembed-run test test-integration test-frameworks-proof-integration test-proof generate sqlc-check db-up db-setup temporal-up services-up services-down

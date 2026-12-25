@@ -203,20 +203,6 @@ func TestRecipePairVersions(t *testing.T) {
 	}
 }
 
-func TestCanonicalJSONRejectsInvalidUnicode(t *testing.T) {
-	for _, raw := range [][]byte{
-		{'"', 0xff, '"'},
-		[]byte(`"\ud800"`),
-		[]byte(`"\udc00"`),
-		[]byte(`"\ud800A"`),
-	} {
-		_, err := CanonicalJSON(raw)
-		require.Error(t, err)
-	}
-	_, err := CanonicalJSON([]byte(`"😀"`))
-	require.NoError(t, err)
-}
-
 func TestParseSixRejectsBindingDifferentFromParser(t *testing.T) {
 	p := NewParseRecipe([]Binding{{ID: "nist-oscal-800-53", Revision: "1"}}, "")
 	raw, err := json.Marshal(p)

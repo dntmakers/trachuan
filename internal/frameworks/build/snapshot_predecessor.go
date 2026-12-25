@@ -26,10 +26,11 @@ const (
 type predecessorVerifier func(context.Context, releaseverify.Kind, string, string, []byte, []byte) (*releaseverify.Result, error)
 
 type verifiedPredecessor struct {
-	report   []byte
-	identity []byte
-	manifest []byte
-	bundle   []byte
+	rel, caseHash string
+	report        []byte
+	identity      []byte
+	manifest      []byte
+	bundle        []byte
 }
 
 func resolvePredecessorVerifier(verify predecessorVerifier) predecessorVerifier {
@@ -39,21 +40,32 @@ func resolvePredecessorVerifier(verify predecessorVerifier) predecessorVerifier 
 	return releaseverify.Verify
 }
 
-func snapshotForRun(ctx context.Context, base, dir, sourceDir string, request DatabaseRequest, options RunOptions, stage *stagedOutputs, pair recipePair, data []byte) (map[string]*string, error) {
+func snapshotForRun(ctx context.Context, base, dir string, request DatabaseRequest, options RunOptions, stage *stagedOutputs, pair recipePair, data []byte) (map[string]*string, error) {
 	rel := request.Rel
 	if rel == "" {
 		if candidate := filepath.Base(base); releaseverify.ValidFrameworksRelease(candidate) {
 			rel = candidate
 		}
 	}
-	return snapshotWithPredecessor(ctx, dir, sourceDir, request.WorkDir, rel, options.ParserTable, stage, pair, options.OCRCapture, options.OCRPageCounter, data, options.verifyPredecessor, options.skipPredecessor, options.LawReleases, options.law)
+	inputs, err := snapshotWithConfig(ctx, dir, options.Config, rel, options.ParserTable, stage, pair, options.OCRCapture, options.OCRPageCounter, data, options.verifyPredecessor, options.skipPredecessor, options.LawReleases, options.law)
+	if err != nil {
+		return nil, err
+	}
+	if options.runMode() != ordinaryMode {
+		if err = writeFile(dir, runModeFile, []byte(options.runMode()), stage); err != nil {
+			return nil, err
+		}
+		hash := digest([]byte(options.runMode()))
+		inputs[runModeFile] = &hash
+	}
+	return inputs, nil
 }
 
 func inspectPrivateInput(root *os.Root, sourceDir, name string) (bool, error) {
 	info, err := root.Lstat(name)
 	if err == nil {
 		if info.Mode()&os.ModeSymlink != 0 {
-			return false, fmt.Errorf("%s must not be a symlink", name)
+			return false, unsafePathError{fmt.Errorf("%s must not be a symlink", name)}
 		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return false, hide("inspect "+name, err)
@@ -63,7 +75,7 @@ func inspectPrivateInput(root *os.Root, sourceDir, name string) (bool, error) {
 		return false, err
 	}
 	if checked != name {
-		return false, fmt.Errorf("%s is reached through a symlink", name)
+		return false, unsafePathError{fmt.Errorf("%s is reached through a symlink", name)}
 	}
 	info, err = root.Lstat(checked)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -73,7 +85,7 @@ func inspectPrivateInput(root *os.Root, sourceDir, name string) (bool, error) {
 		return false, hide("inspect "+name, err)
 	}
 	if !info.Mode().IsRegular() {
-		return false, fmt.Errorf("%s is not a regular file", name)
+		return false, unsafePathError{fmt.Errorf("%s is not a regular file", name)}
 	}
 	return true, nil
 }
@@ -103,7 +115,7 @@ func verifyStagedPredecessor(ctx context.Context, root *os.Root, sourceDir, work
 	if err != nil {
 		return nil, hide("read previous report", err)
 	}
-	ref, _, err := parsePreviousReport(reportBytes, "")
+	ref, previous, err := parsePreviousReport(reportBytes, "")
 	if err != nil {
 		return nil, err
 	}
@@ -143,6 +155,7 @@ func verifyStagedPredecessor(ctx context.Context, root *os.Root, sourceDir, work
 		return nil, fmt.Errorf("previous identity release mismatch")
 	}
 	return &verifiedPredecessor{
+		rel: ref.Rel, caseHash: previous.CaseFileSHA256,
 		report:   reportBytes,
 		identity: identityBytes,
 		manifest: bytes.Clone(verified.ManifestBytes),
@@ -164,7 +177,7 @@ func readPredecessorPair(work, rel string) ([]byte, []byte, error) {
 		return nil, nil, err
 	}
 	if checkedInputs != inputsPath || !contained(checkedInputs, checkedWork) {
-		return nil, nil, fmt.Errorf("release inputs directory must not be a symlink")
+		return nil, nil, unsafePathError{fmt.Errorf("release inputs directory must not be a symlink")}
 	}
 	pairName := "frameworks-" + rel
 	pairPath := filepath.Join(inputsPath, pairName)
@@ -173,7 +186,7 @@ func readPredecessorPair(work, rel string) ([]byte, []byte, error) {
 		return nil, nil, err
 	}
 	if checkedPair != pairPath || !contained(checkedPair, checkedWork) {
-		return nil, nil, fmt.Errorf("release pair directory must not be a symlink")
+		return nil, nil, unsafePathError{fmt.Errorf("release pair directory must not be a symlink")}
 	}
 	workRoot, err := os.OpenRoot(checkedWork)
 	if err != nil {
@@ -188,7 +201,7 @@ func readPredecessorPair(work, rel string) ([]byte, []byte, error) {
 		return nil, nil, hide("inspect release inputs", err)
 	}
 	if !info.IsDir() {
-		return nil, nil, fmt.Errorf("release inputs is not a directory")
+		return nil, nil, unsafePathError{fmt.Errorf("release inputs is not a directory")}
 	}
 	inputsRoot, err := workRoot.OpenRoot("release-inputs")
 	if err != nil {
@@ -203,7 +216,7 @@ func readPredecessorPair(work, rel string) ([]byte, []byte, error) {
 		return nil, nil, hide("inspect release pair", err)
 	}
 	if !info.IsDir() {
-		return nil, nil, fmt.Errorf("release pair is not a directory")
+		return nil, nil, unsafePathError{fmt.Errorf("release pair is not a directory")}
 	}
 	pairRoot, err := inputsRoot.OpenRoot(pairName)
 	if err != nil {
@@ -259,7 +272,7 @@ func readPairFile(root *os.Root, name string, limit int64, label string) ([]byte
 		return nil, hide("inspect "+label, err)
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
-		return nil, fmt.Errorf("%s must not be a symlink", label)
+		return nil, unsafePathError{fmt.Errorf("%s must not be a symlink", label)}
 	}
 	f, err := root.OpenFile(name, os.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW, 0)
 	if err != nil {
@@ -271,7 +284,7 @@ func readPairFile(root *os.Root, name string, limit int64, label string) ([]byte
 		return nil, hide("stat "+label, err)
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is not a regular file", label)
+		return nil, unsafePathError{fmt.Errorf("%s is not a regular file", label)}
 	}
 	if info.Size() > limit {
 		return nil, fmt.Errorf("%s exceeds size limit", label)

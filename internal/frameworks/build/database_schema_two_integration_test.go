@@ -41,17 +41,22 @@ func pgClient(program, env string) string {
 
 const signerDumpScript = `import sys
 sys.path.insert(0,sys.argv[1])
+from decimal import Decimal
 from frameworks_dump import check_dump
+from frameworks_recipes import parse
 try:
-    check_dump(sys.argv[2], int(sys.argv[3]))
+    check_dump(sys.argv[2], int(sys.argv[3]), parse(sys.stdin.buffer.read(), parse_float=Decimal))
     print('ok')
 except ValueError as error:
     print(error)
 `
 
-func signerDumpCheck(t *testing.T, deploy, dump string, version int) string {
+func signerDumpCheck(t *testing.T, deploy, dump string, version int, retrieval map[string]any) string {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "python3", "-I", "-B", "-c", signerDumpScript, deploy, dump, strconv.Itoa(version))
+	raw, err := json.Marshal(retrieval)
+	require.NoError(t, err)
+	cmd.Stdin = bytes.NewReader(raw)
 	cmd.Env = append(os.Environ(), "CORPUS_PG_RESTORE="+pgClient("pg_restore", "CORPUS_PG_RESTORE"))
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -74,10 +79,11 @@ func TestCorrectedOCRBuild_WritesTheAppliedSchemaAndSigns(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
 			base, source, _, opts, _ := correctedOCRRun(t, tc.decision)
+			_, opener := inventedCalibration(t)
 			conn := frameworkDB(t)
 			request := DatabaseRequest{RunID: "invented", WorkDir: os.Getenv("FRAMEWORKS_WORK_DIR"), Rel: "20990101"}
 			for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed", "build"} {
-				require.NoError(t, runStep(ctx, base, step, request, source, &bytes.Buffer{}, fakeEmbedder{}, dumpingDatabase{conn: conn}, opts), step)
+				require.NoError(t, testRunStep(ctx, base, step, request, source, &bytes.Buffer{}, fakeEmbedder{}, dumpingDatabase{conn: conn}, opts, opener), step)
 			}
 			var rowVersion int
 			var constraint string
@@ -105,8 +111,10 @@ func TestCorrectedOCRBuild_WritesTheAppliedSchemaAndSigns(t *testing.T) {
 				if version == buildSchemaVersion {
 					want = "ok"
 				}
-				require.Equal(t, want, signerDumpCheck(t, deploy, dump, version), "signed as schema %d", version)
+				require.Equal(t, want, signerDumpCheck(t, deploy, dump, version, m.RetrievalRecipe), "signed as schema %d", version)
 			}
+			m.RetrievalRecipe["dense_depth"] = 49
+			require.Contains(t, signerDumpCheck(t, deploy, dump, buildSchemaVersion, m.RetrievalRecipe), "dump retrieval recipe")
 		})
 	}
 }

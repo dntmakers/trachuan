@@ -8,8 +8,8 @@ from frameworks_cli import guarded
 from frameworks_manifest import document
 from frameworks_paths import private_directory, release_directory, source_file
 from frameworks_previous import require_active
-from frameworks_release import BUCKET, object_key, release_id
-from frameworks_verified import verified_release
+from frameworks_release import BUCKET, object_key, release_id, require_signable_retrieval
+from frameworks_verified import row_sha256, verified_release
 from object_store import s3_endpoint
 from repositories import require_listed, write_repository
 from upload_lock import lock_fds, upload_lock
@@ -52,6 +52,11 @@ def s3_command(endpoint):
 
 def upload(rel, base, paths, facts, endpoint, repository):
     require_listed(repository)
+    require_signable_retrieval(facts.retrieval_recipe)
+    if facts.dump_recipes_plain is not True:
+        raise ValueError('frameworks dump recipe numbers are not plain')
+    if facts.dump_projection_sha256 != row_sha256(facts.row):
+        raise ValueError('frameworks release row differs from verified dump')
     from local_verifier import local_verifier
     verifier = local_verifier(os.environ.get('CORPUS_BIN', ''), 'frameworks')
     os.umask(0o077)
@@ -79,12 +84,17 @@ def run(rel, dry_run, repository):
     endpoint = s3_endpoint()
     base = release_directory(rel)
     paths = {name: source_file(base, relative) for name, relative in SOURCES.items()}
-    facts = verified_release(rel, paths)
-    document(repository, '0' * 40, 1, rel, facts)
-    if dry_run:
-        print_plan(rel, facts.report_sha256, repository)
-    else:
-        upload(rel, base, paths, facts, endpoint, repository)
+    with verified_release(rel, paths) as (facts, held):
+        require_signable_retrieval(facts.retrieval_recipe)
+        if facts.dump_recipes_plain is not True:
+            raise ValueError('frameworks dump recipe numbers are not plain')
+        if facts.dump_projection_sha256 != row_sha256(facts.row):
+            raise ValueError('frameworks release row differs from verified dump')
+        document(repository, '0' * 40, 1, rel, facts)
+        if dry_run:
+            print_plan(rel, facts.report_sha256, repository)
+        else:
+            upload(rel, base, held, facts, endpoint, repository)
 
 
 def main():

@@ -4,6 +4,7 @@ package evaluate
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -26,6 +27,9 @@ func cisAccessFixture(t *testing.T) (*pgx.Conn, EvaluationRequest) {
 			bindings = append(bindings, steprecipe.BindingFor(id, entry))
 		}
 		recipe := steprecipe.NewParseRecipe(bindings, strings.Repeat("a", 64))
+		rawStep, marshalErr := json.Marshal(recipe)
+		require.NoError(t, marshalErr)
+		req.StepRecipes["parse"] = rawStep
 		req.RecipeHashes["parse"] = build.RecipeSHA256(recipe)
 		_, err := conn.Exec(ctx, `INSERT INTO framework(id,code,name,publisher,aliases) VALUES(6,'cisbenchawsfoundations','Invented Other Benchmark','Invented',ARRAY['Invented Other Benchmark'])`)
 		require.NoError(t, err)

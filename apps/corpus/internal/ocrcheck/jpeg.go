@@ -34,7 +34,7 @@ func (p PopplerRenderer) RenderJPEGDPI(ctx context.Context, pdf []byte, pages, d
 	}
 	ctx, cancel := context.WithTimeout(ctx, jpegRenderTimeout(pages))
 	defer cancel()
-	dir, err := os.MkdirTemp("", "trachuan-ocr-jpeg-")
+	dir, err := os.MkdirTemp(p.TempDir, "trachuan-ocr-jpeg-")
 	if err != nil {
 		return nil, nil, renderFailed
 	}

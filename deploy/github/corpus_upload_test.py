@@ -281,6 +281,24 @@ class CorpusUploadTest(unittest.TestCase):
         self.assertEqual((self.remote / 'report.json').read_bytes(), external.read_bytes())
         self.assertEqual(self.dispatched()['report_sha256'], support.digest(external.read_bytes()))
 
+    def test_symlinked_artifacts_are_refused_before_clients_in_both_modes(self):
+        support.save_fixture(self.build, self.row, self.report)
+        for name in ('corpus.dump', 'report.json', 'release.json', 'MANIFEST.sha256', 'build.json', *SIDECARS):
+            source = self.build / name
+            moved = self.path / name
+            source.rename(moved)
+            source.symlink_to(moved)
+            for flags in [('--dry-run',), ()]:
+                with self.subTest(name=name, flags=flags):
+                    self.log.unlink(missing_ok=True)
+                    result = self.run_upload(*flags)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertNotIn('Traceback', result.stderr)
+                    self.assertNotIn('Upload and verify', result.stdout)
+                    self.assertEqual(self.calls(), [])
+            source.unlink()
+            moved.rename(source)
+
     def test_dry_run_validates_locally_and_never_calls_clients(self):
         result = self.run_upload('--dry-run')
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -566,6 +584,36 @@ class CorpusUploadTest(unittest.TestCase):
     def extend(self, path):
         path.write_bytes(path.read_bytes() + b' ')
 
+    def test_changed_later_dump_part_never_reaches_storage(self):
+        boundary = 64 * 1024**2
+        dump = self.build / 'corpus.dump'
+        with dump.open('wb') as stream:
+            stream.seek(boundary)
+            stream.write(b'later')
+        self.report['dump_sha256'] = support.digest(dump.read_bytes())
+        report, _ = self.decision_release()
+        received = []
+
+        def client(command, args):
+            if args[0] == 'list-objects-v2':
+                return 0
+            if args[0] == 'create-multipart-upload':
+                return {'UploadId': 'synthetic'}
+            if args[0] == 'upload-part':
+                body = Path(args[args.index('--body') + 1])
+                received.append(body.stat().st_size)
+                if len(received) == 1:
+                    with dump.open('r+b') as stream:
+                        stream.seek(boundary)
+                        stream.write(b'!')
+                return {'ETag': 'part'}
+            self.assertEqual(args[0], 'abort-multipart-upload')
+
+        with patch('corpus_upload.aws_call', client), self.assertRaisesRegex(ValueError, 'corpus.dump'):
+            self.upload_in_process(report)
+        self.assertEqual(received, [boundary])
+        self.assertFalse(any(call['name'] == 'gh' for call in self.calls()))
+
     def test_json_files_changed_after_validation_upload_their_validated_bytes(self):
         for name in ('report.json', 'release.json'):
             with self.subTest(name=name):
@@ -591,6 +639,29 @@ class CorpusUploadTest(unittest.TestCase):
                     self.upload_in_process(report, after_validation=lambda: self.flip(paths[name]))
                 self.assertFalse((self.remote / name).exists())
                 self.assertFalse(any(call['name'] == 'gh' for call in self.calls()))
+
+    def test_saved_report_stays_private_with_umask_022(self):
+        report, _ = self.decision_release()
+        saved = self.build / 'report.json'
+        saved.chmod(0o600)
+        previous = os.umask(0o022)
+        try:
+            self.upload_in_process(report)
+        finally:
+            os.umask(previous)
+        self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(saved.read_bytes(), report.read_bytes())
+
+    def test_report_sync_failure_preserves_previous_file_and_stops_dispatch(self):
+        report, _ = self.decision_release()
+        saved = self.build / 'report.json'
+        saved.write_bytes(b'previous')
+        before = set(self.build.iterdir())
+        with patch('corpus_upload.os.fsync', side_effect=OSError('sync failed')), self.assertRaisesRegex(OSError, 'sync failed'):
+            self.upload_in_process(report)
+        self.assertEqual(saved.read_bytes(), b'previous')
+        self.assertEqual(set(self.build.iterdir()), before)
+        self.assertFalse(any(call['name'] == 'gh' for call in self.calls()))
 
     def test_files_changed_after_upload_leave_the_dispatched_hashes_on_the_uploaded_objects(self):
         report, paths = self.decision_release()
@@ -662,6 +733,8 @@ class CorpusUploadTest(unittest.TestCase):
                 manifest['report']['sha256'] = digest(data)
                 path.write_bytes(canonical(manifest))
             save_fixture(self.build, self.row, self.report)
+            self.env.update(REPORT_SHA256=digest((self.build / 'report.json').read_bytes()),
+                            RELEASE_SHA256=digest((self.build / 'release.json').read_bytes()))
             commands = [self.upload_command(),
                         ['python3', str(self.repo_tool('corpus_manifest.py')), 'create', 'vn', '20990102_1',
                          str(self.build), str(self.build / 'report.json')]]
@@ -673,7 +746,15 @@ class CorpusUploadTest(unittest.TestCase):
                     self.assertFalse(any('put-object' in call['args'] or call['name'] == 'gh' for call in self.calls()))
 
     def test_signing_cli_checks_previous_before_creating_manifest(self):
-        self.env.update(GITHUB_REF='refs/heads/main', GITHUB_SHA=support.git(self.script.parents[1], 'rev-parse', 'HEAD').decode().strip(), GITHUB_RUN_NUMBER='10', GITHUB_REPOSITORY='dannyota/trachuan')
+        from manifest import canonical
+        row = json.loads((self.build / 'release.json').read_bytes())
+        projection = dict(country=row['country'], rel=row['rel'], schema_version=row['schema_version'],
+                          recipes={name: row[name + '_recipe'] for name in ('dense', 'chunk', 'lexical', 'retrieval')})
+        self.env.update(VERIFIED_DUMP_SHA256=support.digest((self.build / 'corpus.dump').read_bytes()),
+                        VERIFIED_ROW_SHA256=support.digest(canonical(projection)), VERIFIED_RECIPES_PLAIN='1')
+        self.env.update(GITHUB_REF='refs/heads/main', GITHUB_SHA=support.git(self.script.parents[1], 'rev-parse', 'HEAD').decode().strip(), GITHUB_RUN_NUMBER='10', GITHUB_REPOSITORY='dannyota/trachuan',
+                        REPORT_SHA256=support.digest((self.build / 'report.json').read_bytes()),
+                        RELEASE_SHA256=support.digest((self.build / 'release.json').read_bytes()))
         command = ['python3', str(self.repo_tool('corpus_manifest.py')), 'create', 'vn', '20990102_1',
                    str(self.build), str(self.build / 'report.json')]
         result = subprocess.run(command, env=self.env, capture_output=True, text=True)
@@ -683,6 +764,8 @@ class CorpusUploadTest(unittest.TestCase):
         manifest.unlink()
         self.report['previous_diff']['previous']['report_sha256'] = '0' * 64
         save_fixture(self.build, self.row, self.report)
+        self.env.update(REPORT_SHA256=support.digest((self.build / 'report.json').read_bytes()),
+                        RELEASE_SHA256=support.digest((self.build / 'release.json').read_bytes()))
         result = subprocess.run(command, env=self.env, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(manifest.exists())

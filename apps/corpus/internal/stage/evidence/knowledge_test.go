@@ -16,7 +16,7 @@ const otherHash = "sha256:000000000000000000000000000000000000000000000000000000
 
 func (f *fixture) buildWithKnowledge(body string) {
 	f.t.Helper()
-	f.build = f.publish("build", bareSHA256([]byte(body)), map[string]string{"build.json": "{}", knowledgeFile: body})
+	f.build = f.publish("build", bareSHA256([]byte(body)), map[string]string{"build.json": buildRecipeFixture(f.t, "{}"), knowledgeFile: body})
 	f.report["build_artifact_sha256"] = f.build.SHA256
 	f.sync()
 }

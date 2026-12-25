@@ -62,19 +62,9 @@ func releaseVersions(reg *registry.Registry) []registry.Framework {
 	return versions
 }
 
-func snapshotWithCapture(ctx context.Context, dir, sourceDir, work string, table parse.Table, stage *stagedOutputs, pair recipePair, capture OCRCapture, count func(context.Context, []byte) (int, error)) (map[string]*string, error) {
-	data, err := readFile("sources/frameworks.yaml")
-	if err != nil {
-		return nil, err
-	}
-	return snapshotWithRegistry(ctx, dir, sourceDir, work, table, stage, pair, capture, count, data)
-}
-
-func snapshotWithRegistry(ctx context.Context, dir, sourceDir, work string, table parse.Table, stage *stagedOutputs, pair recipePair, capture OCRCapture, count func(context.Context, []byte) (int, error), data []byte) (map[string]*string, error) {
-	return snapshotWithPredecessor(ctx, dir, sourceDir, work, "", table, stage, pair, capture, count, data, nil, false, nil, lawRunOptions{})
-}
-
-func snapshotWithPredecessor(ctx context.Context, dir, sourceDir, work, currentRel string, table parse.Table, stage *stagedOutputs, pair recipePair, capture OCRCapture, count func(context.Context, []byte) (int, error), data []byte, verify predecessorVerifier, skipPredecessor bool, lawSelections []lawinput.Selection, lawOpts lawRunOptions) (map[string]*string, error) {
+func snapshotWithConfig(ctx context.Context, dir string, cfg Config, currentRel string, table parse.Table, stage *stagedOutputs, pair recipePair, capture OCRCapture, count func(context.Context, []byte) (int, error), data []byte, verify predecessorVerifier, skipPredecessor bool, lawSelections []lawinput.Selection, lawOpts lawRunOptions) (map[string]*string, error) {
+	sourceDir := cfg.SourceDir
+	work := cfg.WorkDir
 	selection := steprecipe.OCRSelection(pair.snapshot)
 	reg, err := parseSnapshotRegistry(data, table, selection != 0)
 	if err != nil {
@@ -97,7 +87,7 @@ func snapshotWithPredecessor(ctx context.Context, dir, sourceDir, work, currentR
 				return nil, err
 			}
 		}
-		lawInputs, err = prepareLawInputs(ctx, work, lawSelections, lawOpts)
+		lawInputs, err = prepareLawInputs(ctx, cfg, lawSelections, lawOpts)
 		if err != nil {
 			return nil, err
 		}
@@ -119,9 +109,6 @@ func snapshotWithPredecessor(ctx context.Context, dir, sourceDir, work, currentR
 			if readErr != nil {
 				return nil, readErr
 			}
-			if err = os.Setenv("FRAMEWORKS_SOURCE_DIR", sourceDir); err != nil {
-				return nil, hide("set source directory", err)
-			}
 			original := file.Path
 			source, readErr := reg.ReadResolvedAt(sourceDir, file, name, table)
 			if readErr != nil {
@@ -132,7 +119,7 @@ func snapshotWithPredecessor(ctx context.Context, dir, sourceDir, work, currentR
 			}
 		}
 	}
-	if err = snapshotPublicFloors(dir, stage); err != nil {
+	if err = snapshotPublicFloors(dir, cfg.FloorsPath, stage); err != nil {
 		return nil, err
 	}
 	var waivers, approvals []byte
@@ -145,7 +132,7 @@ func snapshotWithPredecessor(ctx context.Context, dir, sourceDir, work, currentR
 			return nil, err
 		}
 		if checked != name {
-			return nil, fmt.Errorf("private input must not be a symlink")
+			return nil, unsafePathError{fmt.Errorf("private input must not be a symlink")}
 		}
 		info, err := root.Lstat(checked)
 		if errors.Is(err, fs.ErrNotExist) {
@@ -155,7 +142,7 @@ func snapshotWithPredecessor(ctx context.Context, dir, sourceDir, work, currentR
 			return nil, hide("inspect private input", err)
 		}
 		if !info.Mode().IsRegular() {
-			return nil, fmt.Errorf("private input is not a regular file")
+			return nil, unsafePathError{fmt.Errorf("private input is not a regular file")}
 		}
 		var privateData []byte
 		var readErr error
@@ -197,6 +184,9 @@ func snapshotWithPredecessor(ctx context.Context, dir, sourceDir, work, currentR
 	if inputErr != nil {
 		return nil, inputErr
 	}
+	if goldenErr := freezePreviousGolden(work, dir, stage, predecessor, inputs); goldenErr != nil {
+		return nil, goldenErr
+	}
 	if pair.snapshot == 4 && stage != nil {
 		if addErr := addFrozenLawInputs(dir, inputs, stage.lawReleases); addErr != nil {
 			return nil, addErr
@@ -220,7 +210,7 @@ func checkedSourceFile(source, name string) (string, error) {
 	}
 	path = filepath.Join(parent, filepath.Base(path))
 	if !contained(path, source) {
-		return "", fmt.Errorf("source file outside source directory")
+		return "", unsafePathError{fmt.Errorf("source file outside source directory")}
 	}
 	name, err = filepath.Rel(source, path)
 	if err != nil {
@@ -320,8 +310,11 @@ func optionalPrivateInputs(version int) []string {
 	return names
 }
 
-func snapshotPublicFloors(dir string, stage *stagedOutputs) error {
-	raw, err := optionalArtifact("sources/frameworks-floors.yaml")
+func snapshotPublicFloors(dir, floorsPath string, stage *stagedOutputs) error {
+	if floorsPath == "" {
+		return nil
+	}
+	raw, err := optionalArtifact(floorsPath)
 	if err != nil {
 		return err
 	}

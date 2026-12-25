@@ -1,3 +1,5 @@
+from contextlib import nullcontext
+from decimal import InvalidOperation
 import os
 import re
 import selectors
@@ -5,6 +7,15 @@ from pathlib import Path
 import shutil
 import subprocess
 import time
+
+from recipe_numbers import integer, parse_float
+from recipe_spelling import recipe_json
+from frameworks_recipe_shapes import check_recipe_shapes
+from frameworks_recipes import parse
+from frameworks_release import check_retrieval, same_json
+from frameworks_release_projection import projection_sha256, release_projection, row_projection
+from frameworks_steps import check_steps
+from manifest import canonical
 
 LIMIT = 16 * 1024**2
 TIMEOUT = 600
@@ -55,17 +66,14 @@ def collect(process, clock=time.monotonic, selector=selectors.DefaultSelector):
 
 
 def run(args, dump=None):
-    if dump is not None:
-        try:
-            path = Path(dump).resolve(strict=True)
-        except OSError:
-            raise ValueError('invalid frameworks dump') from None
-        if not path.is_file():
+    if isinstance(dump, (str, os.PathLike)):
+        dump = Path(dump)
+        if not dump.is_file():
             raise ValueError('invalid frameworks dump')
-        args = [*args, str(path)]
     try:
-        process = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                   env=environment())
+        with dump.open('rb') if dump is not None else nullcontext(subprocess.DEVNULL) as source:
+            process = subprocess.Popen(args, stdin=source, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                       env=environment())
     except OSError:
         raise ValueError('pg_restore 18 or newer is required') from None
     try:
@@ -115,25 +123,110 @@ def schema_facts(script):
     return sorted(found)
 
 
-def row_version(script):
+def copy_text(raw):
+    if raw == r'\N':
+        raise ValueError('null frameworks dump value')
+    escapes = {'\\': '\\', 'b': '\b', 'f': '\f', 'n': '\n', 'r': '\r', 't': '\t', 'v': '\v'}
+    result = []
+    index = 0
+    while index < len(raw):
+        if raw[index] != '\\':
+            result.append(raw[index])
+            index += 1
+            continue
+        index += 1
+        if index >= len(raw) or raw[index] not in escapes:
+            raise ValueError('invalid frameworks dump escape')
+        result.append(escapes[raw[index]])
+        index += 1
+    return ''.join(result)
+
+
+def check_row(script, version, retrieval, expected_row=None):
     copies = re.findall(r'^COPY public\.release \(([a-z_, ]+)\) FROM stdin;\n(.*?)\n\\\.$', script, re.M | re.S)
     if len(copies) != 1:
         raise ValueError('frameworks dump release row differs from release schema version')
     columns, rows = copies[0][0].split(', '), copies[0][1].split('\n')
+    if columns.count('retrieval_recipe') != 1:
+        raise ValueError('frameworks dump retrieval recipe differs from release row')
     values = rows[0].split('\t')
-    if len(rows) != 1 or columns.count('schema_version') != 1 or len(values) != len(columns):
+    required = ('singleton', 'kind', 'rel', 'schema_version', 'version_count', 'control_count')
+    if len(rows) != 1 or any(columns.count(field) != 1 for field in required) or len(values) != len(columns):
+        raise ValueError('frameworks dump release row differs from release schema version')
+    if values[columns.index('singleton')] != 't':
         raise ValueError('frameworks dump release row differs from release schema version')
     value = values[columns.index('schema_version')]
-    if not re.fullmatch(r'[1-9][0-9]{0,8}', value):
+    if value != str(version):
         raise ValueError('frameworks dump release row differs from release schema version')
-    return int(value)
+    try:
+        kind = copy_text(values[columns.index('kind')])
+        rel = copy_text(values[columns.index('rel')])
+        raw_counts = [values[columns.index(name)] for name in ('version_count', 'control_count')]
+        if any(re.fullmatch(r'[0-9]{1,19}', count) is None for count in raw_counts):
+            raise ValueError('invalid count')
+        counts = [int(count) for count in raw_counts]
+        if any(not integer(count) or count < 0 for count in counts):
+            raise ValueError('invalid count')
+    except ValueError:
+        raise ValueError('frameworks dump release row differs from release schema version') from None
+    steps, plain = {}, True
+    for name in ('snapshot', 'parse', 'relate', 'chunk', 'embed'):
+        column = name + '_recipe'
+        if columns.count(column) != 1:
+            raise ValueError('frameworks dump step recipe fields missing')
+        raw = values[columns.index(column)]
+        try:
+            decoded = copy_text(raw)
+            plain = recipe_json(decoded, name) and plain
+            steps[name] = parse(decoded.encode(), parse_float=parse_float)
+        except (ValueError, InvalidOperation):
+            raise ValueError('invalid frameworks dump step recipe') from None
+    try:
+        check_steps(steps)
+    except ValueError:
+        raise ValueError('invalid frameworks dump step recipe') from None
+    if expected_row is not None:
+        expected_steps = {name: expected_row[name + '_recipe'] for name in ('snapshot', 'parse', 'relate', 'chunk', 'embed')}
+        expected = parse(canonical(expected_steps), parse_float=parse_float)
+        if not same_json(steps, expected):
+            raise ValueError('frameworks dump step recipe differs from release row')
+    message = 'frameworks dump retrieval recipe differs from release row'
+    recipes, exact_recipes, raw_recipes = {}, {}, {}
+    for name in ('dense', 'chunk', 'lexical', 'retrieval'):
+        column = name + '_recipe'
+        if columns.count(column) != 1:
+            raise ValueError(message if name == 'retrieval' else 'frameworks dump recipe fields missing')
+        raw = values[columns.index(column)]
+        try:
+            decoded = copy_text(raw)
+            plain = recipe_json(decoded, name) and plain
+            raw_recipes[name] = decoded
+            exact_recipes[name] = parse(decoded.encode(), parse_float=parse_float)
+        except (ValueError, InvalidOperation):
+            raise ValueError(message if name == 'retrieval' else 'invalid frameworks dump recipe') from None
+    try:
+        check_recipe_shapes(exact_recipes)
+        check_retrieval(exact_recipes['retrieval'], retrieval['version'], True)
+    except ValueError:
+        raise ValueError(message) from None
+    if not same_json(exact_recipes['retrieval'], retrieval):
+        raise ValueError(message)
+    if expected_row is not None:
+        actual = release_projection(kind, rel, version, counts[0], counts[1], exact_recipes)
+        expected = parse(canonical(row_projection(expected_row)), parse_float=parse_float)
+        if not same_json(actual, expected):
+            raise ValueError('frameworks dump release row differs from export')
+    if not plain:
+        return None, False
+    recipes = {name: parse(raw.encode()) for name, raw in raw_recipes.items()}
+    projection = release_projection(kind, rel, version, counts[0], counts[1], recipes)
+    return projection_sha256(projection), True
 
 
-def check_dump(path, version):
+def check_dump(path, version, retrieval, expected_row=None):
     if type(version) is not int or version not in FACTS:
         raise ValueError('unsupported frameworks schema version')
     restore = program()
     if schema_facts(run([restore, '--schema-only', '--file=-'], path)) != FACTS[version]:
         raise ValueError('frameworks dump schema differs from release schema version')
-    if row_version(run([restore, '--data-only', '--table=release', '--file=-'], path)) != version:
-        raise ValueError('frameworks dump release row differs from release schema version')
+    return check_row(run([restore, '--data-only', '--table=release', '--file=-'], path), version, retrieval, expected_row)

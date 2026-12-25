@@ -5,11 +5,21 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/builderurl"
 	"github.com/jackc/pgx/v5"
 )
 
+func canonicalFixture(t *testing.T, raw string) string {
+	t.Helper()
+	canonical, err := builderurl.Canonical(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return canonical
+}
+
 func TestLocalBuilderConfig_AcceptsUnixSocket(t *testing.T) {
-	endpoint, err := localBuilderConfig(context.Background(), "postgres://corpus_builder@/postgres?host=/var/run/postgresql&sslmode=disable")
+	endpoint, err := localBuilderConfig(context.Background(), canonicalFixture(t, "postgres://corpus_builder:secret@/postgres?host=/var/run/postgresql&port=5432&sslmode=disable"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -19,7 +29,7 @@ func TestLocalBuilderConfig_AcceptsUnixSocket(t *testing.T) {
 }
 
 func TestLocalBuilderConfig_PinsResolvedLoopback(t *testing.T) {
-	endpoint, err := localBuilderConfig(context.Background(), "postgres://corpus_builder@localhost/postgres?sslmode=disable")
+	endpoint, err := localBuilderConfig(context.Background(), canonicalFixture(t, "postgres://corpus_builder:secret@localhost:5432/postgres?sslmode=disable"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +51,7 @@ func TestLocalBuilderConfig_PinsResolvedLoopback(t *testing.T) {
 
 func TestLocalBuilderConfig_RejectsRemoteCandidates(t *testing.T) {
 	for _, raw := range []string{
-		"postgres://corpus_builder@192.0.2.25/postgres?sslmode=disable",
+		canonicalFixture(t, "postgres://corpus_builder:secret@192.0.2.25:5432/postgres?sslmode=disable"),
 		"postgres://corpus_builder@127.0.0.1,192.0.2.25/postgres?sslmode=disable",
 	} {
 		if _, err := pgx.ParseConfig(raw); err != nil {
@@ -75,6 +85,16 @@ func TestBuilderRole_RejectsIncorrectAttributes(t *testing.T) {
 		if role.valid("corpus_builder") {
 			t.Errorf("invalid role accepted: %+v", role)
 		}
+	}
+}
+
+func TestFreeze_RejectsInadmissibleRecipeBeforeIO(t *testing.T) {
+	valid := []byte(`{"value":1}`)
+	bad := []byte(`{"value":1.` + strings.Repeat("0", 400) + `}`)
+	r := Release{Country: "vn", Rel: "20990101", ManifestSHA256: strings.Repeat("a", 64), DumpSHA256: strings.Repeat("b", 64), DumpPath: "/not-present", DumpSize: 1, SchemaVersion: 9, DumpObject: "vn/20990101/corpus.dump", Extensions: map[string]string{"vector": "1", "ltree": "1"}, Recipes: Recipes{Dense: bad, Chunk: valid, Lexical: valid, Retrieval: valid}}
+	_, err := Freeze(context.Background(), r, nil, Config{BuilderURL: "postgres://invalid", BuilderRole: "builder", Template: "template", PgRestore: "invalid"})
+	if err == nil || !strings.Contains(err.Error(), "invalid verified release recipes") {
+		t.Fatalf("inexact recipe was not rejected before IO: %v", err)
 	}
 }
 

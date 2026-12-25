@@ -22,11 +22,19 @@ func nativeSandbox(t *testing.T) *PopplerRenderer {
 	if _, err := discoverTools(runtime.GOOS, exec.LookPath, os.Stat); err != nil {
 		t.Skip("native sandbox or trusted Poppler tools unavailable: " + err.Error())
 	}
+	info, err := exec.LookPath("pdfinfo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raster, err := exec.LookPath("pdftoppm")
+	if err != nil {
+		t.Fatal(err)
+	}
 	dir := nativeScratch(t)
 	if _, err := runCommand(context.Background(), dir, sandboxExecutable, []string{"-p", "(version 1)(allow default)", "/usr/bin/true"}, io.Discard); err != nil {
 		t.Skip("execution environment refuses sandbox-exec initialization")
 	}
-	r := &PopplerRenderer{}
+	r := &PopplerRenderer{TempDir: dir, PDFInfoPath: info, PDFToPPMPath: raster}
 	if err := r.Preflight(context.Background()); err != nil {
 		t.Fatal("native renderer sandbox preflight failed: " + err.Error())
 	}

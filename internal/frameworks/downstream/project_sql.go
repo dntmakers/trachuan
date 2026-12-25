@@ -3,9 +3,6 @@ package downstream
 const requiredSchemaVersion = 2
 
 const (
-	releaseCheckSQL = `SELECT singleton, kind, rel, schema_version, versions_sealed
-FROM public.release`
-
 	lawBasisSQL = `SELECT b.country, b.rel
 FROM public.mapping_law_basis b
 WHERE EXISTS (

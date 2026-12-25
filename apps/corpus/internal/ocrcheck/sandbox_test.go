@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -35,11 +36,59 @@ func TestRenderer_RejectsShadowedToolBeforeAttempts(t *testing.T) {
 		}
 	}
 	t.Setenv("PATH", dir)
+	info, err := exec.LookPath("pdfinfo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raster, err := exec.LookPath("pdftoppm")
+	if err != nil {
+		t.Fatal(err)
+	}
 	r, repo, _, docs := fixture(t)
-	r.Renderer = nil
-	_, err := r.Run(context.Background(), docs, options())
+	r.Renderer = &PopplerRenderer{PDFInfoPath: info, PDFToPPMPath: raster}
+	_, err = r.Run(context.Background(), docs, options())
 	if err == nil || !strings.Contains(err.Error(), "configuration") || len(repo.attempts) != 0 {
 		t.Fatalf("shadowed tool accepted: error=%v attempts=%d", err, len(repo.attempts))
+	}
+}
+
+func TestCheck_NilRendererIsConfigurationError(t *testing.T) {
+	for _, direct := range []bool{false, true} {
+		r, repo, _, docs := fixture(t)
+		r.Renderer, r.JPEGRenderer = nil, nil
+		o := options()
+		if direct {
+			o.CheckVersion = 3
+		}
+		_, err := r.Run(context.Background(), docs, o)
+		if err == nil || !strings.Contains(err.Error(), "renderer is not configured") || len(repo.attempts) != 0 {
+			t.Fatalf("nil renderer accepted or unexplained: direct=%v err=%v attempts=%d", direct, err, len(repo.attempts))
+		}
+	}
+}
+
+func TestDiscoverTools_RefusesPathHitOutsideTrustedDirectoriesEvenWhenItSymlinksIntoACellar(t *testing.T) {
+	real, err := exec.LookPath("pdfinfo")
+	if err != nil {
+		t.Skip("pdfinfo unavailable")
+	}
+	real, err = filepath.EvalSymlinks(real)
+	if err != nil || !strings.HasPrefix(real, "/opt/homebrew/Cellar/") && !strings.HasPrefix(real, "/usr/local/Cellar/") {
+		t.Skip("pdfinfo is not in a Homebrew Cellar")
+	}
+	link := filepath.Join(t.TempDir(), "pdfinfo")
+	if err = os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, hit := range []string{link, real} {
+		_, err = discoverTools("darwin", func(string) (string, error) { return hit, nil }, func(string) (os.FileInfo, error) { return executableInfo{info}, nil })
+		if err == nil || !strings.Contains(err.Error(), "configuration") {
+			t.Fatalf("PATH hit %s outside trusted directories accepted: %v", hit, err)
+		}
 	}
 }
 

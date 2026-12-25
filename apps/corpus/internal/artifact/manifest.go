@@ -15,6 +15,10 @@ import (
 const manifestName = "MANIFEST.sha256"
 
 func manifest(dir string) ([]byte, error) {
+	return manifestWithSizes(dir, nil)
+}
+
+func manifestWithSizes(dir string, sizes map[string]int64) ([]byte, error) {
 	info, err := os.Lstat(dir)
 	if err != nil {
 		return nil, fmt.Errorf("inspect artifact: %w", err)
@@ -55,13 +59,16 @@ func manifest(dir string) ([]byte, error) {
 			return openErr
 		}
 		h := sha256.New()
-		_, copyErr := io.Copy(h, f)
+		size, copyErr := io.Copy(h, f)
 		closeErr := f.Close()
 		if copyErr != nil {
 			return copyErr
 		}
 		if closeErr != nil {
 			return closeErr
+		}
+		if sizes != nil {
+			sizes[rel] = size
 		}
 		lines = append(lines, fmt.Sprintf("%x  %s\n", h.Sum(nil), rel))
 		return nil
@@ -80,27 +87,56 @@ func Verify(dir string) (string, error) {
 }
 
 func VerifyWithMembers(dir string) (string, map[string]string, error) {
+	hash, entries, _, err := verifyWithMemberSizes(dir, "", false)
+	return hash, entries, err
+}
+
+func VerifyWithMemberSizes(dir, manifestHash string) (string, map[string]string, map[string]int64, error) {
+	if manifestHash == "" {
+		return "", nil, nil, ErrManifestHashMismatch
+	}
+	return verifyWithMemberSizes(dir, manifestHash, true)
+}
+
+func verifyWithMemberSizes(dir, manifestHash string, trackSizes bool) (string, map[string]string, map[string]int64, error) {
 	info, err := os.Lstat(filepath.Join(dir, manifestName))
 	if err != nil {
-		return "", nil, fmt.Errorf("inspect manifest: %w", err)
+		return "", nil, nil, fmt.Errorf("inspect manifest: %w", err)
 	}
 	if !info.Mode().IsRegular() {
-		return "", nil, fmt.Errorf("manifest is not a regular file")
+		return "", nil, nil, fmt.Errorf("manifest is not a regular file")
 	}
 	data, err := os.ReadFile(filepath.Join(dir, manifestName))
 	if err != nil {
-		return "", nil, fmt.Errorf("read manifest: %w", err)
+		return "", nil, nil, fmt.Errorf("read manifest: %w", err)
 	}
-	actual, err := manifest(dir)
+	computedHash := fmt.Sprintf("%x", sha256.Sum256(data))
+	var entries map[string]string
+	if manifestHash != "" {
+		if computedHash != manifestHash {
+			return "", nil, nil, ErrManifestHashMismatch
+		}
+		entries, err = parseManifest(data)
+		if err != nil {
+			return "", nil, nil, err
+		}
+	}
+	var sizes map[string]int64
+	if trackSizes {
+		sizes = make(map[string]int64)
+	}
+	actual, err := manifestWithSizes(dir, sizes)
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	if !bytes.Equal(data, actual) {
-		return "", nil, fmt.Errorf("manifest does not match artifact files")
+		return "", nil, nil, fmt.Errorf("manifest does not match artifact files")
 	}
-	entries, err := parseManifest(data)
-	if err != nil {
-		return "", nil, err
+	if entries == nil {
+		entries, err = parseManifest(data)
+		if err != nil {
+			return "", nil, nil, err
+		}
 	}
-	return fmt.Sprintf("%x", sha256.Sum256(data)), entries, nil
+	return computedHash, entries, sizes, nil
 }

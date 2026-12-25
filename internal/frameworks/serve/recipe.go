@@ -1,74 +1,48 @@
 package serve
 
 import (
-	"bytes"
-	"encoding/hex"
-	"encoding/json"
-	"io"
 	"math"
+	"slices"
 
-	"danny.vn/trachuan/internal/retrieval"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
 
-type recipe struct {
-	Version      int                 `json:"version"`
-	Status       string              `json:"status"`
-	DenseDepth   int                 `json:"dense_depth"`
-	LexicalDepth int                 `json:"lexical_depth"`
-	RRF          retrieval.RRFRecipe `json:"rrf"`
-	Abstention   struct {
-		Statistic         string   `json:"statistic"`
-		Threshold         *float64 `json:"threshold"`
-		Status            string   `json:"status"`
-		CalibrationSHA256 string   `json:"calibration_sha256,omitempty"`
-	} `json:"abstention"`
-	Source struct {
-		Release           string `json:"release"`
-		RecipeVersion     int    `json:"recipe_version"`
-		CalibrationSHA256 string `json:"calibration_sha256"`
-	} `json:"source"`
+type recipe steprecipe.Retrieval
+
+func SupportedRetrievalRecipeVersions() []int { return steprecipe.SupportedRetrievalVersions() }
+
+func (e *Engine) ReleaseRecipeReady() bool {
+	return e.recipe.Version == 2 || e.recipe.Version == 4 && e.recipe.Status == "measured"
 }
 
-const retrievalRecipeVersion = 2
+func decodeRecipe(raw []byte, out *recipe) error {
+	decoded, err := steprecipe.DecodeRetrieval(raw)
+	if err != nil {
+		return ErrUnavailable
+	}
+	*out = recipe(decoded)
+	return nil
+}
 
-func SupportedRetrievalRecipeVersions() []int { return []int{retrievalRecipeVersion} }
-
-func decodeRecipe(raw []byte, out any) error {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if dec.Decode(out) != nil || dec.Decode(new(any)) != io.EOF {
+func (r recipe) validate() error {
+	if !steprecipe.ValidRetrieval(steprecipe.Retrieval(r)) {
 		return ErrUnavailable
 	}
 	return nil
 }
 
-func (r recipe) validate() error {
-	if r.Version != retrievalRecipeVersion || r.DenseDepth < 1 || r.DenseDepth > 200 || r.LexicalDepth < 1 || r.LexicalDepth > 100 || r.RRF.K < 1 || r.Abstention.Statistic != "first-hit-best-permitted-cosine" || r.Abstention.Threshold == nil || r.Source.Release == "" || r.Source.RecipeVersion != 3 {
-		return ErrUnavailable
+func (e *Engine) validateFamilies() error {
+	if e.recipe.Version != 4 {
+		return nil
 	}
-	switch r.Status {
-	case "placeholder":
-		if r.Abstention.Status != "bootstrap-from-law" || r.Abstention.CalibrationSHA256 != "" {
-			return ErrUnavailable
-		}
-	case "measured":
-		hash, err := hex.DecodeString(r.Abstention.CalibrationSHA256)
-		if r.Abstention.Status != "measured" || err != nil || len(hash) != 32 {
-			return ErrUnavailable
-		}
-	default:
-		return ErrUnavailable
-	}
-	hash, err := hex.DecodeString(r.Source.CalibrationSHA256)
-	if err != nil || len(hash) != 32 {
-		return ErrUnavailable
-	}
-	for _, value := range []float64{r.RRF.DenseWeight, r.RRF.LexicalWeight, r.RRF.RoutedLexicalWeight} {
-		if !finite(value) || value <= 0 {
-			return ErrUnavailable
+	var expected [][2]string
+	for _, v := range e.versions {
+		pair := [2]string{v.info.Code, steprecipe.RetrievalFamily(v.info.Code, v.cisBenchmark)}
+		if len(expected) == 0 || expected[len(expected)-1] != pair {
+			expected = append(expected, pair)
 		}
 	}
-	if threshold := *r.Abstention.Threshold; !finite(threshold) || threshold < -1 || threshold > 2 {
+	if !slices.Equal(expected, e.recipe.Families) {
 		return ErrUnavailable
 	}
 	return nil

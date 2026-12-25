@@ -2,7 +2,7 @@ package build
 
 import (
 	"crypto/sha256"
-	"encoding/json"
+
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +14,7 @@ import (
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"danny.vn/trachuan/internal/releaseverify"
 )
 
 func checkSnapshotTree(dir string) error {
@@ -26,7 +27,7 @@ func checkSnapshotTree(dir string) error {
 			return err
 		}
 		if !entry.Type().IsRegular() {
-			return fmt.Errorf("snapshot contains non-regular file")
+			return unsafePathError{fmt.Errorf("snapshot contains non-regular file")}
 		}
 		return nil
 	})
@@ -120,7 +121,7 @@ func (s *snapshotParseInputs) hash(name string, optional bool) (*string, error) 
 		return nil, hide("inspect artifact", err)
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("artifact is not a regular file")
+		return nil, unsafePathError{fmt.Errorf("artifact is not a regular file")}
 	}
 	if !exists {
 		return nil, fmt.Errorf("snapshot input changed")
@@ -146,7 +147,7 @@ func (s *snapshotParseInputs) hash(name string, optional bool) (*string, error) 
 		return nil, hide("stat artifact", err)
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("artifact is not a regular file")
+		return nil, unsafePathError{fmt.Errorf("artifact is not a regular file")}
 	}
 	sum := sha256.New()
 	if _, err = io.Copy(sum, file); err != nil {
@@ -232,6 +233,9 @@ func (result *snapshotParseInputs) loadParseInputs() error {
 func (s *snapshotParseInputs) artifactState() *runState {
 	if s.state == nil {
 		s.state = &runState{}
+		if s.registry != nil {
+			s.state.parserTable = s.registry.ParserTable
+		}
 	}
 	return s.state
 }
@@ -250,6 +254,19 @@ func snapshotInputsFrozen(frozen *snapshotParseInputs) (map[string]*string, erro
 	}
 	version := frozen.manifest.Recipe.Version
 	names := fixedSnapshotInputs(version)
+	if _, bound := frozen.outputs[runModeFile]; bound {
+		names = append(names, runModeFile)
+	}
+	if version == 4 && frozen.manifest.Inputs[previousGoldenInput] != nil {
+		_, prev, reportErr := readPreviousReportFrozen(frozen, "")
+		if reportErr != nil {
+			return nil, reportErr
+		}
+		if _, err = frozen.boundPreviousGolden(frozen.outputs["trachuan/golden.csv"], prev.CaseFileSHA256); err != nil {
+			return nil, err
+		}
+		names = append(names, previousGoldenInput)
+	}
 	for _, v := range releaseVersions(frozen.registry) {
 		for _, file := range v.Files {
 			names = append(names, "files/"+file.Path)
@@ -285,23 +302,11 @@ func validateFrozenSnapshot(frozen *snapshotParseInputs, expected recipe, inputs
 	if selection := steprecipe.OCRSelection(frozen.manifest.Recipe.Version); selection != 0 {
 		expected.Parameters["ocr_selection"] = selection
 	}
-	raw, err := json.Marshal(frozen.manifest.Recipe)
-	if err != nil || steprecipe.ValidateSnapshotRecipe(raw) != nil {
-		return fmt.Errorf("invalid snapshot recipe")
-	}
-	a, err := json.Marshal(expected)
-	if err != nil {
-		return hide("encode recipe", err)
-	}
-	b, err := json.Marshal(frozen.manifest.Recipe)
-	if err != nil {
-		return hide("encode recipe", err)
-	}
-	if !equalJSON(a, b) || !reflect.DeepEqual(inputs, frozen.manifest.Inputs) || !equalLawReleases(expectedLawReleases(frozen.manifest.Recipe.Version, frozen.manifest.LawReleases), frozen.manifest.LawReleases) {
+	if !sameRecipe(expected, frozen.manifest.Recipe) || !reflect.DeepEqual(inputs, frozen.manifest.Inputs) || !equalLawReleases(expectedLawReleases(frozen.manifest.Recipe.Version, frozen.manifest.LawReleases), frozen.manifest.LawReleases) {
 		return fmt.Errorf("inputs or recipe changed")
 	}
 	seen := map[string]bool{}
-	err = filepath.WalkDir(frozen.dir, func(path string, entry fs.DirEntry, walkErr error) error {
+	err := filepath.WalkDir(frozen.dir, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return hide("inspect outputs", walkErr)
 		}
@@ -333,4 +338,35 @@ func validateFrozenSnapshot(frozen *snapshotParseInputs, expected recipe, inputs
 		return fmt.Errorf("output validation failed")
 	}
 	return nil
+}
+
+func previousGolden(work, rel, expected string) ([]byte, error) {
+	if !releaseverify.ValidFrameworksRelease(rel) || !isLowerHex64(expected) {
+		return nil, fmt.Errorf("invalid previous golden identity")
+	}
+	checked, err := checkedDir(work)
+	if err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(checked)
+	if err != nil {
+		return nil, hide("open previous work directory", err)
+	}
+	defer func() { _ = root.Close() }()
+	name := filepath.Join(rel, "snapshot", "trachuan", "golden.csv")
+	present, err := inspectPrivateInput(root, checked, name)
+	if err != nil || !present {
+		return nil, err
+	}
+	raw, err := readPrivateInputFile(root, name, MaxPreviousReportBytes, "previous golden")
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, hide("read previous golden", err)
+	}
+	if digest(raw) != expected {
+		return nil, nil
+	}
+	return raw, nil
 }

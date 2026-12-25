@@ -16,6 +16,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/stage/build"
 	"danny.vn/trachuan/apps/corpus/internal/stage/releasechange"
 	"danny.vn/trachuan/apps/corpus/internal/store"
+	"danny.vn/trachuan/internal/builderurl"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -36,7 +37,7 @@ type Stage struct {
 	summary            func(*pgxpool.Pool) summarySource
 	members            func(context.Context, stage.Env, stage.Run) (members, error)
 	detectorReader     func() ([]detectorInput, error)
-	evalCheck          func(context.Context, stage.Env, stage.Run, stage.Item, artifact.Result) error
+	evalCheck          func(context.Context, stage.Env, stage.Run, stage.Item, artifact.Result) ([]byte, []byte, error)
 	schema3AfterMember func(string) error
 }
 
@@ -170,7 +171,7 @@ func (s *Stage) Process(ctx context.Context, env stage.Env, run stage.Run, item 
 	if err != nil {
 		return stage.Output{}, itemFailure(err)
 	}
-	m, err := s.loadMembers(ctx, env, run, inputs.buildDir)
+	m, err := s.loadMembers(ctx, env, run, inputs.buildRecord)
 	if err != nil {
 		return stage.Output{}, itemFailure(err)
 	}
@@ -211,10 +212,11 @@ func (s *Stage) runDetectors(ctx context.Context, env stage.Env, run stage.Run, 
 		}
 		ids = append(ids, id)
 	}
-	in := Inputs{Run: run, BuildDir: inputs.buildDir, BuildSHA256: inputs.build.SHA256, ReportPath: inputs.reportPath, Release: pool, ArtifactDir: lazyArtifactDirs(ctx, func() store.Querier { return s.querier(env) }, env, run), detectorReader: s.detectorReader}
+	in := Inputs{Run: run, BuildDir: inputs.buildDir, BuildSHA256: inputs.build.SHA256, Release: pool, ArtifactDir: lazyArtifactDirs(ctx, func() store.Querier { return s.querier(env) }, env, run), detectorReader: s.detectorReader}
 	in = withDetectorInputs(ctx, in)
 	runs := make([]detectorRun, 0, len(detectors))
 	for _, d := range detectors {
+		in.ReportBytes = append([]byte(nil), inputs.reportBytes...)
 		observation, detectErr := d.Detect(ctx, in)
 		if detectErr != nil {
 			return nil, &IncompleteError{Detector: d.Spec().ID, Reason: detectErr.Error()}
@@ -232,7 +234,7 @@ func (s *Stage) openRelease(ctx context.Context, env stage.Env, run stage.Run) (
 	if err != nil {
 		return nil, nil, err
 	}
-	cfg, err := pgxpool.ParseConfig(db.URL)
+	cfg, err := builderurl.PoolConfig(db.URL)
 	if err != nil {
 		return nil, nil, errors.New("invalid release database URL")
 	}

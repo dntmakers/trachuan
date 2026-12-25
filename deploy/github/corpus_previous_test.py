@@ -16,7 +16,7 @@ class CorpusPreviousTest(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.path = Path(self.temp.name)
         self.previous, self.report = reports()
-        self.data = json.dumps(self.previous).encode()
+        self.data = json.dumps({key: value for key, value in self.previous.items() if key != 'retrieval_recipe'}).encode()
         self.digest = hashlib.sha256(self.data).hexdigest()
         self.report['previous_diff']['previous']['report_sha256'] = self.digest
         self.manifest = dict(country='vn', rel='20990101_1', report={'sha256': self.digest}, recipes={'retrieval': self.previous['retrieval_recipe']})
@@ -354,6 +354,46 @@ class CorpusPreviousTest(unittest.TestCase):
                 verified_previous(self.report, self.path, self.client, 'dannyota/trachuan')
         with self.assertRaises(ValueError):
             self.verify(client=lambda args: dict(ContentLength=16 * 1024**2 + 1, ETag='opaque'))
+
+    def test_previous_report_field_case_aliases_are_rejected_before_binding(self):
+        baseline = json.loads(self.data)
+        for case in ('v1-retrieval', 'v2-retrieval-pair', 'v2-retrieval-only', 'version-only', 'version-pair',
+                     'unicode-version', 'country-only', 'country-pair'):
+            with self.subTest(case=case):
+                prior = copy.deepcopy(baseline)
+                if case == 'v1-retrieval':
+                    prior['Retrieval_recipe'] = {}
+                elif case.startswith('v2-retrieval'):
+                    prior.update(version=2, scorer='agent-eval/5')
+                    if case.endswith('pair'):
+                        prior['retrieval_recipe'] = self.manifest['recipes']['retrieval']
+                    prior['Retrieval_recipe'] = {}
+                elif case == 'version-only':
+                    prior['Version'] = prior.pop('version')
+                elif case == 'version-pair':
+                    prior['Version'] = prior['version']
+                elif case == 'unicode-version':
+                    prior['verſion'] = prior['version']
+                elif case == 'country-only':
+                    prior['Country'] = prior.pop('country')
+                else:
+                    prior['Country'] = prior['country']
+                self.data = json.dumps(prior).encode()
+                digest = hashlib.sha256(self.data).hexdigest()
+                self.report['previous_diff']['previous']['report_sha256'] = digest
+                self.manifest['report']['sha256'] = digest
+                with patch('corpus_previous.bind_previous_recipe', side_effect=AssertionError('binding reached')), \
+                        self.assertRaisesRegex(ValueError, 'invalid report field name'):
+                    self.verify()
+
+    def test_version_one_predecessor_payload_is_refused_before_binding(self):
+        self.data = json.dumps(self.previous).encode()
+        digest = hashlib.sha256(self.data).hexdigest()
+        self.report['previous_diff']['previous']['report_sha256'] = digest
+        self.manifest['report']['sha256'] = digest
+        with patch('corpus_previous.bind_previous_recipe', side_effect=AssertionError('binding reached')), \
+                self.assertRaisesRegex(ValueError, 'version 1 report must omit retrieval_recipe'):
+            self.verify()
 
     def test_old_report_uses_verified_manifest_recipe_for_calibration_comparison(self):
         self.previous.pop('retrieval_recipe', None)

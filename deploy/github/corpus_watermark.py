@@ -1,11 +1,11 @@
-import math
+from report_numbers import finite_number
 
 MRR_FIELDS = ('previous', 'high_water', 'tolerance', 'within_tolerance', 'losses')
 REASONS = ('added', 'changed', 'cohort')
 
 
 def finite(value):
-    return type(value) in (int, float) and math.isfinite(value)
+    return type(value) in (int, float) and finite_number(value)
 
 
 def previous_mrr_record(previous, cohort, key):

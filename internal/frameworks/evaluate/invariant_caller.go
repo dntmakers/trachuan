@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func runCallerInvariant(ctx context.Context, req EvaluationRequest, base Engine, copies invariantCopies, key []byte, caller serve.Caller, name string, index int) InvariantCaller {
+func runCallerInvariant(ctx context.Context, req EvaluationRequest, base Engine, copies invariantCopies, key []byte, caller serve.Caller, name string, index, version int) InvariantCaller {
 	before, err := observe(ctx, base, req, caller)
 	if err != nil {
 		return failedInvariant(name, "observe_original", err)
@@ -16,7 +16,7 @@ func runCallerInvariant(ctx context.Context, req EvaluationRequest, base Engine,
 	for _, class := range privateClasses() {
 		r.Classes[class] = InvariantClass{Status: "unavailable"}
 	}
-	recalibrate(ctx, base, req, &r, "all")
+	recalibrate(ctx, base, req, &r, "all", version)
 	err = copies.restore(ctx, req.DatabaseRequest, mutationSuffix(index), true, func(ctx context.Context, conn *pgx.Conn) error {
 		current, closeCurrent := base, func() {}
 		defer func() { closeCurrent() }()
@@ -51,7 +51,7 @@ func runCallerInvariant(ctx context.Context, req EvaluationRequest, base Engine,
 				r.Failures = append(r.Failures, failure)
 				c.Pass = false
 			}
-			if !recalibrate(ctx, current, req, &r, class) {
+			if !recalibrate(ctx, current, req, &r, class, version) {
 				c.Pass = false
 			}
 			r.Classes[class] = c

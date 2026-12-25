@@ -16,6 +16,7 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/stage/chunk"
 	"danny.vn/trachuan/apps/corpus/internal/store"
+	"danny.vn/trachuan/internal/builderurl"
 	"danny.vn/trachuan/internal/corpusdb"
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/retrieval"
@@ -44,7 +45,7 @@ func (s *Stage) Process(ctx context.Context, env stage.Env, run stage.Run, item 
 	if err != nil {
 		return stage.Output{}, err
 	}
-	adminCfg, err := pgx.ParseConfig(s.cfg.BuilderURL)
+	adminCfg, err := builderurl.ConnConfig(s.cfg.BuilderURL)
 	if err != nil {
 		return stage.Output{}, fmt.Errorf("parse builder connection: %w", err)
 	}
@@ -107,7 +108,7 @@ func (s *Stage) Process(ctx context.Context, env stage.Env, run stage.Run, item 
 	stopWatch := watchLock(workCtx, admin, cancelWork, func() error { return s.cfg.checkDisks(env.Artifacts.Root, s.cfg.duringBytes()) })
 	defer func() { resultErr = watchError(resultErr, stopWatch()) }()
 	ctx = workCtx
-	dbCfg, err := pgxpool.ParseConfig(s.cfg.BuilderURL)
+	dbCfg, err := builderurl.PoolConfig(s.cfg.BuilderURL)
 	if err != nil {
 		return stage.Output{}, fmt.Errorf("parse corpus connection: %w", err)
 	}

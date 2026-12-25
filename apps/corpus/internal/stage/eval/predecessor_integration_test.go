@@ -4,6 +4,7 @@ package eval
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +15,9 @@ import (
 	"danny.vn/trachuan/apps/corpus/internal/stage"
 	"danny.vn/trachuan/apps/corpus/internal/stage/build"
 	"danny.vn/trachuan/apps/corpus/internal/testdb"
+	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/retrieval"
+	"danny.vn/trachuan/internal/retrieval/lexical"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -37,6 +41,26 @@ func TestPlan_RejectsSchema9BuildWithoutLock(t *testing.T) {
 			data, fileErr := os.ReadFile(filepath.Join(fixture, entry.Name()))
 			if fileErr != nil {
 				return fileErr
+			}
+			if entry.Name() == "build.json" {
+				var fields map[string]json.RawMessage
+				if fileErr = json.Unmarshal(data, &fields); fileErr != nil {
+					return fileErr
+				}
+				doc, query := embedding.DocumentRecipe1(), embedding.QueryRecipe1()
+				fields["dense_recipe"], fileErr = json.Marshal(retrieval.DenseRecipe{Version: 1, Model: doc.Model, Dimensions: doc.Dimensions, Document: doc, DocumentHash: doc.Hash(), Query: query, QueryHash: query.Hash()})
+				if fileErr != nil {
+					return fileErr
+				}
+				fields["lexical_recipe"], fileErr = lexical.Recipe1().JSON()
+				if fileErr != nil {
+					return fileErr
+				}
+				fields["chunk_recipe"] = json.RawMessage(`{"version":2}`)
+				data, fileErr = json.Marshal(fields)
+				if fileErr != nil {
+					return fileErr
+				}
 			}
 			if fileErr = os.WriteFile(filepath.Join(dir, entry.Name()), data, 0600); fileErr != nil {
 				return fileErr

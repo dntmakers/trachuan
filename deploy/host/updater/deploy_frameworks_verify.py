@@ -3,8 +3,9 @@ import hashlib
 from pathlib import Path
 
 from .deploy_corpus_verify import bundle_shape, decode_strict
+from .deploy_recipe_numbers import parse_float
 from .deploy_frameworks_recipe_shapes import check_recipe_shapes
-from .deploy_io import canonical, JSON_LIMIT, read_json_bytes
+from .deploy_io import canonical, JSON_LIMIT, parse_json, read_json_bytes
 from .deploy_verify import accepted, flags, match, positive
 
 
@@ -20,10 +21,15 @@ def release_name(value, field='frameworks release'):
     date(int(value[:4]), int(value[4:6]), int(value[6:8]))
 
 
+def exact_json(data):
+    return parse_json(data, parse_float=parse_float)
+
+
 def manifest(data, rules):
     if not isinstance(data, (bytes, bytearray)) or len(data) > JSON_LIMIT:
         raise ValueError('frameworks manifest too large')
     obj = decode_strict(data, 'frameworks manifest', max_depth=900)
+    exact_obj = exact_json(data)
     if not isinstance(obj, dict) or set(obj) != FIELDS:
         raise ValueError('invalid frameworks manifest fields')
     repository = accepted(obj['repository'], rules, 'frameworks repository')
@@ -71,7 +77,7 @@ def manifest(data, rules):
         raise ValueError('invalid frameworks downstream version')
     match('[0-9a-f]{64}', downstream['identity_sha256'], 'downstream identity hash')
     match('[0-9a-f]{64}', downstream['changes_sha256'], 'downstream changes hash')
-    check_recipe_shapes(obj['recipes'])
+    check_recipe_shapes(exact_obj['recipes'])
     if canonical(obj) != data:
         raise ValueError('frameworks manifest is not canonical JSON')
     return obj

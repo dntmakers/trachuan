@@ -90,7 +90,7 @@ func readDraftsFile(path string) ([]byte, error) {
 		return nil, hide("stat drafts file", err)
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("drafts path is not a regular file")
+		return nil, unsafePathError{fmt.Errorf("drafts path is not a regular file")}
 	}
 	data, err := io.ReadAll(io.LimitReader(f, knowledge.MaxFileBytes+1))
 	if err != nil {

@@ -68,14 +68,14 @@ func TestRunStepCorrectedOCRUsesSnapshotFour(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			base, source, capture, opts, waiver := correctedOCRRun(t, tc.decision)
 			request := DatabaseRequest{RunID: "invented", WorkDir: os.Getenv("FRAMEWORKS_WORK_DIR")}
-			require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+			require.NoError(t, testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 			require.Equal(t, 2, capture.request.Selection)
 			require.Equal(t, waiver, capture.request.Waivers)
 			frozen, err := readSnapshotParseInputs(base, opts.ParserTable)
 			require.NoError(t, err)
 			require.Equal(t, 4, frozen.manifest.Recipe.Version)
-			require.EqualValues(t, 2, frozen.manifest.Recipe.Parameters["ocr_selection"])
-			require.NoError(t, runStep(context.Background(), base, "parse", request, source, &bytes.Buffer{}, nil, nil, opts))
+			require.Equal(t, json.Number("2"), frozen.manifest.Recipe.Parameters["ocr_selection"])
+			require.NoError(t, testRunStep(context.Background(), base, "parse", request, source, &bytes.Buffer{}, nil, nil, opts))
 			require.Equal(t, 2, capture.gateSelection)
 			require.Equal(t, 2, capture.verifyVersion)
 			var m manifest
@@ -91,9 +91,9 @@ func TestRunStepCorrectedOCRUsesSnapshotFour(t *testing.T) {
 			require.Equal(t, tc.want, catalogs[0].TextSource)
 			require.Equal(t, "structured", catalogs[1].TextSource)
 			var out bytes.Buffer
-			require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &out, nil, nil, opts))
+			require.NoError(t, testRunStep(context.Background(), base, "snapshot", request, source, &out, nil, nil, opts))
 			require.Contains(t, out.String(), "snapshot skipped")
-			require.NoError(t, runStep(context.Background(), base, "parse", request, source, &out, nil, nil, opts))
+			require.NoError(t, testRunStep(context.Background(), base, "parse", request, source, &out, nil, nil, opts))
 			require.Contains(t, out.String(), "parse skipped")
 		})
 	}
@@ -103,7 +103,7 @@ func TestRunStepCorrectedOCRRejectsMixedPair(t *testing.T) {
 	base, source, _, opts, _ := correctedOCRRun(t, OCRGateDecision{Admitted: true, Corrected: true, Pages: []string{"corrected", ""}})
 	request := DatabaseRequest{RunID: "invented", WorkDir: os.Getenv("FRAMEWORKS_WORK_DIR")}
 	for _, step := range []string{"snapshot", "parse"} {
-		require.NoError(t, runStep(context.Background(), base, step, request, source, &bytes.Buffer{}, nil, nil, opts))
+		require.NoError(t, testRunStep(context.Background(), base, step, request, source, &bytes.Buffer{}, nil, nil, opts))
 	}
 	path := filepath.Join(base, "parse", "manifest.json")
 	raw, err := os.ReadFile(path)
@@ -111,7 +111,7 @@ func TestRunStepCorrectedOCRRejectsMixedPair(t *testing.T) {
 	changed := bytes.Replace(bytes.Replace(raw, []byte(`"version":7`), []byte(`"version":6`), 1), []byte(`"ocr_gate":2`), []byte(`"ocr_gate":1`), 1)
 	require.NotEqual(t, raw, changed)
 	require.NoError(t, os.WriteFile(path, changed, 0600))
-	err = runStep(context.Background(), base, "relate", request, source, &bytes.Buffer{}, nil, nil, opts)
+	err = testRunStep(context.Background(), base, "relate", request, source, &bytes.Buffer{}, nil, nil, opts)
 	require.ErrorContains(t, err, "inputs or recipe changed")
 }
 
@@ -170,10 +170,10 @@ func TestRunStepCorrectedOCRBuildAppliesTheSchemaOfItsProvenance(t *testing.T) {
 			opts.inspectRestored = syntheticRestoredInspector
 			request := DatabaseRequest{RunID: "invented", WorkDir: os.Getenv("FRAMEWORKS_WORK_DIR"), Rel: "20990101"}
 			for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed"} {
-				require.NoError(t, runStep(context.Background(), base, step, request, source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts), step)
+				require.NoError(t, testRunStep(context.Background(), base, step, request, source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts), step)
 			}
 			calls := capture.gateCalls
-			require.NoError(t, runStep(context.Background(), base, "build", request, source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts))
+			require.NoError(t, testRunStep(context.Background(), base, "build", request, source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts))
 			require.Greater(t, capture.gateCalls, calls)
 			hash, err := schema.SchemaSHA256(buildSchemaVersion, embedding.DocumentRecipe1().Dimensions)
 			require.NoError(t, err)
@@ -189,17 +189,17 @@ func TestRunStepCorrectedOCRBuildAppliesTheSchemaOfItsProvenance(t *testing.T) {
 				require.Equal(t, RecipeSHA256(buildRecipe()), RecipeSHA256(m.Recipe), name)
 			}
 			var out bytes.Buffer
-			require.NoError(t, runStep(context.Background(), base, "build", request, source, &out, fakeEmbedder{}, fakeDatabase{}, opts))
+			require.NoError(t, testRunStep(context.Background(), base, "build", request, source, &out, fakeEmbedder{}, fakeDatabase{}, opts))
 			require.Contains(t, out.String(), "build skipped")
 			capture.gateDecisions = map[OCREditionKey]OCRGateDecision{{Code: "fw-alpha", Version: "v1"}: {Admitted: true, Corrected: !tc.decision.Corrected, Pages: []string{"other", ""}}}
 			before := directoryDigests(t, filepath.Join(base, "build"))
 			out.Reset()
-			require.ErrorContains(t, runStep(context.Background(), base, "build", request, source, &out, fakeEmbedder{}, fakeDatabase{}, opts), "catalog text source mismatch")
+			require.ErrorContains(t, testRunStep(context.Background(), base, "build", request, source, &out, fakeEmbedder{}, fakeDatabase{}, opts), "catalog text source mismatch")
 			require.NotContains(t, out.String(), "build skipped")
 			require.Equal(t, before, directoryDigests(t, filepath.Join(base, "build")))
 			require.NoError(t, os.RemoveAll(filepath.Join(base, "build")))
 			request.RunID = "invented-again"
-			require.ErrorContains(t, runStep(context.Background(), base, "build", request, source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts), "catalog text source mismatch")
+			require.ErrorContains(t, testRunStep(context.Background(), base, "build", request, source, &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts), "catalog text source mismatch")
 		})
 	}
 }
@@ -252,7 +252,7 @@ func TestSnapshotFourUsesOneRegistryRead(t *testing.T) {
 func TestReadSnapshotFourAllowsNonOCRParser(t *testing.T) {
 	base, source, _, opts, _ := correctedOCRRun(t, OCRGateDecision{})
 	request := DatabaseRequest{RunID: "invented", WorkDir: os.Getenv("FRAMEWORKS_WORK_DIR")}
-	require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+	require.NoError(t, testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
 	path := filepath.Join(base, "snapshot", "sources", "frameworks.yaml")
 	frozen, err := os.ReadFile(path)
 	require.NoError(t, err)

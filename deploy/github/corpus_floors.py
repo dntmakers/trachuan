@@ -1,4 +1,4 @@
-import math
+from report_numbers import finite_number
 
 PRECISION_FLOOR = 0.99
 MODES = ('exact', 'ann')
@@ -6,7 +6,7 @@ REJECTION_COUNTS = {'legacy': 0, 'old_product': 3, 'development': 0, 'developmen
 
 
 def number(value):
-    return type(value) in (int, float) and math.isfinite(value)
+    return type(value) in (int, float) and finite_number(value)
 
 
 METRIC_REQUIRED = {'mode', 'arms', 'limit', 'name', 'numerator', 'denominator', 'value'}

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/pdftext"
 )
@@ -113,7 +114,10 @@ func required(raw map[string]json.RawMessage, keys ...string) bool {
 }
 func ValidateParseParameters(raw []byte, table parse.Table) error {
 	invalid := func() error { return fmt.Errorf("invalid parse recipe") }
-	canonical, err := CanonicalJSON(raw)
+	if !exactjson.ValidRecipe(raw) {
+		return invalid()
+	}
+	canonical, err := exactjson.CanonicalJSON(raw)
 	if err != nil {
 		return invalid()
 	}
@@ -186,7 +190,10 @@ func ValidateParseParameters(raw []byte, table parse.Table) error {
 
 func ValidateParseRecipeWithTable(raw []byte, table parse.Table) error {
 	invalid := func() error { return fmt.Errorf("invalid parse recipe") }
-	canonical, err := CanonicalJSON(raw)
+	if !exactjson.ValidRecipe(raw) {
+		return invalid()
+	}
+	canonical, err := exactjson.CanonicalJSON(raw)
 	if err != nil {
 		return invalid()
 	}
@@ -213,6 +220,12 @@ func ValidateParseRecipeWithTable(raw []byte, table parse.Table) error {
 	if dec.Decode(&p) != nil || dec.Decode(new(any)) != io.EOF || p.Name != "parse" || p.Version != ParseVersion {
 		return invalid()
 	}
+	for _, binding := range p.Parameters.Parsers {
+		entry, ok := table.Requirements(binding.ID)
+		if !ok || !readableParseBinding(binding, BindingFor(binding.ID, entry)) {
+			return invalid()
+		}
+	}
 	if ValidateParseParameters(fields["parameters"], table) != nil {
 		return invalid()
 	}
@@ -220,7 +233,7 @@ func ValidateParseRecipeWithTable(raw []byte, table parse.Table) error {
 	if err != nil {
 		return invalid()
 	}
-	encoded, err = CanonicalJSON(encoded)
+	encoded, err = exactjson.CanonicalJSON(encoded)
 	if err != nil || !bytes.Equal(canonical, encoded) {
 		return invalid()
 	}
@@ -285,7 +298,7 @@ func readableParseBinding(actual, current Binding) bool {
 		if current.Revision != "3" || actual.Revision != "1" && actual.Revision != "2" {
 			return false
 		}
-	case "cisbenchawsfoundations-v7-1-0-pdf", "cisbenchazurefoundations-v7-0-0-pdf", "cisbenchocifoundations-v3-1-2-pdf":
+	case "csa-ccm-4-1-xlsx", "cisbenchawsfoundations-v7-1-0-pdf", "cisbenchazurefoundations-v7-0-0-pdf", "cisbenchocifoundations-v3-1-2-pdf":
 		if current.Revision != "2" || actual.Revision != "1" {
 			return false
 		}

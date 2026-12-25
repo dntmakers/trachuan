@@ -1,12 +1,14 @@
 from datetime import date
-from decimal import Decimal
 import hashlib
 from typing import NamedTuple
 
 from corpus_manifest import sha256
 from frameworks_downstream import validate_identity
 from frameworks_downstream_changes import validate_changes
+from recipe_numbers import admissible_recipe, integer, parse_float, same_json
+from frameworks_recipe_shapes import check_index, check_retrieval
 from frameworks_recipes import decode, decode_floats, parse, recipe_sha256
+from frameworks_steps import check_steps
 from manifest import require_match
 
 BUCKET = 'trachuan-frameworks-releases'
@@ -15,6 +17,7 @@ HASH = r'[0-9a-f]{64}'
 LIMITS = {'frameworks.dump': 16 * 1024**3, 'build.json': 16 * 1024**2, 'evaluate.json': 16 * 1024**2,
           'report.json': 16 * 1024**2, 'identity.jsonl': 64 * 1024**2, 'changes.jsonl': 64 * 1024**2,
           'release.json': 16 * 1024**2}
+SIGNABLE_PAIRS = frozenset({(2, 2)})
 ROW_STEPS = ('snapshot', 'parse', 'relate', 'chunk', 'embed')
 SCHEMA_SHA256 = {2: 'b23a9a9635b510c24a9ec23bcc28249d069d3e6b0d3b864e6f0a3712ad8ea351'}
 
@@ -28,7 +31,10 @@ class Facts(NamedTuple):
     build_sha256: str
     files: dict
     downstream: dict
+    retrieval_recipe: dict
     downstream_previous: dict | None = None
+    dump_projection_sha256: str | None = None
+    dump_recipes_plain: bool | None = None
 
 
 def release_id(rel):
@@ -60,6 +66,7 @@ def object_size(path, name):
 def read_json(paths, name):
     object_size(paths[name], name)
     data = paths[name].read_bytes()
+    parse(data, parse_float=parse_float)
     value, numbers = decode(data), decode_floats(data)
     if not isinstance(value, dict):
         raise ValueError('invalid JSON object: ' + name)
@@ -113,27 +120,55 @@ def check_predecessor_bindings(rel, report_previous, downstream_previous, change
         raise ValueError('changes.jsonl previous identity hash differs from build.json')
 
 
-def check_recipes(report, row_numbers, build_numbers, evaluate_numbers):
+def check_recipes(report, row_numbers, build_numbers, evaluate_numbers, exact_row, exact_build, exact_evaluate):
     hashes = report.get('recipe_hashes')
     if not isinstance(hashes, dict):
         raise ValueError('missing recipe hashes')
     sources = {name: row_numbers.get(name + '_recipe') for name in ROW_STEPS}
     sources['build'] = build_numbers.get('recipe')
     sources['evaluate'] = evaluate_numbers.get('recipe')
+    exact_sources = {name: exact_row.get(name + '_recipe') for name in ROW_STEPS}
+    exact_sources.update(build=exact_build.get('recipe'), evaluate=exact_evaluate.get('recipe'))
     for name, recipe in sources.items():
+        exact = exact_sources[name]
+        if name in ('build', 'evaluate') and (not isinstance(exact, dict) or
+                set(exact) != {'name', 'version', 'parameters'} or exact['name'] != name or
+                not integer(exact['version']) or not isinstance(exact['parameters'], dict)):
+            raise ValueError('invalid frameworks ' + name + ' recipe')
+        if not admissible_recipe(exact) or not same_json(exact, recipe):
+            raise ValueError(name + ' recipe numbers do not survive float64')
         require_match(HASH, hashes.get(name), name + ' recipe hash')
         if recipe_sha256(recipe) != hashes[name]:
             raise ValueError(name + ' recipe differs from report')
 
 
-def same_json(left, right):
-    if isinstance(left, dict) and isinstance(right, dict):
-        return left.keys() == right.keys() and all(same_json(left[key], right[key]) for key in left)
-    if isinstance(left, list) and isinstance(right, list):
-        return len(left) == len(right) and all(same_json(a, b) for a, b in zip(left, right))
-    if type(left) in (int, Decimal) and type(right) in (int, Decimal):
-        return left == right
-    return type(left) is type(right) and left == right
+def require_signable_retrieval(retrieval):
+    if (not isinstance(retrieval, dict) or type(retrieval.get('version')) is not int
+            or (retrieval['version'], retrieval['version']) not in SIGNABLE_PAIRS):
+        raise ValueError('frameworks recipe pair is not signable')
+
+
+def check_readable_pair(recipe, draft, measured, row):
+    sources = (recipe, draft, measured, row)
+    if any(not isinstance(source, dict) or type(source.get('version')) is not int for source in sources):
+        raise ValueError('missing or invalid signable recipe version')
+    pair = (recipe['version'], measured['version'])
+    if pair not in {(2, 2), (4, 4)} or draft['version'] != pair[1] or row['version'] != pair[1]:
+        raise ValueError('frameworks recipe pair is not signable')
+    check_retrieval(draft, pair[1], False)
+    check_retrieval(measured, pair[1], True)
+    check_retrieval(row, pair[1], True)
+    if not same_json(draft['source'], measured['source']):
+        raise ValueError('frameworks retrieval source differs from draft')
+    if pair == (4, 4) and not same_json(draft['families'], measured['families']):
+        raise ValueError('frameworks retrieval families differ from draft')
+
+
+def check_build_record(value):
+    if not isinstance(value, dict):
+        raise ValueError('frameworks build record must be an object')
+    if 'proof_mode' in value:
+        raise ValueError('frameworks proof mode is not signable')
 
 
 def validate_release(rel, paths):
@@ -142,6 +177,7 @@ def validate_release(rel, paths):
         raise ValueError('invalid frameworks object set')
     report_bytes, report, _ = read_json(paths, 'report.json')
     build_bytes, build, build_numbers = read_json(paths, 'build.json')
+    check_build_record(build)
     evaluate_bytes, _, evaluate_numbers = read_json(paths, 'evaluate.json')
     row_bytes, row, row_numbers = read_json(paths, 'release.json')
     if report.get('quality_pass') is not True:
@@ -160,21 +196,35 @@ def validate_release(rel, paths):
         raise ValueError('release identity differs from request')
     if row.get('kind') != 'frameworks':
         raise ValueError('release row is not a frameworks release')
-    comparison_row = parse(row_bytes, parse_float=Decimal)
-    comparison_build = parse(build_bytes, parse_float=Decimal)
+    comparison_row = parse(row_bytes, parse_float=parse_float)
+    check_steps({name: comparison_row.get(name + '_recipe') for name in ROW_STEPS})
+    comparison_build = parse(build_bytes, parse_float=parse_float)
     recipe = comparison_build.get('recipe')
     parameters = recipe.get('parameters') if isinstance(recipe, dict) else None
+    for field in ('dense_recipe', 'lexical_recipe'):
+        if not isinstance(parameters, dict) or field not in parameters or field not in comparison_row:
+            raise ValueError(field)
+    check_index(comparison_row['dense_recipe'], comparison_row['lexical_recipe'])
+    check_index(parameters['dense_recipe'], parameters['lexical_recipe'])
     for field in ('schema_version', 'dense_recipe', 'lexical_recipe', 'retrieval_recipe'):
         source = comparison_build if field == 'retrieval_recipe' else parameters
         if (not isinstance(source, dict) or field not in source or field not in comparison_row
                 or not same_json(comparison_row[field], source[field])):
             raise ValueError(field)
+    check_readable_pair(recipe, parameters.get('retrieval_recipe'), comparison_build['retrieval_recipe'],
+                        comparison_row['retrieval_recipe'])
+    abstention = comparison_build['retrieval_recipe']['abstention']
+    if (build.get('calibration_sha256') != abstention['calibration_sha256'] or
+            report.get('calibration_sha256') != abstention['calibration_sha256'] or
+            not same_json(parse(report_bytes, parse_float=parse_float).get('threshold'), abstention['threshold'])):
+        raise ValueError('frameworks calibration differs from measured retrieval recipe')
     version = schema_version(comparison_row['schema_version'])
     if schema_version(parameters['schema_version']) != version:
         raise ValueError('schema_version')
     if parameters.get('schema_sha256') != SCHEMA_SHA256[version]:
         raise ValueError('schema_sha256')
-    check_recipes(report, row_numbers, build_numbers, evaluate_numbers)
+    check_recipes(report, row_numbers, build_numbers, evaluate_numbers, comparison_row, comparison_build,
+                  parse(evaluate_bytes, parse_float=parse_float))
     downstream, downstream_previous = check_downstream(build.get('downstream'))
     if 'previous' not in report:
         raise ValueError('report previous reference missing')
@@ -195,4 +245,4 @@ def validate_release(rel, paths):
     files['identity.jsonl'] = (identity_sha256, identity_size)
     files['changes.jsonl'] = (changes_sha256, changes_size)
     return Facts(row, report, dump_sha256, dump_size, files['report.json'][0], build_sha256, files, downstream,
-                 downstream_previous)
+                 comparison_row['retrieval_recipe'], downstream_previous)

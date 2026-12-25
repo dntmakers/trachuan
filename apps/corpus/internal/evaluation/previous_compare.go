@@ -19,10 +19,17 @@ func knownPreviousScorer(previous, current string) bool {
 }
 
 func comparablePrevious(o Options, suite Suite, r *Report) (*Report, string, error) {
-	if o.PreviousReport == "" {
+	if o.PreviousReport == "" && o.PreviousReportBytes == nil {
 		return nil, "", nil
 	}
-	prior, hash, err := readPreviousReport(o.PreviousReport, o.PreviousRelease)
+	var prior Report
+	var hash string
+	var err error
+	if o.PreviousReportBytes != nil {
+		prior, hash, err = readPreviousReportBytes(o.PreviousReportBytes, o.PreviousRelease)
+	} else {
+		prior, hash, err = readPreviousReport(o.PreviousReport, o.PreviousRelease)
+	}
 	if err != nil {
 		return nil, "", err
 	}

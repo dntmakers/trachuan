@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"danny.vn/trachuan/internal/exactjson"
 )
 
 const maxCorrectionReplyBytes = 262144
@@ -15,7 +15,7 @@ func decodeBoundReply(raw, binding []byte, payload string) (json.RawMessage, err
 	if json.Unmarshal(binding, &expected) != nil || len(raw) == 0 || len(raw) > maxCorrectionReplyBytes || !validJSONUnicode(raw) {
 		return nil, invalid
 	}
-	if _, err := steprecipe.CanonicalJSON(raw); err != nil {
+	if _, err := exactjson.CanonicalJSON(raw); err != nil {
 		return nil, invalid
 	}
 	fields, err := exactCheckObject(raw, "binding", payload)

@@ -134,6 +134,17 @@ class FrameworksManifestTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, host_pattern):
                     HOST.manifest(canonical(value), RULES)
 
+    def test_manifest_refuses_decimal_exponent_outside_parser_range(self):
+        data = self.document().replace(b'"k1":1.2', b'"k1":1e9999999999999999999999')
+        for read in (self.module.read_manifest, lambda raw: HOST.manifest(raw, RULES)):
+            with self.subTest(reader=read), self.assertRaises(ValueError):
+                read(data)
+
+    def test_nonrecipe_sequence_keeps_4300_digit_limit(self):
+        data = self.document().replace(b'"sequence":3', b'"sequence":' + b'9' * 401)
+        self.assertEqual(len(str(self.module.read_manifest(data)['sequence'])), 401)
+        self.assertEqual(len(str(HOST.manifest(data, RULES)['sequence'])), 401)
+
     def test_read_manifest_requires_canonical_bytes(self):
         data = self.document()
         with self.assertRaisesRegex(ValueError, '^frameworks manifest is not canonical JSON$'):
@@ -176,10 +187,10 @@ class FrameworksManifestTest(unittest.TestCase):
             (lambda v: v['row'].update(control_count=0), '^invalid frameworks control count$'),
             (lambda v: v['row']['extensions'].pop('ltree'), '^expected exactly vector and ltree extensions$'),
             (lambda v: v['row'].update(schema_version=0), '^schema_version$'),
-            (lambda v: v['row']['dense_recipe'].pop('query_hash'), '^dense_recipe$'),
+            (lambda v: v['row']['dense_recipe'].pop('query_hash'), '^invalid frameworks recipe fields: dense$'),
             (lambda v: v['row']['retrieval_recipe'].pop('version'), '^retrieval_recipe$'),
-            (lambda v: v['row']['lexical_recipe'].update(note='text'), '^lexical_recipe$'),
-            (lambda v: v['row']['dense_recipe']['query'].update(note='text'), '^dense_recipe$'),
+            (lambda v: v['row']['lexical_recipe'].update(note='text'), '^invalid frameworks recipe fields: lexical$'),
+            (lambda v: v['row']['dense_recipe']['query'].update(note='text'), '^invalid frameworks recipe fields: dense\\.query$'),
             (lambda v: v['row']['retrieval_recipe'].update(status='placeholder'), '^retrieval_recipe$'),
         ]
         for index, (change, pattern) in enumerate(changes):

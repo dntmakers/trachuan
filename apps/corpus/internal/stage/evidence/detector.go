@@ -31,7 +31,7 @@ type Inputs struct {
 	BuildDir    string
 	BuildSHA256 string
 	Build       func() (dir, sha256 string, err error)
-	ReportPath  string
+	ReportBytes []byte
 	Release     *pgxpool.Pool
 
 	ArtifactDir func(stage, itemKey string) (string, bool, error)

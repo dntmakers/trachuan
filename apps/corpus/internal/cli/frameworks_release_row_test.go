@@ -10,19 +10,26 @@ import (
 	"testing"
 )
 
+func TestFrameworksReleaseRow_RequiresSnapshotBinding(t *testing.T) {
+	_, err := readFrameworksReleaseRow(t.Context(), "invalid", "20990101", "")
+	if err == nil || !strings.Contains(err.Error(), "snapshot binding") {
+		t.Fatal("missing snapshot binding was not rejected before database access")
+	}
+}
+
 func TestFrameworksReleaseRow_WritesPrivateMetadataWithoutWorkshop(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	work := t.TempDir()
-	t.Setenv("FRAMEWORKS_WORK_DIR", work)
 	t.Setenv("CORPUS_DATABASE_URL", "invalid workshop must stay unread")
+	writeFrameworkSnapshotFixture(t, work, "20990101_1", "ordinary")
 	var stderr bytes.Buffer
-	load := func(_ context.Context, rel string) ([]byte, error) {
+	load := func(_ context.Context, rel string, _ string) ([]byte, error) {
 		if rel != "20990101_1" {
 			t.Fatal("wrong release requested")
 		}
 		return []byte(`{"kind":"frameworks","rel":"20990101_1","schema_version":1,"extensions":{"vector":"invented"}}`), nil
 	}
-	if code := runFrameworksReleaseRowWith(t.Context(), "20990101_1", &stderr, load); code != 0 {
+	if code := runFrameworksReleaseRowWith(t.Context(), "20990101_1", work, &stderr, load); code != 0 {
 		t.Fatalf("code=%d error=%s", code, stderr.String())
 	}
 	path := filepath.Join(work, "20990101_1", "release", "release.json")
@@ -39,7 +46,7 @@ func TestFrameworksReleaseRow_WritesPrivateMetadataWithoutWorkshop(t *testing.T)
 			t.Fatalf("private output mode for %s", filepath.Base(tc.path))
 		}
 	}
-	if code := runFrameworksReleaseRowWith(t.Context(), "20990101_1", &stderr, load); code == 0 {
+	if code := runFrameworksReleaseRowWith(t.Context(), "20990101_1", work, &stderr, load); code == 0 {
 		t.Fatal("overwrote release row")
 	}
 }
@@ -47,11 +54,10 @@ func TestFrameworksReleaseRow_WritesPrivateMetadataWithoutWorkshop(t *testing.T)
 func TestFrameworksReleaseRow_RejectsTraversalAndSymlinkOutput(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	work := t.TempDir()
-	t.Setenv("FRAMEWORKS_WORK_DIR", work)
-	load := func(context.Context, string) ([]byte, error) { return []byte(`{}`), nil }
+	load := func(context.Context, string, string) ([]byte, error) { return []byte(`{}`), nil }
 	for _, rel := range []string{"../20990101", "20990101/../../escape", "", "20990101_bad"} {
 		var stderr bytes.Buffer
-		if code := runFrameworksReleaseRowWith(t.Context(), rel, &stderr, load); code == 0 {
+		if code := runFrameworksReleaseRowWith(t.Context(), rel, work, &stderr, load); code == 0 {
 			t.Fatalf("accepted rel %q", rel)
 		}
 	}
@@ -63,7 +69,7 @@ func TestFrameworksReleaseRow_RejectsTraversalAndSymlinkOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stderr bytes.Buffer
-	if code := runFrameworksReleaseRowWith(t.Context(), "20990101", &stderr, load); code == 0 {
+	if code := runFrameworksReleaseRowWith(t.Context(), "20990101", work, &stderr, load); code == 0 {
 		t.Fatal("accepted symlink release directory")
 	}
 	if _, err := os.Stat(filepath.Join(outside, "release.json")); !os.IsNotExist(err) {
@@ -87,11 +93,10 @@ func TestFrameworksReleaseRow_RefusesSyncedWorkBeforeLoadingOrWriting(t *testing
 					t.Fatal(err)
 				}
 			}
-			t.Setenv("FRAMEWORKS_WORK_DIR", work)
 			loaded := false
-			load := func(context.Context, string) ([]byte, error) { loaded = true; return []byte(`{}`), nil }
+			load := func(context.Context, string, string) ([]byte, error) { loaded = true; return []byte(`{}`), nil }
 			var stderr bytes.Buffer
-			code := runFrameworksReleaseRowWith(t.Context(), "20990101", &stderr, load)
+			code := runFrameworksReleaseRowWith(t.Context(), "20990101", work, &stderr, load)
 			if code != 1 || !strings.Contains(stderr.String(), "sync folder refused") {
 				t.Fatal("accepted synced work directory")
 			}
@@ -145,11 +150,10 @@ func TestFrameworksReleaseRow_RefusesSyncedDescendantsBeforeLoadingOrWriting(t *
 			} else if err := os.WriteFile(filepath.Join(synced, ".dropbox"), nil, 0600); err != nil {
 				t.Fatal(err)
 			}
-			t.Setenv("FRAMEWORKS_WORK_DIR", work)
 			loaded := false
-			load := func(context.Context, string) ([]byte, error) { loaded = true; return []byte(`{}`), nil }
+			load := func(context.Context, string, string) ([]byte, error) { loaded = true; return []byte(`{}`), nil }
 			var stderr bytes.Buffer
-			if code := runFrameworksReleaseRowWith(t.Context(), "20990101", &stderr, load); code != 1 || !strings.Contains(stderr.String(), "sync folder refused") {
+			if code := runFrameworksReleaseRowWith(t.Context(), "20990101", work, &stderr, load); code != 1 || !strings.Contains(stderr.String(), "sync folder refused") {
 				t.Fatal("accepted synced descendant")
 			}
 			if loaded {
@@ -172,8 +176,8 @@ func TestFrameworksReleaseRow_RejectsUnsupportedSuffixBeforeLoading(t *testing.T
 	for _, rel := range []string{"20990101_", "20990101_100", "20990101_1234"} {
 		var stderr bytes.Buffer
 		loaded := false
-		load := func(context.Context, string) ([]byte, error) { loaded = true; return []byte(`{}`), nil }
-		code := runFrameworksReleaseRowWith(t.Context(), rel, &stderr, load)
+		load := func(context.Context, string, string) ([]byte, error) { loaded = true; return []byte(`{}`), nil }
+		code := runFrameworksReleaseRowWith(t.Context(), rel, "", &stderr, load)
 		if code != 2 || loaded {
 			t.Fatalf("accepted unsupported suffix %s", rel)
 		}
@@ -189,12 +193,12 @@ func TestFrameworksReleaseRow_RejectsUnsupportedSuffixBeforeLoading(t *testing.T
 }
 
 func TestFrameworksReleaseRow_ConfigIsLocalAndReadOnly(t *testing.T) {
-	for _, raw := range []string{"", "postgres://builder@example.invalid/postgres", "invalid"} {
+	for _, raw := range []string{"", "postgres://builder:invented@example.invalid:5432/postgres?sslmode=disable", "invalid", "postgres://builder@localhost/postgres"} {
 		if _, err := frameworksReleaseRowConfig(raw, "20990101"); err == nil {
 			t.Fatal("accepted unsafe builder URL")
 		}
 	}
-	cfg, err := frameworksReleaseRowConfig("postgres://builder@localhost/postgres?default_transaction_read_only=off", "20990101")
+	cfg, err := frameworksReleaseRowConfig("postgres://builder:invented@localhost:5432/postgres?default_transaction_read_only=off&sslmode=disable", "20990101")
 	if err != nil {
 		t.Fatal(err)
 	}

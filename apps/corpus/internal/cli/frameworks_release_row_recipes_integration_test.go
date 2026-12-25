@@ -12,22 +12,31 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/builderurl"
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/frameworks/build"
-	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/releaserow"
+	"danny.vn/trachuan/internal/frameworks/testfixture"
 	"danny.vn/trachuan/internal/testpg"
 	"github.com/jackc/pgx/v5"
+	"github.com/stretchr/testify/require"
 )
 
 const frameworksRecipeHashScript = `import json,sys
 sys.path.insert(0,sys.argv[1])
-from frameworks_recipes import decode_floats,recipe_sha256
+from frameworks_recipes import decode_floats,parse,recipe_sha256
+from recipe_numbers import parse_float
 from frameworks_release import check_recipes
-row=decode_floats(open(sys.argv[2],'rb').read())
-request=decode_floats(sys.stdin.buffer.read())
+row_data=open(sys.argv[2],'rb').read()
+request_data=sys.stdin.buffer.read()
+row=decode_floats(row_data)
+request=decode_floats(request_data)
+exact_row=parse(row_data,parse_float=parse_float)
+exact_request=parse(request_data,parse_float=parse_float)
 hashes={name:recipe_sha256(row[name]) for name in request['columns']}
 try:
-    check_recipes(request['report'],row,request['build'],request['evaluate'])
+    check_recipes(request['report'],row,request['build'],request['evaluate'],exact_row,exact_request['build'],exact_request['evaluate'])
     refused=''
 except ValueError as error:
     refused=str(error)
@@ -110,7 +119,7 @@ func frameworksPythonHashes(t *testing.T, root, path string, request frameworksR
 	return result
 }
 
-func frameworksRecipeDatabase(t *testing.T) (*pgx.Conn, string, string) {
+func frameworksRecipeDatabase(t *testing.T) (*pgx.Conn, string, string, testfixture.RecipeSet) {
 	t.Helper()
 	ctx := t.Context()
 	admin, base, err := testpg.OpenAdministrator(ctx)
@@ -133,14 +142,33 @@ func frameworksRecipeDatabase(t *testing.T) (*pgx.Conn, string, string) {
 	if _, err = admin.Exec(ctx, "COMMENT ON DATABASE "+pgx.Identifier{name}.Sanitize()+" IS '{\"run_key\":\""+key+"\"}'"); err != nil {
 		t.Fatal(err)
 	}
-	builder := base.String()
-	base.Path = "/" + name
-	conn, err := pgx.Connect(ctx, base.String())
+	builder, err := builderurl.Canonical(base.String())
+	if err != nil {
+		t.Fatal("canonical fixture builder URL")
+	}
+	connConfig, err := builderurl.ConnConfig(builder)
+	if err != nil {
+		t.Fatal("canonical fixture connection")
+	}
+	connConfig.Database = name
+	conn, err := pgx.ConnectConfig(ctx, connConfig)
 	if err != nil {
 		t.Fatal("connect invented release")
 	}
 	t.Cleanup(func() { _ = conn.Close(context.Background()) })
-	return conn, strings.TrimPrefix(name, "frameworks_"), builder
+	rel := strings.TrimPrefix(name, "frameworks_")
+	_, err = conn.Exec(ctx, `CREATE EXTENSION vector`)
+	require.NoError(t, err)
+	require.NoError(t, schema.ApplyTables(ctx, conn, 1024))
+	recipes := testfixture.RecipeFixture(t, "retrieval", 2)
+	_, err = conn.Exec(ctx, `INSERT INTO release(
+ singleton,kind,rel,schema_version,snapshot_recipe,parse_recipe,relate_recipe,chunk_recipe,embed_recipe,dense_recipe,lexical_recipe,retrieval_recipe,
+ snapshot_input_hash,parse_input_hash,relate_input_hash,chunk_input_hash,embed_input_hash,
+ framework_count,version_count,control_count,built_at,versions_sealed)
+ VALUES(true,'frameworks',$9,$10,$1,$2,$3,$4,$5,$6,$7,$8,$11,$11,$11,$11,$11,1,1,7,now(),true)`,
+		append(recipes.Columns(), rel, schema.SchemaVersion, strings.Repeat("a", 64))...)
+	require.NoError(t, err)
+	return conn, rel, builder, recipes
 }
 
 func TestFrameworksReleaseRow_RecipeHashesSurviveJSONB(t *testing.T) {
@@ -151,37 +179,17 @@ func TestFrameworksReleaseRow_RecipeHashesSurviveJSONB(t *testing.T) {
 	}
 	vectors := frameworksRecipeVectors(t, root)
 	ctx := t.Context()
-	conn, rel, builder := frameworksRecipeDatabase(t)
-	if _, err = conn.Exec(ctx, `CREATE EXTENSION vector`); err != nil {
-		t.Fatal(err)
-	}
-	if err = schema.ApplyTables(ctx, conn, 1024); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = conn.Exec(ctx, `ALTER TABLE release ADD COLUMN edge_recipe jsonb NOT NULL, ADD COLUMN negative_zero_recipe jsonb NOT NULL`); err != nil {
-		t.Fatal(err)
-	}
+	conn, rel, builder, recipes := frameworksRecipeDatabase(t)
+	_, err = conn.Exec(ctx, `ALTER TABLE release ADD COLUMN edge_recipe jsonb, ADD COLUMN negative_zero_recipe jsonb`)
+	require.NoError(t, err)
 	edge := frameworksEdgeRecipe(t, vectors["encoding_edges"].Input)
-	parseRecipe, err := json.Marshal(steprecipe.NewParseRecipe([]steprecipe.Binding{{ID: "nist-oscal-800-53", Revision: "1"}}, ""))
-	if err != nil {
-		t.Fatal(err)
-	}
-	hash := strings.Repeat("a", 64)
-	if _, err = conn.Exec(ctx, `INSERT INTO release(
- singleton,kind,rel,schema_version,dense_recipe,chunk_recipe,lexical_recipe,retrieval_recipe,
- snapshot_recipe,parse_recipe,relate_recipe,embed_recipe,
- snapshot_input_hash,parse_input_hash,relate_input_hash,chunk_input_hash,embed_input_hash,
- framework_count,version_count,control_count,built_at,edge_recipe,negative_zero_recipe)
- VALUES(true,'frameworks',$1,$10,'{}',$2::text::jsonb,'{}','{}',
- $3::text::jsonb,$4::text::jsonb,$5::text::jsonb,$6::text::jsonb,
- $7,$7,$7,$7,$7,0,0,0,now(),$8::text::jsonb,$9::text::jsonb)`,
-		rel, string(vectors["step_chunk"].Input), string(vectors["step_snapshot"].Input), string(parseRecipe),
-		string(vectors["step_relate"].Input), string(vectors["step_embed"].Input), hash, edge, string(vectors["negative_zero"].Input), schema.SchemaVersion); err != nil {
-		t.Fatal(err)
-	}
+	_, err = conn.Exec(ctx, `UPDATE release SET edge_recipe=$1::text::jsonb,negative_zero_recipe=$2::text::jsonb`, edge, string(vectors["negative_zero"].Input))
+	require.NoError(t, err)
 	work := t.TempDir()
 	t.Setenv("FRAMEWORKS_WORK_DIR", work)
 	t.Setenv("CORPUS_BUILDER_DATABASE_URL", builder)
+	writeFrameworkSnapshotFixture(t, work, rel, "ordinary")
+	bindFrameworkSnapshot(t, conn, work, rel)
 	var out, stderr bytes.Buffer
 	if code := Run(ctx, []string{"frameworks", "release-row", rel}, &out, &stderr); code != 0 {
 		t.Fatalf("release-row failed: %s", stderr.String())
@@ -199,8 +207,8 @@ func TestFrameworksReleaseRow_RecipeHashesSurviveJSONB(t *testing.T) {
 	report := map[string]string{"build": vectors["step_build"].SHA256, "evaluate": vectors["step_evaluate"].SHA256}
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed"} {
 		hash := vectors["step_"+step].SHA256
-		if step == "parse" {
-			hash = build.RecipeSHA256(json.RawMessage(parseRecipe))
+		if step == "snapshot" || step == "parse" || step == "embed" {
+			hash = build.RecipeSHA256(recipes[step])
 		}
 		expected[step+"_recipe"] = hash
 		report[step] = hash
@@ -230,4 +238,30 @@ func TestFrameworksReleaseRow_RecipeHashesSurviveJSONB(t *testing.T) {
 	if result = frameworksPythonHashes(t, root, path, request); !strings.Contains(result.Refused, "parse recipe differs from report") {
 		t.Fatal("Python recipe check accepted a changed report hash")
 	}
+}
+
+func TestFrameworksReleaseRow_RecipeReader(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	conn, rel, builder, _ := frameworksRecipeDatabase(t)
+	ctx := t.Context()
+	work := t.TempDir()
+	t.Setenv("FRAMEWORKS_WORK_DIR", work)
+	t.Setenv("CORPUS_BUILDER_DATABASE_URL", builder)
+	writeFrameworkSnapshotFixture(t, work, rel, "ordinary")
+	bindFrameworkSnapshot(t, conn, work, rel)
+	_, err := conn.Exec(ctx, `UPDATE release SET dense_recipe='{}',lexical_recipe='{}',retrieval_recipe='{}'`)
+	require.NoError(t, err)
+	var out, stderr bytes.Buffer
+	if Run(ctx, []string{"frameworks", "release-row", rel}, &out, &stderr) == 0 {
+		t.Error("exported empty recipes")
+	}
+	if _, statErr := os.Stat(filepath.Join(work, rel, "release", "release.json")); !os.IsNotExist(statErr) {
+		t.Error("published invalid row")
+	}
+	testfixture.CheckRecipeReader(t, false, func(t *testing.T, set testfixture.RecipeSet, _ string, _ int) error {
+		_, updateErr := conn.Exec(t.Context(), testfixture.UpdateRecipes, set.Columns()...)
+		require.NoError(t, updateErr)
+		_, readErr := releaserow.Read(t.Context(), conn, parse.Default(), releaserow.Metadata)
+		return readErr
+	})
 }

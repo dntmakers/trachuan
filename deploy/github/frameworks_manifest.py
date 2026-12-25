@@ -1,4 +1,6 @@
+from recipe_numbers import parse_float
 from frameworks_recipe_shapes import check_recipe_shapes
+from frameworks_recipes import parse
 from frameworks_release import HASH, object_key, release_id, schema_version
 from manifest import canonical, positive, require_match
 from repositories import require_listed
@@ -9,7 +11,7 @@ FIELDS = {'kind', 'version', 'corpus_kind', 'repository', 'commit', 'rel', 'data
           'dump', 'report', 'build_artifact_sha256', 'schema_version', 'extensions', 'recipes', 'counts', 'downstream'}
 
 
-def validate_manifest(obj):
+def validate_manifest(obj, exact_recipes=None):
     if not isinstance(obj, dict) or set(obj) != FIELDS:
         raise ValueError('invalid frameworks manifest fields')
     require_listed(obj['repository'])
@@ -52,14 +54,18 @@ def validate_manifest(obj):
         raise ValueError('invalid frameworks downstream version')
     require_match(HASH, downstream['identity_sha256'], 'downstream identity hash')
     require_match(HASH, downstream['changes_sha256'], 'downstream changes hash')
-    check_recipe_shapes(obj['recipes'])
+    if exact_recipes is None:
+        exact_recipes = parse(canonical(obj['recipes']), parse_float=parse_float)
+    check_recipe_shapes(exact_recipes)
     return obj
 
 
 def read_manifest(data):
     if not isinstance(data, (bytes, bytearray)) or not data or len(data) > LIMIT:
         raise ValueError('invalid frameworks manifest size')
-    obj = validate_manifest(strict_json(data, max_depth=900))
+    obj = strict_json(data, max_depth=900)
+    exact = parse(data, parse_float=parse_float)
+    obj = validate_manifest(obj, exact.get('recipes') if isinstance(exact, dict) else None)
     if canonical(obj) != data:
         raise ValueError('frameworks manifest is not canonical JSON')
     return obj

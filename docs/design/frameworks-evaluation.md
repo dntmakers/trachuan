@@ -103,9 +103,8 @@ in Git.
 The [ranking proposal](frameworks-ranking.md#proof-before-adoption) adds private
 growth comparisons before adoption. Every release still needs the gates here.
 
-Only the abstention threshold is measured. The fusion constant, arm weights and
-depths keep the law release's values: 33 free-version positives cannot tune more
-parameters without fitting noise; they are revisited when the case set grows.
+Fit only abstention thresholds. Keep law weights, depths and fusion constant
+until more than 33 free positives support revisiting them.
 
 `build` calibrates after loading and indexing and before it writes the release
 row and the dump, the way the law build does ([calibration](calibration.md)):
@@ -129,6 +128,53 @@ writes the `placeholder` recipe instead and `quality_pass` stays false. A retry
 of `build` recomputes the calibration inside the same atomic step; `evaluate`
 always runs on the dump that step published. Calibrating on the scored case set
 biases its abstention result; the report says so.
+
+### Proposed retrieval 4 calibration
+
+Calibrate both paths on the same open public cases and free-only projection,
+even on all-free builds. Only offline calibration may force the
+[licensed path](frameworks-ranking.md#which-ranking-applies) without access to
+licensed bodies. Keep the first hit's best permitted cosine, lookup and empty
+rules, threshold search and ties above. Count pins as lookups. Fail either
+error. Reproduce both records exactly in each invariant comparison.
+
+Build, serving and evaluation share one serializer. Keep the
+[current compact draft](../../internal/frameworks/serve/calibration.go) field
+order, blank both status strings and omit `abstention.calibration_sha256`. For
+hashing only, write `abstention.threshold` as JSON null. In retrieval 4 append
+`families` to the recipe and write `entitled_threshold` immediately after
+`threshold` as null. Retrieval 2 omits it and keeps its exact bytes. Stored
+recipes require numbers for every applicable threshold, including placeholders.
+Reject missing, null, extra or swapped values.
+
+Set `D` to SHA-256 of those bytes. Retrieval 2 retains its single record and hex
+`D`. Retrieval 4 wraps two current records in a closed object with `version: 2`,
+`public`, `entitled`. Each `engine_recipe_sha256` is lowercase hex SHA-256 of
+ASCII `public` or `entitled` respectively, one byte `0x00`, then 32 raw bytes of
+`D`. Verify `threshold` against `public` and `entitled_threshold` against
+`entitled`. Report the public threshold and bind the whole file through
+`abstention.calibration_sha256`. Share byte fixtures for both versions.
+
+### Proposed paired abstention check
+
+Check every shared ID before exclusions. Equal verified CSV hashes prove
+question equality. Otherwise compare decoded question bytes in both frozen CSVs
+by ID (use [`previous/golden.csv`](frameworks-snapshot.md) for the signed side).
+A changed or unprovable question fails the comparison even if its target or
+label changed.
+
+Pair [accepted members](../../internal/frameworks/build/evaluate_metrics.go) by
+ID per `cases[].case_sets` entry. Membership, label or target changes only
+exclude that pair. Current gates stand.
+[List changes privately](frameworks-ranking-proof.md#comparison-matrix). Fail
+missing classes or missing, invalid or errored paired outcomes. Open
+[balanced accuracy](../adr/0010-retrieval-evaluation-for-agents.md#decision)
+must hold or improve per set. No flip alone vetoes.
+
+Keep reasons, rates and flips by ID, class, mode and direction in
+`evaluate/paired-abstention.json` (0600, negatives open only, no text, never
+uploaded or signed). Gate `previous_diff.pass` and `quality_pass` against the
+signed predecessor. Keep `report.json` and floors unchanged.
 
 ## Release invariant check
 
@@ -194,7 +240,7 @@ that these bytes belong to the signed release before evaluation uses them. When
 the verified report is present, paired non-regression runs and gates
 `quality_pass`; on bootstrap the report records `previous: null` and the
 comparison as `not_applicable`. The uploader refuses such a report while a
-frameworks release is active ([build](frameworks-build.md#gaps-and-signing)).
+frameworks release is active ([build](frameworks-build-signing.md)).
 
 Later releases:
 
@@ -216,7 +262,7 @@ Later releases:
 ## Report
 
 `report.json` carries, besides the fields of
-[build](frameworks-build.md#gaps-and-signing): the case file and review hashes;
+[build](frameworks-build-signing.md): the case file and review hashes;
 per-version counts of accepted, rejected, `unverified` and `out_of_release`
 cases; every metric per case set, mode and version with numerators, denominators
 and the noise statement; `near_hits`; the per-case filter result; the

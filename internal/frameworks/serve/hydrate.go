@@ -2,28 +2,29 @@ package serve
 
 import (
 	"context"
+	"maps"
 	"slices"
 
 	"danny.vn/trachuan/internal/retrieval"
 	"github.com/jackc/pgx/v5"
 )
 
-func (e *Engine) hydrate(ctx context.Context, tx pgx.Tx, page []ranked, controls map[int64]*control, p projection, lookup bool) ([]Hit, map[string]Framework, error) {
+func (e *Engine) hydrate(ctx context.Context, tx pgx.Tx, page []ranked, controls map[int64]*control, p projection) ([]Hit, map[string]Framework, error) {
 	versions := map[int64]version{}
 	for _, v := range e.versions {
 		versions[v.id] = v
 	}
 	frameworks := map[string]Framework{}
 	hits := make([]Hit, 0, len(page))
-	readableIDs, chunkIDs := []int64{}, []int64{}
+	var readableIDs, chunkIDs, lookupIDs []int64
 	for _, r := range page {
 		c := controls[r.controlID]
 		v := versions[c.versionID]
 		info := v.info
 		info.Readable = p.allowed[v.id]
 		frameworks[v.handle] = info
-		hit := Hit{Handle: v.handle + "#" + encodeCitation(c.citation), Citation: c.citation, Kind: c.kind, Title: c.title, Status: c.status, Path: slices.Clone(c.path), Mappings: c.mappings, TextWithheld: !info.Readable}
-		if lookup {
+		hit := Hit{Handle: controlHandle(v, c), Citation: c.citation, Kind: c.kind, Title: c.title, Status: c.status, Path: slices.Clone(c.path), Mappings: c.mappings, TextWithheld: !info.Readable}
+		if r.lookup {
 			value := true
 			hit.Lookup = &value
 		} else {
@@ -31,17 +32,25 @@ func (e *Engine) hydrate(ctx context.Context, tx pgx.Tx, page []ranked, controls
 			hit.Score = &value
 		}
 		if info.Readable {
-			readableIDs = append(readableIDs, c.id)
-			chunkIDs = append(chunkIDs, r.chunkID)
+			if r.lookup {
+				lookupIDs = append(lookupIDs, c.id)
+			} else {
+				readableIDs = append(readableIDs, c.id)
+				chunkIDs = append(chunkIDs, r.chunkID)
+			}
 		}
 		hits = append(hits, hit)
 	}
-	if len(readableIDs) == 0 {
-		return hits, frameworks, nil
-	}
-	texts, err := hydrateText(ctx, tx, p.readable, readableIDs, chunkIDs, lookup)
-	if err != nil {
-		return nil, nil, err
+	texts := map[int64]controlText{}
+	for _, group := range []struct{ ids, chunks []int64 }{{lookupIDs, nil}, {readableIDs, chunkIDs}} {
+		if len(group.ids) == 0 {
+			continue
+		}
+		loaded, err := hydrateText(ctx, tx, p.readable, group.ids, group.chunks, group.chunks == nil)
+		if err != nil {
+			return nil, nil, err
+		}
+		maps.Copy(texts, loaded)
 	}
 	for i, r := range page {
 		c := controls[r.controlID]
@@ -57,6 +66,10 @@ func (e *Engine) hydrate(ctx context.Context, tx pgx.Tx, page []ranked, controls
 		labelHit(&hits[i], text.source)
 	}
 	return hits, frameworks, nil
+}
+
+func controlHandle(v version, c *control) string {
+	return v.handle + "#" + encodeCitation(c.citation)
 }
 
 func labelHit(hit *Hit, source string) {

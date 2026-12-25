@@ -121,8 +121,8 @@ func TestRunStepOCRParseUsesSealedWaivers(t *testing.T) {
 	runtime := &fakePDFRuntime{}
 	opts := RunOptions{ParserTable: table, OCRCapture: capture, PDFRuntime: runtime}
 	request := DatabaseRequest{RunID: "invented", WorkDir: work}
-	require.NoError(t, runStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
-	require.NoError(t, runStep(context.Background(), base, "parse", request, source, &bytes.Buffer{}, nil, nil, opts))
+	require.NoError(t, testRunStep(context.Background(), base, "snapshot", request, source, &bytes.Buffer{}, nil, nil, opts))
+	require.NoError(t, testRunStep(context.Background(), base, "parse", request, source, &bytes.Buffer{}, nil, nil, opts))
 	for _, step := range []string{"snapshot", "parse"} {
 		raw, readErr := os.ReadFile(filepath.Join(base, step, "manifest.json"))
 		require.NoError(t, readErr)

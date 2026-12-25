@@ -182,26 +182,8 @@ contents (compared by an ordered export), not the dump's bytes, which carry
 
 ## Snapshot manifest
 
-Amend snapshot 4 in place before the first release. New runs use snapshot 4 and
-parse 7, including runs without an OCR page parser. This amendment changes no
-other step recipe number. Later steps bind the snapshot through input hashes.
-
-Snapshot 4 requires `law_releases`, an array sorted by country and empty when no
-law release is selected. Each entry records `country`, `rel`, `sequence`,
-`manifest_sha256`, `dump_sha256`, `dump_size` and `schema_version` from the
-verified release. Freeze the exact knowledge file, both verified buffers and the
-restored projection. Record their SHA-256 in `inputs` and `outputs` under
-`sources/<cc>-knowledge.yaml`, `law/<cc>/manifest.json`,
-`law/<cc>/manifest.sigstore.json` and `law/<cc>/projection.json`, respectively.
-Keep the dump and scratch database out of the snapshot.
-
-Require `inputs` keys for `trachuan/mapping-edges.jsonl`,
-`trachuan/previous-identity.jsonl`, `previous/manifest.json` and
-`previous/manifest.sigstore.json`. The existing `trachuan/previous-report.json`
-key binds the predecessor report. For each of these files, record its SHA-256
-when present and null when absent. Record the same digest in `outputs` when
-present. Resume and replay refuse a snapshot 4 manifest missing a required key.
-Snapshot 2 and 3 forbid the new keys and retain their original reader pairs.
+[Snapshot manifest](frameworks-snapshot.md) owns snapshot 4's keys, including
+the law and predecessor inputs.
 
 ## Runs, resume and failure
 
@@ -222,11 +204,13 @@ step and temporary directories), each checked when first used; all reads and
 writes then go through the checked real path, never the original value.
 
 One command runs per `<rel>`: it holds an exclusive lock file
-`FRAMEWORKS_WORK_DIR/<rel>/.lock` for the whole run. Under the lock it first
-removes leftover `.tmp-*` directories in that `<rel>` directory. A step writes
-into `FRAMEWORKS_WORK_DIR/<rel>/.tmp-<step>-<run id>` on the same filesystem,
-syncs its files and the directory, then renames it to `<step>`. A step directory
-is therefore whole or absent, and never modified afterwards.
+`FRAMEWORKS_WORK_DIR/<rel>/.lock` for the whole run. `<rel>` is a real directory
+owned by the user with mode 0700, never a link, and `.lock` a regular 0600 file
+opened without following links. Under the lock it first removes leftover
+`.tmp-*` directories in that `<rel>` directory. A step writes into
+`FRAMEWORKS_WORK_DIR/<rel>/.tmp-<step>-<run id>` on the same filesystem, syncs
+its files and the directory, then renames it to `<step>`. A step directory is
+therefore whole or absent, and never modified afterwards.
 
 A rerun validates and skips each existing step directory. It checks its
 manifest, output hashes and recorded inputs against the sealed recipes. Older
@@ -246,6 +230,23 @@ the frozen projection without restoring or fetching again. To select a different
 binding, start a new frameworks `rel` or rebuild from `snapshot` under the
 existing step removal rule.
 
+A run is ordinary or a local retrieval 4 trial. Under the lock, before
+`snapshot`, the run records its mode in the `<rel>` directory, and every later
+step, retry and resume must name the same mode; a mismatch in either direction
+is refused at every step, so trial inputs never become a signable build. A trial
+snapshot also binds the mode record as a hashed input, so a changed record
+cannot convert frozen trial inputs; ordinary snapshot bytes are unchanged. The
+mode record is published like a step directory. Before `snapshot` is sealed the
+`<rel>` directory holds only the lock, the mode record and staged files, which a
+retry removes, so no trial state reaches an ordinary run. State without a mode
+record from an older binary is accepted only for an ordinary resume of a sealed,
+verified retrieval 2 build; any other unmarked state is refused and needs a new
+`<rel>`. Release-row export takes the existing lock without creating it and
+checks only sealed state, never a live tool or signature: an absent or ordinary
+mode record, snapshot files matching the snapshot manifest with no mode binding,
+the row's `parse_input_hash` recomputed from that manifest, and the ordinary
+retrieval recipe version. It changes nothing under the work root.
+
 A run reads each manifest (the snapshot's and each step's) once and keeps it for
 the whole run. Every file a step consumes is checked against that manifest and
 handed over as the checked bytes. A tool that must open a path itself
@@ -254,46 +255,21 @@ the tool exits and fails on any difference. This guards against accidental
 change and stale files within a locked run; a hostile process running as the
 same user is out of scope, since it could equally change the binary.
 
-Temporary files of every process go under `FRAMEWORKS_WORK_DIR` (`TMPDIR` is set
-there). The command disables core dumps for itself and its children and sets the
-process umask to `0077` before any work, so private files and directories are
-created `0600` and `0700` whatever the caller's umask.
+Every per-build path and setting is read once at the CLI edge, and nothing
+changes the process environment; only process-wide read-only values such as the
+account home, `CORPUS_COSIGN`, API keys and the `pdftotext` found on `PATH` are
+read where used. The edge resolves each PostgreSQL and Poppler tool to an
+absolute path; a Poppler tool must be found in a Homebrew or system `bin`
+directory before its link is followed. The edge makes the builder URL canonical:
+one host with explicit port, user, non-empty password, database and `sslmode`,
+with lowercase parameters only. Every builder connection refuses an environment
+that sets any other `PG*` setting the driver reads, such as a service, password
+file or TLS file, so every later parse and child agrees. Each child process gets
+`TMPDIR` under `FRAMEWORKS_WORK_DIR` and its connection settings through its own
+environment, never inherited `PG*` variables. The command disables core dumps
+for itself and its children and sets the process umask to `0077` before any
+work, so private files and directories are created `0600` and `0700` whatever
+the caller's umask.
 
-## Gaps and signing
-
-There is no gap acceptance. Steps record gaps; `build` writes them as
-`quality_gap` rows. The first component of `detail` is the count. `evaluate`
-sums that component. Every kind is in one table, with its class
-([results](frameworks-results.md#diagnostics-and-counts)) and whether it blocks
-signing; a kind not in the table fails `build`. Changing the table is a recipe
-change.
-
-| Kind                                                         | Class    | Blocks                                     |
-| ------------------------------------------------------------ | -------- | ------------------------------------------ |
-| `mapping_unresolved`                                         | `public` | no                                         |
-| `mapping_dropped`                                            | `public` | no                                         |
-| `knowledge_stale`                                            | `public` | no                                         |
-| `title_missing`                                              | `public` | yes for a `licensed` version, no otherwise |
-| `ocr_blocked`                                                | `text`   | yes                                        |
-| `ocr_flagged`                                                | `text`   | no                                         |
-| `text_incomplete`                                            | `text`   | no                                         |
-| `chunk_omission`                                             | `text`   | no                                         |
-| `embedding_input_too_long`, `embedding_input_bytes_exceeded` | `text`   | no                                         |
-
-`report.json` names the release id, the dump SHA-256, the build manifest
-SHA-256, the recipe hashes of `snapshot` through `embed`, of `build` and of
-`evaluate` and, from the second release on, the previous signed report
-(`previous: {rel, report_sha256}`) with a `previous_diff` of every gating
-comparison. It carries `quality_pass`, true only when: the evaluated copy came
-from that dump; no blocking gap exists; the retrieval recipe status is
-`measured`; the invariant suite and downstream comparison passed; the
-golden-case floors, once set, are met; and from the second release every gating
-comparison against the previous report passed. The uploader and signing workflow
-refuse a frameworks release unless `quality_pass` is true, the dump, build
-manifest and report hashes match the files, the report's release id and its
-`snapshot` through `embed` recipes equal the release row's, its `build` and
-`evaluate` recipes equal those in the build and evaluation manifests. The
-uploader also requires the previous report to be the active frameworks
-release's; the signing workflow requires a signed frameworks release or none, so
-retries and rollbacks can be signed, and the host decides activation
-([release](frameworks-release.md)). They read no workshop state.
+Gaps and the signing evidence are in
+[gaps and signing](frameworks-build-signing.md).

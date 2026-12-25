@@ -1,6 +1,12 @@
 package build
 
-import "danny.vn/trachuan/internal/retrieval"
+import (
+	"encoding/json"
+
+	"danny.vn/trachuan/internal/exactjson"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"danny.vn/trachuan/internal/retrieval"
+)
 
 func bootstrapRetrievalRecipe() map[string]any {
 	law := retrieval.Recipe3()
@@ -24,4 +30,31 @@ func measuredRetrievalRecipe(threshold float64, calibrationHash string) map[stri
 	a := r["abstention"].(map[string]any)
 	a["threshold"], a["calibration_sha256"], a["status"] = threshold, calibrationHash, "measured"
 	return r
+}
+
+func validBuildVersions(root map[string]json.RawMessage) bool {
+	build, index, err := decodeBuildRecipe(root["recipe"])
+	if err != nil {
+		return false
+	}
+	r, err := steprecipe.DecodeRetrieval(root["retrieval_recipe"])
+	if err != nil {
+		return false
+	}
+	version := build.Version
+	if version != index.Retrieval.Version || version != r.Version {
+		return false
+	}
+	expected := buildRecipe()
+	if version == 4 {
+		expected = expectedFourBuild(r.Families)
+	}
+	if !exactjson.MatchesJSON(root["recipe"], expected) {
+		return false
+	}
+	if r.Status == "placeholder" {
+		return version == 2 && exactjson.MatchesJSON(root["retrieval_recipe"], bootstrapRetrievalRecipe())
+	}
+	var hash string
+	return json.Unmarshal(root["calibration_sha256"], &hash) == nil && hash == r.Abstention.CalibrationSHA256
 }

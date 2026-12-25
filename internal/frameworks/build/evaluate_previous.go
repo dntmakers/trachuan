@@ -47,11 +47,12 @@ type caseSetChanges struct {
 }
 
 type previousReport struct {
-	Version     int               `json:"version"`
-	Rel         string            `json:"rel"`
-	QualityPass bool              `json:"quality_pass"`
-	Cases       []CaseResult      `json:"cases"`
-	CaseCounts  []GoldenCaseCount `json:"case_counts"`
+	CaseFileSHA256 string            `json:"case_file_sha256"`
+	Version        int               `json:"version"`
+	Rel            string            `json:"rel"`
+	QualityPass    bool              `json:"quality_pass"`
+	Cases          []CaseResult      `json:"cases"`
+	CaseCounts     []GoldenCaseCount `json:"case_counts"`
 }
 
 func readPreviousReportFrozen(frozen *snapshotParseInputs, rel string) (*previousReference, previousReport, error) {

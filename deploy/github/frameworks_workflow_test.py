@@ -33,6 +33,11 @@ class FrameworksWorkflowTest(unittest.TestCase):
     def step(self, prefix, steps=None):
         return next(step for step in (steps or self.steps) if step.get('name', '').startswith(prefix))
 
+    def test_signability_check_precedes_registry_login(self):
+        sign = self.step('Validate, sign')
+        commands = sign['run']
+        self.assertLess(commands.index('frameworks_verified.py signable'), commands.index('oras login'))
+
     def test_package_installation_precedes_secret_exposure(self):
         download = 'python3 deploy/github/frameworks_storage.py "$REL" "$REPORT_SHA256" "$RELEASE_DIR/objects"'
         cleanup = 'rm -rf -- "$RUNNER_TEMP/trachuan-frameworks-release"'
@@ -48,6 +53,7 @@ class FrameworksWorkflowTest(unittest.TestCase):
                 'Compare downloaded objects with the verified dump': 'python3 deploy/github/frameworks_verified.py compare '
                                                                      '"$REL" "$REPORT_SHA256" "$RELEASE_DIR/objects"',
                 'Validate, sign, verify and publish frameworks release':
+                    'python3 deploy/github/frameworks_verified.py signable "$REL" "$REPORT_SHA256" "$RELEASE_DIR/objects"\n'
                     'printf \'%s\' "$GITHUB_TOKEN" | oras login ghcr.io --username "$ACTOR" --password-stdin\n'
                     "trap 'oras logout ghcr.io' EXIT\n"
                     'python3 deploy/github/frameworks_publish.py "$REL" "$REPORT_SHA256" "$RELEASE_DIR"\n',
@@ -56,14 +62,14 @@ class FrameworksWorkflowTest(unittest.TestCase):
         }
         step_hashes = {
             'Download frameworks objects with size checks': 'ffb684260fdf4f2ca8e6e62dd9040663e407125c8ca3eb3741860a509504e461',
-            'Verify frameworks dump schema': 'f6ca2f33eb3c8289a60167ec1490343a86d281997a417fdd6bedee1edff301f8',
+            'Verify frameworks dump schema': '87c73034abb6e4bf966e5dd6fbb7c1d510e76692b763332bd8f1b53259fa5461',
             'Compare downloaded objects with the verified dump': '5b78e8b7ecc0ef309d00531015547dc42b113cbd7efa621f99bc9d8a5f22e13b',
-            'Validate, sign, verify and publish frameworks release': '4e487cf470b8a68f40e1576047feac46bcf53df47b6102b9d9656a4b8741599f',
+            'Validate, sign, verify and publish frameworks release': '0485961d7a2ba24b03722e48e89fa26e34c88d83242b5e355df2fbd642252042',
             'Delete downloaded frameworks objects': 'b6b20eb9d02548f88da79e5f22281a04dc8ec674ea640ed4c512fd5345326b39',
         }
         job_fingerprints = {
-            'verify-dump': 'b14da709a12ea5b58c640fc5d78ec814df58aba8aed77d338c15b54bf645624e',
-            'release': 'dd98b42f649a77db959df0693c767a838b8a92ff7c55832e3501f93c187f0c5d',
+            'verify-dump': '0a5debcc19f21c2a790f10d2ba8a49b26b6d4008bd2d347bf07d391d4c19b27a',
+            'release': '7575b4f4fec853828001060b560dc919c4a0cf0f9e737d2bb80ec2cad3c1e9f6',
         }
         credential = re.compile(r'\b(?:secrets\b|github\s*(?:\.\s*token\b|\[\s*[\'\"]token[\'\"]\s*\])|GITHUB_TOKEN\b)', re.I)
         def has_credential(value):
@@ -287,22 +293,23 @@ class FrameworksWorkflowTest(unittest.TestCase):
         self.assertNotIn('install-tools.sh', json.dumps(self.verify_steps))
 
     def test_dump_reader_runs_only_in_the_verify_job(self):
-        ci = yaml.safe_load(CI.read_text())['jobs']
-        client = next(step for job in ci.values() for step in job.get('steps', [])
-                      if step.get('name') == 'Install PostgreSQL client')
         install = self.step('Install PostgreSQL client', self.verify_steps)
-        self.assertEqual(install, client)
-        self.assertIn('install -y postgresql-client-18\n', install['run'])
+        law = yaml.safe_load(LAW.read_text())['jobs']['verify-dump']['steps']
+        law_install = next(step for step in law if step.get('name') == 'Install PostgreSQL client')
+        self.assertEqual(install['run'], law_install['run'])
+        self.assertIn('docker run --rm -i --network none --pull=never', install['run'])
         verify = self.step('Verify frameworks dump schema', self.verify_steps)
         self.assertEqual(verify['id'], 'verify')
-        self.assertEqual(verify['env'], {'CORPUS_PG_RESTORE': '/usr/lib/postgresql/18/bin/pg_restore'})
+        self.assertEqual(verify['env'], {'CORPUS_PG_RESTORE': '${{ runner.temp }}/pg_restore'})
         self.assertEqual(verify['run'], 'python3 deploy/github/frameworks_verified.py verify "$REL" "$REPORT_SHA256" '
                                         '"$RELEASE_DIR/objects" >> "$GITHUB_OUTPUT"')
         order = [self.verify_steps.index(step) for step in
                  (install, self.step('Download frameworks objects', self.verify_steps), verify)]
         self.assertEqual(order, sorted(order))
         self.assertEqual(self.verify['outputs'], {'dump_sha256': '${{ steps.verify.outputs.dump_sha256 }}',
-                                                  'schema_version': '${{ steps.verify.outputs.schema_version }}'})
+                                                  'schema_version': '${{ steps.verify.outputs.schema_version }}',
+                                                  'row_sha256': '${{ steps.verify.outputs.row_sha256 }}',
+                                                  'recipes_plain': '${{ steps.verify.outputs.recipes_plain }}'})
         release = json.dumps(self.job)
         for word in ('pg_restore', 'CORPUS_PG_RESTORE', 'postgresql', 'frameworks_verified.py verify'):
             self.assertNotIn(word, release)
@@ -323,6 +330,8 @@ class FrameworksWorkflowTest(unittest.TestCase):
                                          '"$RELEASE_DIR/objects"')
         sign = self.step('Validate, sign')
         self.assertEqual({key: sign['env'][key] for key in expected}, expected)
+        self.assertEqual(sign['env']['VERIFIED_ROW_SHA256'], '${{ needs.verify-dump.outputs.row_sha256 }}')
+        self.assertEqual(sign['env']['VERIFIED_RECIPES_PLAIN'], '${{ needs.verify-dump.outputs.recipes_plain }}')
         self.assertIn('oras login', sign['run'])
         index = self.steps.index
         self.assertLess(index(self.step('Download frameworks objects')), index(compare))
@@ -412,7 +421,9 @@ class FrameworksWorkflowTest(unittest.TestCase):
             verified = run(self.step('Verify frameworks dump schema', self.verify_steps))
             self.assertEqual(verified.returncode, 0, verified.stderr)
             outputs = dict(line.split('=', 1) for line in github_output.read_text().splitlines())
-            self.assertEqual(outputs, {'dump_sha256': digest(value['dump']), 'schema_version': '2'})
+            from frameworks_verified import row_sha256
+            self.assertEqual(outputs, {'dump_sha256': digest(value['dump']), 'schema_version': '2',
+                                       'row_sha256': row_sha256(value['row']), 'recipes_plain': '1'})
             self.assertEqual(run(self.verify_steps[-1]).returncode, 0)
             self.assertFalse(Path(exported['RELEASE_DIR']).exists())
             self.assertEqual([call['name'] for call in calls(log) if call['name'] != 'aws'], [])
@@ -422,18 +433,27 @@ class FrameworksWorkflowTest(unittest.TestCase):
             self.assertNotEqual(forged.returncode, 0)
             self.assertFalse((path / 'forged/objects/frameworks.dump').exists())
             self.assertEqual(run(self.step('Download frameworks objects')).returncode, 0)
-            verified_env = dict(VERIFIED_DUMP_SHA256=outputs['dump_sha256'], VERIFIED_SCHEMA_VERSION=outputs['schema_version'])
+            verified_env = dict(VERIFIED_DUMP_SHA256=outputs['dump_sha256'], VERIFIED_SCHEMA_VERSION=outputs['schema_version'],
+                                VERIFIED_ROW_SHA256=outputs['row_sha256'], VERIFIED_RECIPES_PLAIN=outputs['recipes_plain'])
             compare, sign = self.step('Compare downloaded objects'), self.step('Validate, sign')
             self.assertNotEqual(run(compare, verified_env | dict(VERIFIED_DUMP_SHA256='0' * 64)).returncode, 0)
             self.assertEqual(registry_calls(), [])
             self.assertNotIn('if', sign)
             self.assertNotEqual(run(sign, verified_env | dict(VERIFIED_SCHEMA_VERSION='1')).returncode, 0)
-            self.assertEqual([call['args'][0] for call in registry_calls()], ['login', 'logout'])
+            self.assertEqual(registry_calls(), [])
             self.assertEqual(list(registry.iterdir()), [])
 
             compared = run(compare, verified_env)
             self.assertEqual(compared.returncode, 0, compared.stderr)
-            self.assertEqual(run(sign, verified_env).returncode, 0)
+            signed_result = run(sign, verified_env)
+            if sys.platform != 'linux':
+                self.assertNotEqual(signed_result.returncode, 0)
+                self.assertIn('Linux sealed descriptors are required', signed_result.stderr)
+                self.assertFalse(any(call['args'][0] in ('sign-blob', 'push', 'tag') for call in registry_calls()))
+                self.assertEqual(run(self.steps[-1]).returncode, 0)
+                self.assertFalse(Path(exported['RELEASE_DIR']).exists())
+                return
+            self.assertEqual(signed_result.returncode, 0, signed_result.stderr)
             data = (registry / f'frameworks-{REL}/manifest.json').read_bytes()
             self.assertEqual((registry / 'frameworks-production/manifest.json').read_bytes(), data)
             from updater import deploy_frameworks_verify
