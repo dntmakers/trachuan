@@ -5,6 +5,7 @@ package proof
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"danny.vn/trachuan/internal/frameworks/build"
@@ -119,6 +120,18 @@ func TestFreeOnlyParity_FailsOnAnyDifference(t *testing.T) {
 			gate, err := FreeOnlyParity(t.Context(), "base", outcomeCases(), two, four)
 			require.NoError(t, err)
 			require.Equal(t, failed, gate)
+		})
+	}
+}
+
+func TestFreeOnlyParity_RefusesAnEmptyComparison(t *testing.T) {
+	for name, cases := range map[string][]build.GoldenCase{"no case": nil, "no scored case": slices.DeleteFunc(outcomeCases(), func(c build.GoldenCase) bool { return c.Adjudication != "rejected" })} {
+		t.Run(name, func(t *testing.T) {
+			two, four := paritySides()
+			gate, err := FreeOnlyParity(t.Context(), "base", cases, two, four)
+			require.Equal(t, CodeEvidence, Code(err))
+			require.Zero(t, gate)
+			require.Empty(t, two.Engine.(*parityEngine).calls)
 		})
 	}
 }

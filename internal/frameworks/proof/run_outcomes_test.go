@@ -114,6 +114,13 @@ func TestDecodeOutcomes_ClosesEveryRow(t *testing.T) {
 	near := func(handle, kind string, rank int) func(map[string]any) {
 		return everywhere("near_hits", []any{map[string]any{"handle": handle, "kind": kind, "rank": rank}}, positive...)
 	}
+	nears := func(ranks ...int) func(map[string]any) {
+		hits := []any{}
+		for _, rank := range ranks {
+			hits = append(hits, map[string]any{"handle": "fw:fw-a:1#B", "kind": "child", "rank": rank})
+		}
+		return everywhere("near_hits", hits, positive...)
+	}
 	for _, tc := range []struct {
 		name, code string
 		line       int
@@ -148,6 +155,10 @@ func TestDecodeOutcomes_ClosesEveryRow(t *testing.T) {
 		{"near hit at the target rank", CodeEvidence, 0, near("fw:fw-a:1#B", "child", 1)},
 		{"near hit beyond the limit", CodeEvidence, 0, near("fw:fw-a:1#B", "child", 9)},
 		{"near hit without a handle", CodeEvidence, 0, near("", "child", 2)},
+		{"near hits out of order", CodeEvidence, 0, nears(3, 2)},
+		{"near hits at one rank", CodeEvidence, 0, nears(2, 2)},
+		{"more near hits than framework hits", CodeEvidence, 0, nears(2, 3, 4)},
+		{"near hits in order", "", 0, nears(2, 3)},
 		{"negative with framework hits", CodeEvidence, outcomeNegative, negative},
 		{"more current than framework hits", CodeEvidence, 0, everywhere("current_version_hits", 3, positive...)},
 		{"framework hits beyond the limit", CodeEvidence, 0, everywhere("framework_hits", 9, positive...)},

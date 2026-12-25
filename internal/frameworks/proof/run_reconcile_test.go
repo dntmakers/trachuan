@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/serve"
 	"github.com/stretchr/testify/require"
 )
@@ -139,6 +140,44 @@ func TestReconcileReplays_GatesEveryReleaseAndRebuild(t *testing.T) {
 			gates, err := ReconcileReplays(f, replays)
 			require.NoError(t, err)
 			require.Equal(t, replayGates(f, tc.failed...), gates)
+		})
+	}
+}
+
+func TestReconcileReplays_ComparesEveryField(t *testing.T) {
+	f := replayFrozen()
+	trial := f.Pools[0].Trial.Rel
+	outcome := func(edit func(*build.CaseOutcome)) func(*build.CaseResult) {
+		return func(r *build.CaseResult) {
+			changed := r.Results["full"]["filtered"]
+			edit(&changed)
+			r.Results["full"]["filtered"] = changed
+		}
+	}
+	for name, edit := range map[string]func(*build.CaseResult){
+		"rank":                 outcome(func(o *build.CaseOutcome) { o.Rank++ }),
+		"miss":                 outcome(func(o *build.CaseOutcome) { o.Miss = !o.Miss }),
+		"abstention":           outcome(func(o *build.CaseOutcome) { o.Abstention = "abstained" }),
+		"error":                outcome(func(o *build.CaseOutcome) { o.Error = true }),
+		"current version hits": outcome(func(o *build.CaseOutcome) { o.CurrentHits-- }),
+		"framework hits":       outcome(func(o *build.CaseOutcome) { o.FrameworkHits++ }),
+		"near hit":             outcome(func(o *build.CaseOutcome) { o.NearHits = nil }),
+		"missing mode":         func(r *build.CaseResult) { delete(r.Results["full"], "filtered") },
+		"missing caller":       func(r *build.CaseResult) { delete(r.Results, "full") },
+		"case set": func(r *build.CaseResult) {
+			changed := r.CaseSets["public"]["open"]
+			changed.FrameworkHits++
+			r.CaseSets["public"]["open"] = changed
+		},
+		"missing case set": func(r *build.CaseResult) { delete(r.CaseSets, "public") },
+		"filter":           func(r *build.CaseResult) { r.Filter["public"] = "fail" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			replays := releaseReplays(t, f)
+			edit(&replays[replayBaseTrial].Release.Report.Cases[0])
+			gates, err := ReconcileReplays(f, replays)
+			require.NoError(t, err)
+			require.Equal(t, replayGates(f, trial), gates)
 		})
 	}
 }

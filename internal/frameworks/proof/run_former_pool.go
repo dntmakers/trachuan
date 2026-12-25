@@ -10,6 +10,7 @@ import (
 
 	"danny.vn/trachuan/internal/frameworks/businesskey"
 	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/releaserow"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"github.com/jackc/pgx/v5"
 )
@@ -22,19 +23,18 @@ func ReadFormerPool(ctx context.Context, db PoolDatabase, table parse.Table, rel
 		return FormerPoolIdentity{}, restoredFailure(ctx, err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	var stored string
-	var recipe []byte
-	if err = tx.QueryRow(ctx, `SELECT rel,parse_recipe FROM release`).Scan(&stored, &recipe); err != nil {
-		return FormerPoolIdentity{}, restoredFailure(ctx, err)
+	row, err := releaserow.Read(ctx, tx, table, releaserow.Evaluation)
+	if err != nil {
+		return FormerPoolIdentity{}, restoredMismatch(ctx, tx, err)
 	}
-	if stored != rel {
+	if row.Rel != rel {
 		return FormerPoolIdentity{}, errFormerPool
 	}
 	versions, err := readFormerVersions(ctx, tx)
 	if err != nil {
 		return FormerPoolIdentity{}, err
 	}
-	if err = bindFormerBenchmarks(versions, recipe, table); err != nil {
+	if err = bindFormerBenchmarks(versions, row.Recipes[1], table); err != nil {
 		return FormerPoolIdentity{}, err
 	}
 	if err = readFormerControls(ctx, tx, versions); err != nil {
