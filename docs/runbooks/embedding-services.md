@@ -14,25 +14,23 @@ search refuse it.
 ## Document embedder
 
 `make docembed-run` uses the development default, Python 3.14.11. Do not use it
-for a release build. The embed stage accepts only the runtime of the writer pair
-in the [registry](../design/embedding-recipe-files.md#registry), now Python
-3.14.10, and refuses another one only after the earlier stages have run.
+for a release build.
 
-For a release build, start the writer runtime from its own environment. This
-leaves `apps/docembed/.venv` alone. `<model dir>` is the absolute path of the
-bundle:
+## Release builds
+
+Stop any service on 127.0.0.1:8091 and 8092, then start both with the runtimes
+of the [writer pair](../design/embedding-runtime-builds.md#writer-script). The
+interpreter must be the writer pair's Python, now 3.14.10:
 
 ```sh
-cd apps/docembed
-UV_PROJECT_ENVIRONMENT="$HOME/.local/share/trachuan/docembed-3.14.10" \
-  uv run --no-python-downloads \
-  --python "$(pyenv root)/versions/3.14.10/bin/python" \
-  --frozen --group document \
-  python -m trachuan_docembed --model-dir "<model dir>"
+make queryembed-native
+make writer-services-run DOCEMBED_PYTHON="$(pyenv root)/versions/3.14.10/bin/python"
 ```
 
-Before the build, check that `curl -s http://127.0.0.1:8092/v1/recipe` reports
-`"language": "python 3.14.10"`.
+Build only after the script prints `proven:`. It keeps running; Ctrl-C stops
+both services. A `refused:` line names the reason and leaves neither service
+running. Do not end the script with `kill -9`, which leaves the services
+running.
 
 ## Model bundle
 

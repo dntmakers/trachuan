@@ -1,0 +1,259 @@
+import argparse
+import hashlib
+import http.client
+import json
+import os
+import re
+import signal
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.append(str(ROOT / "deploy" / "github"))
+
+from embedding_pairs import REPORT, RegistryError, closed, parse_exact  # noqa: E402
+from embedding_registry import checkout_registry  # noqa: E402
+
+PORTS = {"query": 8091, "document": 8092}
+READY_SECONDS = 900
+STOP_SECONDS = 15
+REQUEST_SECONDS = 5
+POLL_SECONDS = 0.05
+BODY_LIMIT = 64 * 1024
+SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
+LIBRARIES = {("Darwin", "arm64"): ("darwin-arm64", "libonnxruntime.dylib"),
+             ("Linux", "arm64"): ("linux-arm64", "libonnxruntime.so"),
+             ("Linux", "aarch64"): ("linux-arm64", "libonnxruntime.so")}
+
+
+class Refusal(Exception):
+    pass
+
+
+class Stopped(Exception):
+    def __init__(self, number):
+        super().__init__("stopped by " + signal.Signals(number).name)
+        self.status = 128 + number
+
+
+def host():
+    system = os.uname()
+    return system.sysname, system.machine
+
+
+def recipe_hash(fields):
+    encoded = json.dumps(fields, ensure_ascii=False, separators=(",", ":")).encode()
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def difference(raw, expected):
+    if len(raw) > BODY_LIMIT:
+        return "is not a recipe report"
+    try:
+        body = parse_exact(raw)
+        if not isinstance(body, dict) or set(body) != {"protocol_version", "recipe_hash", "recipe"}:
+            return "is not a recipe report"
+        if closed(body["protocol_version"], int, "protocol_version") != 1:
+            return "is not a recipe report"
+        fields = closed(body["recipe"], REPORT, "recipe")
+        if body["recipe_hash"] != recipe_hash(fields):
+            return "has a recipe_hash that its report does not produce"
+    except (RecursionError, ValueError):
+        return "is not a recipe report"
+    changed = [name for name, value in expected._asdict().items() if fields[name] != value]
+    return "differs from the writer pair in " + ", ".join(changed) if changed else None
+
+
+def version(report, language):
+    match = re.fullmatch(language + r" ([0-9]+\.[0-9]+\.[0-9]+)", report.language)
+    if not match:
+        raise Refusal("the writer pair names no exact %s version" % language)
+    return match[1]
+
+
+def environment_directory(root, python):
+    checkout = hashlib.sha256(os.fsencode(root)).hexdigest()[:16]
+    return Path.home() / ".local/share/trachuan/docembed" / checkout / ("python-" + python)
+
+
+def interpreter(path):
+    if not os.path.isabs(path) or not os.path.isfile(path) or not os.access(path, os.X_OK):
+        raise Refusal("--python must be the absolute path of an executable file")
+    return path
+
+
+class Service:
+    def __init__(self, side, label, expected, command, directory, environment):
+        self.side, self.label, self.expected = side, label, expected
+        self.command, self.directory, self.environment = command, directory, environment
+        self.port = PORTS[side]
+        self.process = None
+        self.proven = False
+
+    def start(self):
+        try:
+            self.process = subprocess.Popen(self.command, cwd=self.directory, stdin=subprocess.DEVNULL,
+                                            env={**os.environ, **self.environment}, start_new_session=True)
+        except OSError:
+            raise Refusal("cannot run " + self.command[0]) from None
+
+    def require_running(self):
+        ended = os.waitid(os.P_PID, self.process.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+        if ended is not None:
+            raise Refusal("the %s service exited (%s, status %d)" % (self.side, self.label, ended.si_status))
+
+
+def services(root, python, model):
+    try:
+        writer = checkout_registry(root).writer
+    except (OSError, RegistryError):
+        raise Refusal("cannot read the embedding registry of this checkout") from None
+    if host() not in LIBRARIES:
+        raise Refusal("unsupported platform")
+    platform, library = LIBRARIES[host()]
+    native = root / "work/native" / platform
+    python_version = version(writer.document, "python")
+    go_version = version(writer.query, "go")
+    document = Service(
+        "document", "python " + python_version, writer.document,
+        ["uv", "run", "--no-python-downloads", "--python", python, "--frozen", "--group", "document",
+         "python", "-m", "trachuan_docembed", "--model-dir", model, "--port", str(PORTS["document"])],
+        root / "apps/docembed",
+        {"UV_PROJECT_ENVIRONMENT": str(environment_directory(root.resolve(), python_version))})
+    query = Service(
+        "query", "go " + go_version, writer.query,
+        ["go", "run", "-tags", "ort", "./apps/queryembed/cmd/queryembed", "--model-dir", model,
+         "--ort-lib", str(native / library), "--listen", "127.0.0.1:%d" % PORTS["query"]],
+        root,
+        {"GOTOOLCHAIN": "go" + go_version,
+         "CGO_LDFLAGS": ("-L%s %s" % (native, os.environ.get("CGO_LDFLAGS", ""))).strip()})
+    return [document, query]
+
+
+def port_answers(port):
+    with socket.socket() as probe:
+        probe.settimeout(1)
+        return probe.connect_ex(("127.0.0.1", port)) == 0
+
+
+def listing(command):
+    try:
+        return subprocess.run(command, capture_output=True, text=True, start_new_session=True).stdout
+    except OSError:
+        raise Refusal("cannot run " + command[0]) from None
+
+
+def members(group):
+    rows = (line.split() for line in listing(["ps", "-A", "-o", "pid=,pgid=,stat="]).splitlines())
+    return {int(pid) for pid, pgid, state in rows if int(pgid) == group and not state.startswith("Z")}
+
+
+def fetch(port):
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open("http://127.0.0.1:%d/v1/recipe" % port, timeout=REQUEST_SECONDS) as response:
+            return response.status, response.read(BODY_LIMIT + 1)
+    except urllib.error.HTTPError as error:
+        return error.code, b""
+    except (OSError, http.client.HTTPException):
+        return None, b""
+
+
+def prove(service):
+    status, body = fetch(service.port)
+    if status is None:
+        return
+    listeners = {int(pid) for pid in listing(["lsof", "-nP", "-iTCP:%d" % service.port, "-sTCP:LISTEN", "-t"]).split()}
+    if not listeners or not listeners <= members(service.process.pid):
+        service.require_running()
+        raise Refusal("another process answers on port %d" % service.port)
+    if status != 200:
+        return
+    reason = difference(body, service.expected)
+    if reason:
+        raise Refusal("the %s service %s" % (service.side, reason))
+    service.proven = True
+
+
+def signal_group(service, number):
+    try:
+        os.killpg(service.process.pid, number)
+    except (PermissionError, ProcessLookupError):
+        pass
+
+
+def stop(started):
+    running = [service for service in started if service.process]
+    try:
+        for service in running:
+            signal_group(service, signal.SIGTERM)
+        deadline = time.monotonic() + STOP_SECONDS
+        while time.monotonic() < deadline and any(members(service.process.pid) for service in running):
+            time.sleep(POLL_SECONDS)
+    finally:
+        for service in running:
+            signal_group(service, signal.SIGKILL)
+            service.process.wait()
+
+
+def supervise(pair, received):
+    def check():
+        if received:
+            raise Stopped(received[0])
+        for service in pair:
+            service.require_running()
+
+    for service in pair:
+        if port_answers(service.port):
+            raise Refusal("port %d already answers; stop that service first" % service.port)
+    for service in pair:
+        service.start()
+    deadline = time.monotonic() + READY_SECONDS
+    while not all(service.proven for service in pair):
+        check()
+        for service in pair:
+            if not service.proven:
+                prove(service)
+        if time.monotonic() >= deadline:
+            for service in pair:
+                if not service.proven:
+                    raise Refusal("the %s service was not ready within %s seconds" % (service.side, READY_SECONDS))
+        time.sleep(POLL_SECONDS)
+    check()
+    print("proven: both services report the writer pair (%s on port %d, %s on port %d); stop with Ctrl-C"
+          % (pair[0].label, pair[0].port, pair[1].label, pair[1].port), flush=True)
+    while True:
+        check()
+        time.sleep(POLL_SECONDS)
+
+
+def main(arguments=None):
+    parser = argparse.ArgumentParser(
+        description="Start and prove both embedding services with the runtimes of the writer pair.")
+    parser.add_argument("--python", required=True, help="absolute path of the writer pair's Python interpreter")
+    parser.add_argument("--model-dir", required=True, help="model bundle directory")
+    options = parser.parse_args(arguments)
+    received = []
+    for number in SIGNALS:
+        signal.signal(number, lambda got, frame: received.append(got))
+    pair = []
+    try:
+        pair = services(ROOT, interpreter(options.python), os.path.abspath(options.model_dir))
+        supervise(pair, received)
+    except Refusal as refusal:
+        print("refused: %s" % refusal, file=sys.stderr)
+        return 1
+    except Stopped as stopped:
+        print(stopped, file=sys.stderr)
+        return stopped.status
+    finally:
+        stop(pair)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

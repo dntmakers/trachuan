@@ -2,8 +2,9 @@
 
 Which language version each image, CI job, default build and release build uses
 under [runtime upgrades](embedding-runtime-upgrades.md). The toolchain
-selection, its tests and the image check are implemented. Choosing the writer
-pair for a release build and the writer script are not. The
+selection, its tests, the image check and the
+[writer script](../../scripts/writer_services.py) are implemented. Choosing the
+writer pair for a release build is not. The
 [registry](embedding-recipe-files.md#registry) selects both pairs. The
 Containerfile, the `Makefile` and CI keep literal versions, and one test refuses
 a literal that differs from the selected pair's report.
