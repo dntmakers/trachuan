@@ -1,6 +1,7 @@
 package steprecipe_test
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -74,33 +75,41 @@ func TestDecodeDense_FollowsTheRegistryPairRules(t *testing.T) {
 		} `json:"documents"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &shared))
-	accepted := func(t *testing.T, files map[string]string) []bool {
+	accepted := func(t *testing.T, before, files map[string]string) []bool {
 		t.Helper()
 		reports := map[string]string{}
-		for name, text := range files {
-			if name != "compatibility.json" {
-				reports[fmt.Sprintf("%x", sha256.Sum256([]byte(text)))] = text
+		for _, version := range []map[string]string{before, files} {
+			for name, text := range version {
+				if name != "compatibility.json" {
+					reports[fmt.Sprintf("%x", sha256.Sum256([]byte(text)))] = files[name]
+				}
 			}
 		}
-		var registry struct {
+		type listed struct {
 			Pairs []struct {
 				Document string `json:"document_hash"`
 				Query    string `json:"query_hash"`
 			} `json:"pairs"`
 		}
+		var original, registry listed
+		require.NoError(t, json.Unmarshal([]byte(before["compatibility.json"]), &original))
 		require.NoError(t, json.Unmarshal([]byte(files["compatibility.json"]), &registry))
+		require.Len(t, registry.Pairs, len(original.Pairs))
 		var verdicts []bool
-		for _, pair := range registry.Pairs {
-			document, query := reports[pair.Document], reports[pair.Query]
+		for i, pair := range registry.Pairs {
+			document := cmp.Or(reports[pair.Document], reports[original.Pairs[i].Document])
+			query := cmp.Or(reports[pair.Query], reports[original.Pairs[i].Query])
 			require.NotEmpty(t, document)
 			require.NotEmpty(t, query)
-			var fields struct {
+			fields := struct {
 				Model      json.RawMessage `json:"model"`
 				Dimensions json.RawMessage `json:"dimensions"`
+			}{json.RawMessage("null"), json.RawMessage("null")}
+			if json.Valid([]byte(document)) {
+				require.NoError(t, json.Unmarshal([]byte(document), &fields))
 			}
-			require.NoError(t, json.Unmarshal([]byte(document), &fields))
-			_, decodeErr := steprecipe.DecodeDense(fmt.Appendf(nil, `{"version":1,"model":%s,"dimensions":%s,"document":%s,"document_hash":%q,"query":%s,"query_hash":%q}`,
-				fields.Model, fields.Dimensions, document, pair.Document, query, pair.Query))
+			_, decodeErr := steprecipe.DecodeDense(fmt.Appendf(nil, `{"version":1,"model":%s,"dimensions":%s,"document":%s,"document_hash":"%x","query":%s,"query_hash":"%x"}`,
+				fields.Model, fields.Dimensions, document, sha256.Sum256([]byte(document)), query, sha256.Sum256([]byte(query))))
 			verdicts = append(verdicts, decodeErr == nil)
 		}
 		return verdicts
@@ -114,7 +123,7 @@ func TestDecodeDense_FollowsTheRegistryPairRules(t *testing.T) {
 	}
 	for registry := range shared.Registries {
 		t.Run(registry, func(t *testing.T) {
-			require.NotContains(t, accepted(t, load(registry)), false)
+			require.NotContains(t, accepted(t, load(registry), load(registry)), false)
 		})
 	}
 	reasons := []string{"report_text", "report_component", "digest", "report_number", "report_fixed", "report_runtime", "report_side", "shared_fields"}
@@ -134,7 +143,7 @@ func TestDecodeDense_FollowsTheRegistryPairRules(t *testing.T) {
 				require.Equal(t, 1, strings.Count(files[edit.File], edit.Old))
 				files[edit.File] = strings.Replace(files[edit.File], edit.Old, edit.New, 1)
 			}
-			require.Contains(t, accepted(t, files), false)
+			require.Contains(t, accepted(t, load(tc.Registry), files), false)
 		})
 	}
 	require.Len(t, seen, len(reasons))
