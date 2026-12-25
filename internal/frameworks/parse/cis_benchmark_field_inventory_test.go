@@ -56,8 +56,8 @@ func TestCISBenchmark_FieldInventory(t *testing.T) {
 			in.BBox[9].Blocks = slices.Delete(in.BBox[9].Blocks, 5, 6)
 			in.Layout[9] = strings.Replace(in.Layout[9], "  Still.\n", "", 1)
 		}},
-		{"missing first label", cisTestFieldHash(noReferences &^ 1), "unexpected benchmark field", func(in *PDFInputs) { cisDropField(in, 8, "Profile Applicability:") }},
-		{"missing last label", cisTestFieldHash(noReferences &^ (1 << 9)), "unexpected benchmark field", func(in *PDFInputs) { cisChangeText(in, 9, 8, "CIS Controls:", "Extra words") }},
+		{"missing first label", cisTestFieldHash(noReferences &^ 1), "missing benchmark profile", func(in *PDFInputs) { cisDropField(in, 8, "Profile Applicability:") }},
+		{"missing last label", cisTestFieldHash(noReferences &^ (1 << 9)), "missing benchmark field", func(in *PDFInputs) { cisChangeText(in, 9, 8, "CIS Controls:", "Extra words") }},
 		{"no middle label", cisTestFieldHash(1 | 1<<9), "missing benchmark field", func(in *PDFInputs) {
 			for _, label := range []string{"Description:", "Rationale:", "Impact:"} {
 				cisDropField(in, 8, label)
@@ -81,7 +81,7 @@ func TestCISBenchmark_FieldInventory(t *testing.T) {
 				}
 				return
 			}
-			if err == nil || nodes != nil || tc.name != "missing first label" && tc.name != "missing last label" && err.Error() != tc.fails {
+			if err == nil || nodes != nil || err.Error() != tc.fails {
 				t.Fatalf("wrong result: %v", err)
 			}
 		})
@@ -111,6 +111,19 @@ func cisFieldsOnlyEnds(t *testing.T, pin string) {
 	headless.lines = h.lines[second:]
 	if body, err := f.fields(headless, cisFixtureMain(), false); err == nil || body != "" || err.Error() != "unexpected benchmark field" {
 		t.Fatalf("accepted a recommendation without its first label: %v", err)
+	}
+	for name, tc := range map[string]struct {
+		lines []cisLine
+		fails string
+	}{
+		"missing":  {h.lines[:last], "missing benchmark field"},
+		"replaced": {append(slices.Clone(h.lines[:last]), h.lines[second:second+2]...), "unexpected benchmark field"},
+	} {
+		tail := h
+		tail.lines = tc.lines
+		if body, err := f.fields(tail, cisFixtureMain(), false); err == nil || body != "" || err.Error() != tc.fails {
+			t.Fatalf("accepted a recommendation with its last label %s: %v", name, err)
+		}
 	}
 	h.lines = append(slices.Clone(h.lines[:second]), h.lines[last:]...)
 	if body, err := f.fields(h, cisFixtureMain(), false); err == nil || body != "" || err.Error() != "missing benchmark field" {

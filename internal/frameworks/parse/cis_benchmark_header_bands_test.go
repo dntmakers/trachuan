@@ -71,7 +71,7 @@ func TestCISBenchmark_ChecklistHeaderBands(t *testing.T) {
 		{"Yes right of its header band", header, 381, move(3, "384", "401"), nil},
 		{"No left of its header band", header, 381, move(4, "424", "438"), nil},
 		{"No right of its header band", header, 381, move(4, "430", "451"), nil},
-		{"word on both sides", header, 381, func(p *pdftext.Page) {
+		{"word on both sides", pin, 381, func(p *pdftext.Page) {
 			p.Blocks[1].Lines[0].Words[2].XMin, p.Blocks[1].Lines[0].Words[2].XMax = "379", "382"
 		}, nil},
 		{"no pin", header, 381, nil, func(s *cisSummary) { s.yesHeader, s.noHeader = cisBand{}, cisBand{} }},

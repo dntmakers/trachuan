@@ -106,6 +106,19 @@ func TestCISBenchmark_FieldSubheadBeforeList(t *testing.T) {
 	}
 }
 
+func TestCISBenchmark_FieldSubheadAfterRepeatedHeader(t *testing.T) {
+	line := func(page, block int, text string) cisLine {
+		return cisLine{page: page, block: block, text: text, layout: &cisLayout{raw: "  " + text}}
+	}
+	header, subhead := line(10, 0, "Blue Green"), line(10, 1, "Paper dial")
+	header.kind, header.role, header.exclusion = cisTableRow, cisRepeatedHeader, "repeated table header"
+	subhead.style.fieldSubhead = 1
+	got, err := cisFixtureText().text([]cisLine{line(9, 7, "Turn once."), header, subhead, line(11, 0, "Turn twice.")}, cisFixtureMain())
+	if err != nil || got != "Turn once.\n\nPaper dial\n\nTurn twice." {
+		t.Fatalf("subhead joined across a page: %q, %v", got, err)
+	}
+}
+
 func TestCISBenchmark_FieldSubheadHeight(t *testing.T) {
 	_, p := cisSubheadFixture(false)
 	words := []cisWord{{pciBox{30, 80, 50, 94}, "Paper"}, {pciBox{54, 80, 70, 94}, "dial"}}

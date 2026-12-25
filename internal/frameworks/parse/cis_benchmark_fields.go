@@ -188,7 +188,7 @@ func (f cisText) render(lines []cisLine, m cisMain, mapping bool) (string, error
 		rawText := l.kind != cisProse
 		if b.Len() > 0 {
 			switch {
-			case l.ociAudit || prev.ociAudit, prev.style.fieldSubhead != 0, l.kind == cisTableRow && l.role == cisHeader || (l.kind != prev.kind && (rawText || prev.kind == cisLiteral || prev.kind == cisTableRow)):
+			case l.ociAudit || prev.ociAudit, l.style.fieldSubhead != 0 || prev.style.fieldSubhead != 0, l.kind == cisTableRow && l.role == cisHeader || (l.kind != prev.kind && (rawText || prev.kind == cisLiteral || prev.kind == cisTableRow)):
 				b.WriteString("\n\n")
 			case rawText && prev.page != l.page:
 				b.WriteByte('\n')

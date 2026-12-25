@@ -38,6 +38,9 @@ func cisChecklist(pages [][]cisLine, g cisGeometry, s cisSummary) ([]cisChecklis
 		for n < len(lines) && band.position(lines[n], cisVertical) == cisInside {
 			n++
 		}
+		if s.ambiguousHeader(lines[:n]) {
+			return nil, fmt.Errorf("invalid benchmark header bands")
+		}
 		if !s.validHeader(lines[:n]) {
 			return nil, fmt.Errorf("invalid benchmark summary header")
 		}
@@ -86,6 +89,20 @@ func (s cisSummary) validateHeaderBands() error {
 	return nil
 }
 
+func (s cisSummary) ambiguousHeader(lines []cisLine) bool {
+	if !s.headerPinned() {
+		return false
+	}
+	for _, l := range lines {
+		for _, w := range l.words {
+			if w.xmin >= s.id.min && w.xmax <= s.title.max && w.xmin >= s.yesHeader.min && w.xmax <= s.noHeader.max {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (s cisSummary) crossesHeader(lines []cisLine) bool {
 	for _, l := range lines {
 		for _, w := range l.words {
@@ -99,8 +116,7 @@ func (s cisSummary) crossesHeader(lines []cisLine) bool {
 
 func (s cisSummary) validHeader(lines []cisLine) bool {
 	var left, right []string
-	pinned := s.headerPinned()
-	if pinned {
+	if s.headerPinned() {
 		s.yes, s.no = s.yesHeader, s.noHeader
 	}
 	rightEdge := s.no.max
@@ -112,18 +128,14 @@ func (s cisSummary) validHeader(lines []cisLine) bool {
 	for _, l := range lines {
 		for _, w := range l.words {
 			box := w.pciBox
-			title := box.xmin >= s.id.min && box.xmax <= s.title.max
-			value := box.xmin >= s.yes.min && box.xmax <= rightEdge
 			switch {
-			case pinned && title && value:
-				return false
-			case title:
+			case box.xmin >= s.id.min && box.xmax <= s.title.max:
 				left = append(left, w.Text)
 			case w.Text == "Yes" && yes.ymax == 0 && s.yes.contains(box.xmin, box.xmax):
 				yes = box
 			case w.Text == "No" && no.ymax == 0 && s.no.contains(box.xmin, box.xmax):
 				no = box
-			case value:
+			case box.xmin >= s.yes.min && box.xmax <= rightEdge:
 				right = append(right, w.Text)
 				above = max(above, box.ymax)
 			default:
