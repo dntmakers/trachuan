@@ -3,6 +3,7 @@ package parse
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 type cisLayout struct {
 	overOrdinary bool
+	deviation    float64
 	physical     int
 	decision     *cisPageDecision
 	order        int
@@ -158,6 +160,7 @@ func (f cisText) alignOwned(lines []cisLine, raw []cisLayout, body bool, owner *
 			}
 		}
 		raw[i].order = i
+		raw[i].deviation = cisDeviation(cells, span)
 		line.layout = &raw[i]
 		i += used
 		result = append(result, line)
@@ -171,6 +174,14 @@ func (f cisText) alignOwned(lines []cisLine, raw []cisLayout, body bool, owner *
 		return nil, fmt.Errorf("unmatched benchmark boxes")
 	}
 	return result, nil
+}
+
+func cisDeviation(cells []cisLine, span cisBand) float64 {
+	largest := 0.0
+	for _, c := range cells {
+		largest = max(largest, math.Abs((c.ymin+c.ymax)-(span.min+span.max))/2)
+	}
+	return largest
 }
 
 func (f cisText) unindent(l cisLine) (string, error) {

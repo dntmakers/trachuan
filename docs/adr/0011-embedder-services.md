@@ -27,10 +27,14 @@ has two services with one runtime each:
   MacBook only, bound to loopback.
 
 The host runs no Python. A release is evaluated with the query service that will
-serve it, so the evaluated and served query recipe hashes match. Each service
-reports its complete runtime recipe; callers reject mismatches before using
-vectors. Reject input above the token cap; never truncate. No answer model or
-reranker is added.
+serve it, so the evaluated and served query recipe hashes match. They may differ
+only when the complete pairs are admitted under
+[ADR 0009](0009-dense-embedding-recipe.md#decision) and the
+[runtime proof](../design/embedding-runtime-upgrades.md#proof-before-admission).
+Each request still binds to the image's exact service hash, and new builds,
+calibration and cache reuse stay exact. Each service reports its complete
+runtime recipe; callers reject mismatches before using vectors. Reject input
+above the token cap; never truncate. No answer model or reranker is added.
 
 The Python query mode written first was the parity reference. The Go service is
 the reference for queries: where the two differ, Go wins. The Python query mode
@@ -66,8 +70,10 @@ and never log input text. The document service has no public listener.
 
 Rebuild document vectors if the recorded document recipe or input changes. A
 query recipe change needs a new build and evaluation, not new document vectors.
-Never mix vectors from runtimes other than the pinned document/query pair.
-Retain prior artifacts for rollback.
+An image that serves an already evaluated release across pairs admitted to one
+class keeps that release's vectors and evaluation. Otherwise never mix vectors
+from runtimes other than the pinned document/query pair. Retain prior artifacts
+for rollback.
 
 ## Alternatives rejected
 
@@ -114,3 +120,11 @@ Retain prior artifacts for rollback.
 - 2026-12-05: clarified that the image reads a local model mount. Proposed
   [signed distribution](../design/query-model-distribution.md) replaces manual
   host provisioning while keeping queryembed free of runtime downloads.
+- 2026-12-25: the owner approved this revision together with those to ADR 0009
+  and [ADR 0010](0010-retrieval-evaluation-for-agents.md#history). Allow the
+  serving query hash to differ from the evaluated hash only for complete pairs
+  admitted under [ADR 0009](0009-dense-embedding-recipe.md#history) and the
+  [runtime proof](../design/embedding-runtime-upgrades.md#proof-before-admission).
+  Keep the active vectors and evaluation. Bind each request to the image's exact
+  service hash. New builds, calibration and cache reuse remain exact. The reason
+  is the one in the ADR 0009 entry: a proven patch needs no corpus switch.

@@ -43,7 +43,7 @@ func TestCISBenchmark_AzureStorageTitles(t *testing.T) {
 	} {
 		r := cisChecklistRow{ID: "1", Page: 290, Title: tc.title}
 		h := cisBodyHeading{ID: "1", Page: 17, Title: "Amber- Rain"}
-		nodes, err := cisBenchmarkInventory([]cisChecklistRow{r}, []cisBodyHeading{h}, cisAzureStorage201SHA, cisExceptions{})
+		nodes, err := cisBenchmarkInventory([]cisChecklistRow{r}, []cisBodyHeading{h}, cisAzureStorage201SHA, cisExceptions{}, true)
 		if (err == nil) != tc.ok || err == nil && (len(nodes) != 1 || nodes[0].PublisherTitle != h.Title) {
 			t.Errorf("title %q: %v", tc.title, err)
 		}

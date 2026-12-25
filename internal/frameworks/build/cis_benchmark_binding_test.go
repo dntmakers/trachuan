@@ -187,3 +187,17 @@ func cisCheckBenchmarkBinding(t *testing.T, name, code, version, stale string) {
 		require.ErrorContains(t, validate(target, current, nil), "inputs or recipe changed")
 	})
 }
+
+func TestCISBenchmark_EveryBinding(t *testing.T) {
+	bindings := 0
+	for id, entry := range parse.Default() {
+		if entry.CitationScheme != "cis-benchmark" {
+			continue
+		}
+		bindings++
+		t.Run(id, func(t *testing.T) {
+			cisCheckBenchmarkBinding(t, id, entry.EditionCode, entry.EditionVersion, "")
+		})
+	}
+	require.GreaterOrEqual(t, bindings, 8)
+}

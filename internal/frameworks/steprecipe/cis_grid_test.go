@@ -121,3 +121,38 @@ func TestCISGrid_V5ControlsBinding(t *testing.T) {
 		}
 	}
 }
+
+func TestCISGrid_EveryBinding(t *testing.T) {
+	table := parse.Default()
+	bindings := 0
+	for id, entry := range table {
+		if entry.CitationScheme != "cis-benchmark" {
+			continue
+		}
+		bindings++
+		t.Run(id, func(t *testing.T) {
+			for name, mutate := range map[string]func(*Binding, Binding){
+				"valid":            func(*Binding, Binding) {},
+				"unknown revision": func(b *Binding, _ Binding) { b.Revision = "99" },
+				"swapped digest":   func(b *Binding, other Binding) { b.SourceSHA = other.SourceSHA },
+				"swapped edition": func(b *Binding, other Binding) {
+					b.EditionCode, b.EditionVersion = other.EditionCode, other.EditionVersion
+				},
+			} {
+				for otherID, other := range table {
+					if otherID == id || other.CitationScheme != "cis-benchmark" {
+						continue
+					}
+					b := BindingFor(id, entry)
+					mutate(&b, BindingFor(otherID, other))
+					raw, err := json.Marshal(NewParseRecipe([]Binding{b}, strings.Repeat("1", 64)))
+					require.NoError(t, err)
+					if (ValidateParseRecipeWithTable(raw, table) == nil) != (name == "valid") {
+						t.Errorf("unexpected result for %s with %s", name, otherID)
+					}
+				}
+			}
+		})
+	}
+	require.GreaterOrEqual(t, bindings, 8)
+}

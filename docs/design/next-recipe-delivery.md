@@ -6,6 +6,10 @@ implementation or passing result is claimed.
 
 ## Shared release order
 
+Start from the
+[activated embedding pair](embedding-runtime-upgrades.md#release-order). Keep
+that pair fixed throughout this delivery.
+
 Let `B` be the signed image sequence of the first bridge containing every new
 reader and probe producer below, with pair recovery already enabled under
 [corpus release changes](corpus-release-changes.md#implementation-and-release-order).

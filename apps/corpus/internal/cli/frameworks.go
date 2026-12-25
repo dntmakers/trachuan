@@ -70,6 +70,7 @@ type frameworkBuildDeps struct {
 	checkLinks  func(context.Context, io.Writer, build.RunOptions) error
 	draftLinks  func(context.Context, string, io.Writer, io.Writer, build.RunOptions) error
 	runExport   func(context.Context, frameworkexport.Request) error
+	runLocal    func(context.Context, build.Config, []string, io.Writer, build.PDFExtractor, parse.Table, build.LocalOCRGate) error
 }
 
 func defaultFrameworkBuildDeps(table parse.Table) frameworkBuildDeps {
@@ -87,20 +88,12 @@ func defaultFrameworkBuildDeps(table parse.Table) frameworkBuildDeps {
 		checkLinks: build.CheckLinks,
 		draftLinks: build.DraftLinks,
 		runExport:  frameworkexport.Export,
+		runLocal:   frameworkcommand.RunWithLocalGate,
 	}
 }
 
 func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) int {
-	return runFrameworksWithDeps(ctx, args, out, errout, defaultFrameworkBuildDeps(parse.Default()))
-}
-
-func IsFrameworksProof(args []string) bool {
-	for _, arg := range args {
-		if !strings.HasPrefix(arg, "-") {
-			return arg == "proof"
-		}
-	}
-	return false
+	return runFrameworksGuarded(ctx, args, out, errout, func() frameworkBuildDeps { return defaultFrameworkBuildDeps(parse.Default()) })
 }
 
 func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Writer, deps frameworkBuildDeps) int {
@@ -233,12 +226,12 @@ func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Wr
 			return err
 		})
 	}
-	if len(args) == 1 && args[0] == "edges" || len(args) == 2 && args[0] != "build" && args[0] != "release-row" && args[0] != "embed" {
+	if len(args) == 1 && args[0] == "edges" || isFrameworkEdition(args) {
 		if cfgErr != nil {
 			_, _ = fmt.Fprintln(errout, cfgErr)
 			return 1
 		}
-		if err := frameworkcommand.RunWithLocalGate(ctx, cfg, args, out, runtime, deps.table, localGate); err != nil {
+		if err := deps.runLocal(ctx, cfg, args, out, runtime, deps.table, localGate); err != nil {
 			if diagnostic, ok := err.(interface{ PrivateDiagnostic() string }); ok {
 				_ = writeFrameworkDiagnostics(work, []byte(diagnostic.PrivateDiagnostic()+"\n"))
 			}

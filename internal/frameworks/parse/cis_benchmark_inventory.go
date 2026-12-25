@@ -49,7 +49,7 @@ func (e cisEvidence) matches(sha string, before, after cisChecklistRow, headings
 		e.SummaryBefore == before.Page && e.SummaryAfter == after.Page && e.BodyBefore == left.Page && e.BodyAfter == right.Page
 }
 
-func cisBenchmarkInventory(rows []cisChecklistRow, headings []cisBodyHeading, sourceSHA string, exceptions cisExceptions) ([]Node, error) {
+func cisBenchmarkInventory(rows []cisChecklistRow, headings []cisBodyHeading, sourceSHA string, exceptions cisExceptions, titleTokens bool) ([]Node, error) {
 	if len(rows) == 0 || len(headings) == 0 || len(sourceSHA) != 64 || strings.Trim(sourceSHA, "0123456789abcdef") != "" {
 		return nil, fmt.Errorf("invalid benchmark inventory")
 	}
@@ -114,7 +114,7 @@ func cisBenchmarkInventory(rows []cisChecklistRow, headings []cisBodyHeading, so
 			return nil, fmt.Errorf("missing benchmark heading")
 		}
 		h := headings[next]
-		if (sourceSHA == cisAzureCompute201SHA || sourceSHA == cisAzureDatabase201SHA || sourceSHA == cisAzureStorage201SHA) && cisComputeTitle(h.Title) != cisComputeTitle(r.Title) {
+		if titleTokens && cisComputeTitle(h.Title) != cisComputeTitle(r.Title) {
 			return nil, fmt.Errorf("benchmark title mismatch")
 		}
 		if next > 0 && headings[next-1].Page >= h.Page && (sourceSHA != cisAzureCompute201SHA || !cisComputeSequence(headings, next)) {

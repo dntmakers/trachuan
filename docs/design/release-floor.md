@@ -36,6 +36,14 @@ confirmed active ([accounts](accounts.md)).
 
 ## Rollback authorizations
 
+Under the
+[image rollback gate](embedding-recipe-readers.md#image-preflight-and-rollback),
+not implemented yet, `manifest.py:rollback` also checks the current and target
+service pairs from both verified host bundles. Image-only rollback requires
+exact equality or a shared class in the current registry. The host separately
+checks every active corpus against the target registry. Neither check overrides
+the floor.
+
 The rollback workflow cannot read the stored floor. Before signing, it reads
 `release_floor` from `deploy/host/deploy-policy.json` in the host bundle of the
 authorization's `current` release, fetched from the verified release artifact

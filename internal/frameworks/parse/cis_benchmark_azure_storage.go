@@ -6,7 +6,8 @@ const cisStorageWide = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b
 
 func cisAzureStorage201() cisProfile {
 	return cisProfile{
-		gridSHA: "123ff9acb78db4d4bd7dea52e8503c8391327aef0aa876588020c0f676280f7d",
+		titleTokens: true,
+		gridSHA:     "123ff9acb78db4d4bd7dea52e8503c8391327aef0aa876588020c0f676280f7d",
 		geometry: cisGeometry{
 			width:             612.0,
 			height:            792.0,

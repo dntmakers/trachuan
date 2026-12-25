@@ -15,6 +15,8 @@ type cisTableBand struct {
 }
 
 type cisText struct {
+	subheads                          []cisFieldSubhead
+	fieldSHA                          string
 	azure, compute, database, storage bool
 	azureBands                        cisAzureBands
 	aws, oci, aiml                    bool
@@ -40,6 +42,9 @@ func cisReadFields(in PDFInputs, first int, g cisGeometry, m cisMain, f cisText)
 func cisPrepareFields(g cisGeometry, m cisMain, f cisText, pages [][]cisLine, rows []cisChecklistRow) ([]cisBodyHeading, error) {
 	headings, err := cisWalkPrepared(g, m, &f, pages)
 	if err != nil {
+		return nil, err
+	}
+	if err = f.checkSubheads(headings, rows); err != nil {
 		return nil, err
 	}
 	omission, err := f.omissionIndex(rows, headings)
@@ -71,7 +76,9 @@ type cisField struct {
 	optional bool
 }
 
-func cisFields() [10]cisField {
+const cisFieldCount = 10
+
+func cisFields() [cisFieldCount]cisField {
 	return [...]cisField{
 		{"Profile Applicability:", false}, {"Description:", false}, {"Rationale:", false}, {"Impact:", true},
 		{"Audit:", false}, {"Remediation:", false}, {"Default Value:", true}, {"References:", false},
@@ -96,7 +103,13 @@ func (f cisText) fields(h cisBodyHeading, m cisMain, omission bool) (string, err
 			if field.optional && (!f.aiml && !f.storage || field.label == "Additional Information:") {
 				continue
 			}
+			if f.fieldSHA != "" && index > 0 && index < cisFieldCount-1 {
+				continue
+			}
 			return "", fmt.Errorf("unexpected benchmark field")
+		}
+		if f.fieldSHA != "" && index == cisFieldCount-1 && len(blocks) < 3 {
+			return "", fmt.Errorf("missing benchmark field")
 		}
 		lines = lines[1:]
 		n := 0
@@ -175,7 +188,7 @@ func (f cisText) render(lines []cisLine, m cisMain, mapping bool) (string, error
 		rawText := l.kind != cisProse
 		if b.Len() > 0 {
 			switch {
-			case l.ociAudit || prev.ociAudit, l.kind == cisTableRow && l.role == cisHeader || (l.kind != prev.kind && (rawText || prev.kind == cisLiteral || prev.kind == cisTableRow)):
+			case l.ociAudit || prev.ociAudit, l.style.fieldSubhead != 0 || prev.style.fieldSubhead != 0, l.kind == cisTableRow && l.role == cisHeader || (l.kind != prev.kind && (rawText || prev.kind == cisLiteral || prev.kind == cisTableRow)):
 				b.WriteString("\n\n")
 			case rawText && prev.page != l.page:
 				b.WriteByte('\n')
