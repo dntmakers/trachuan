@@ -45,9 +45,14 @@ func TestRecipe_RejectsOldField(t *testing.T) {
 }
 
 func TestQueryToolchain_MatchesRecipe(t *testing.T) {
-	query, ok := strings.CutPrefix(QueryRecipe1().Language, "go ")
+	registry, err := EmbeddedRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	language := registry.Service().Query.Language
+	query, ok := strings.CutPrefix(language, "go ")
 	if !ok {
-		t.Fatalf("query recipe language = %q", QueryRecipe1().Language)
+		t.Fatalf("service pair query language = %q", language)
 	}
 	for _, target := range []string{"queryembed-run", "queryembed-test-ort"} {
 		t.Run(target, func(t *testing.T) {
