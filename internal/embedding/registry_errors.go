@@ -63,10 +63,11 @@ func broken(rule registryRule, format string, args ...any) error {
 }
 
 func quoted(value string) string {
-	if len(value) > maxEchoedBytes {
-		return strconv.QuoteToASCII(value[:maxEchoedBytes]) + "..."
+	escaped := strconv.QuoteToASCII(value[:min(len(value), maxEchoedBytes)])
+	if len(value) <= maxEchoedBytes && len(escaped) <= maxEchoedBytes+2 {
+		return escaped
 	}
-	return strconv.QuoteToASCII(value)
+	return escaped[:min(len(escaped)-1, maxEchoedBytes+1)] + `"...`
 }
 
 func withoutPath(err error) error {

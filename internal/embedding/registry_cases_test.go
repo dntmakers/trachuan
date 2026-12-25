@@ -55,7 +55,7 @@ type registryQuestionCase struct {
 	SecondReadable bool   `json:"second_readable"`
 	FirstServed    bool   `json:"first_served"`
 	SecondServed   bool   `json:"second_served"`
-	SameForMRR     bool   `json:"same_for_mrr"`
+	InOneClass     bool   `json:"in_one_approved_class"`
 }
 
 type hashes struct {
@@ -199,11 +199,11 @@ func TestRegistry_SharedQuestions(t *testing.T) {
 					t.Errorf("service accepts the %s pair = %v, want %v", side.name, got, side.served)
 				}
 			}
-			if got := registry.SameRecipeForMRR(first, second); got != tc.SameForMRR {
-				t.Errorf("same recipe for MRR = %v, want %v", got, tc.SameForMRR)
+			if got := registry.InOneApprovedClass(first, second); got != tc.InOneClass {
+				t.Errorf("in one approved class = %v, want %v", got, tc.InOneClass)
 			}
-			if got := registry.SameRecipeForMRR(second, first); got != tc.SameForMRR {
-				t.Errorf("reversed same recipe for MRR = %v, want %v", got, tc.SameForMRR)
+			if got := registry.InOneApprovedClass(second, first); got != tc.InOneClass {
+				t.Errorf("reversed in one approved class = %v, want %v", got, tc.InOneClass)
 			}
 		})
 	}
@@ -218,6 +218,8 @@ func TestLoadRegistry_BoundsEchoedValues(t *testing.T) {
 		{"unknown service pair", "unadmitted", `"service_pair":"reference"`, `"service_pair":"` + long + `\n"`, "", "unknown_pair"},
 		{"proof side", "admitted", `"side":"document"`, `"side":"` + long + `\n"`, "", "proof_surplus"},
 		{"proof platform", "document-only", `"platform":"darwin-arm64"`, `"platform":"` + long + `\n"`, "", "proof_surplus"},
+		{"control bytes", "unadmitted", `"id":"reference"`, `"id":"` + strings.Repeat(`\u0001`, 200_000/8) + `"`, "", "pair_id"},
+		{"astral characters", "unadmitted", `"id":"reference"`, `"id":"` + strings.Repeat("\U0001F600", 1000) + `"`, "", "pair_id"},
 		{"file name", "unadmitted", "", "", "\n" + long, "file_name"},
 		{"report name", "unadmitted", "", "", long + ".json", "json"},
 	} {
@@ -260,5 +262,16 @@ func TestLoadRegistry_ReportsUnreadableFiles(t *testing.T) {
 		if registry != nil || !errors.Is(err, fs.ErrPermission) || len(err.Error()) > 512 {
 			t.Errorf("LoadRegistry with unreadable %.40q = %v, %.200v", unreadable, registry, err)
 		}
+	}
+}
+
+func TestQuoted_BoundsEscapedLength(t *testing.T) {
+	for _, value := range []string{"", "a", strings.Repeat("a", 80), strings.Repeat("a", 81), strings.Repeat("\x01", 40), strings.Repeat("\xff", 1000), strings.Repeat("\U0001F600", 80), strings.Repeat(`"`, 80)} {
+		if got := quoted(value); len(got) > maxEchoedBytes+5 {
+			t.Errorf("quoted value of %d bytes has %d bytes: %s", len(value), len(got), got)
+		}
+	}
+	if got := quoted(strings.Repeat("a", 80)); got != `"`+strings.Repeat("a", 80)+`"` {
+		t.Errorf("value at the limit = %s", got)
 	}
 }

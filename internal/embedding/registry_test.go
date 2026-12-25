@@ -44,13 +44,13 @@ func TestEmbeddedRegistry_ListsBothPairsWithoutAdmission(t *testing.T) {
 			if got := registry.ServiceAccepts(tc.hashes); got != tc.served {
 				t.Errorf("service accepts the pair = %v, want %v", got, tc.served)
 			}
-			if got := registry.SameRecipeForMRR(tc.hashes, reference); got != tc.served {
-				t.Errorf("same recipe as the reference = %v, want %v", got, tc.served)
+			if registry.InOneApprovedClass(tc.hashes, reference) {
+				t.Error("revision 1 has an approved class")
 			}
 		})
 	}
 	for _, crossed := range []PairHashes{{reference.Document, candidate.Query}, {candidate.Document, reference.Query}} {
-		if _, ok := registry.Lookup(crossed); ok || registry.ServiceAccepts(crossed) || registry.SameRecipeForMRR(crossed, crossed) || registry.SameRecipeForMRR(candidate, crossed) {
+		if _, ok := registry.Lookup(crossed); ok || registry.ServiceAccepts(crossed) || registry.InOneApprovedClass(crossed, crossed) || registry.InOneApprovedClass(candidate, crossed) {
 			t.Errorf("crossed pair %+v was accepted", crossed)
 		}
 	}
@@ -108,5 +108,33 @@ func TestEmbeddedRegistry_SeesHiddenRecipeFiles(t *testing.T) {
 		if !slices.Contains(files, name) {
 			t.Errorf("embedded files %q lack %s", files, name)
 		}
+	}
+}
+
+func TestRegistry_InOneApprovedClassAddsToExactEquality(t *testing.T) {
+	cases := readRegistryCases(t)
+	registry, err := LoadRegistry(cases.directory(t, "unclassed"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, writer := registry.Service().Hashes(), registry.Writer().Hashes()
+	unlisted := PairHashes{Document: strings.Repeat("1", 64), Query: strings.Repeat("2", 64)}
+	for _, tc := range []struct {
+		name                    string
+		first, second           PairHashes
+		equal, inClass, combine bool
+	}{
+		{"equal unlisted pairs", unlisted, unlisted, true, false, true},
+		{"equal listed pairs outside a class", service, service, true, false, true},
+		{"equal class members", writer, writer, true, true, true},
+		{"unlisted and listed", unlisted, writer, false, false, false},
+		{"unrelated listed pairs", service, writer, false, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			equal, inClass := tc.first == tc.second, registry.InOneApprovedClass(tc.first, tc.second)
+			if equal != tc.equal || inClass != tc.inClass || (equal || inClass) != tc.combine {
+				t.Errorf("equal, in class = %v, %v, want %v, %v", equal, inClass, tc.equal, tc.inClass)
+			}
+		})
 	}
 }

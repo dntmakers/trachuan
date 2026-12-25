@@ -3525,7 +3525,7 @@
       "second_readable": true,
       "first_served": true,
       "second_served": true,
-      "same_for_mrr": true
+      "in_one_approved_class": false
     },
     {
       "name": "unadmitted: candidate with itself",
@@ -3542,7 +3542,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": false,
-      "same_for_mrr": true
+      "in_one_approved_class": false
     },
     {
       "name": "unadmitted: stored reference with live candidate",
@@ -3559,7 +3559,7 @@
       "second_readable": true,
       "first_served": true,
       "second_served": false,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "unadmitted: stored candidate with live reference",
@@ -3576,7 +3576,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": true,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "unadmitted: reference document with candidate query against the reference",
@@ -3593,7 +3593,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": true,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "unadmitted: reference document with candidate query against the candidate",
@@ -3610,7 +3610,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": false,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "unadmitted: reference against reference document with candidate query",
@@ -3627,7 +3627,7 @@
       "second_readable": false,
       "first_served": true,
       "second_served": false,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "unadmitted: reference document with candidate query with itself",
@@ -3644,7 +3644,7 @@
       "second_readable": false,
       "first_served": false,
       "second_served": false,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "unadmitted: candidate document with reference query against the reference",
@@ -3661,7 +3661,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": true,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "unadmitted: candidate document with reference query against the candidate",
@@ -3678,7 +3678,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": false,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "unadmitted: reference against candidate document with reference query",
@@ -3695,7 +3695,7 @@
       "second_readable": false,
       "first_served": true,
       "second_served": false,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "unadmitted: candidate document with reference query with itself",
@@ -3712,7 +3712,7 @@
       "second_readable": false,
       "first_served": false,
       "second_served": false,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "unadmitted: unknown document patch with a known query",
@@ -3729,7 +3729,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": true,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "admitted: reference with itself",
@@ -3746,7 +3746,7 @@
       "second_readable": true,
       "first_served": true,
       "second_served": true,
-      "same_for_mrr": true
+      "in_one_approved_class": true
     },
     {
       "name": "admitted: candidate with itself",
@@ -3763,7 +3763,7 @@
       "second_readable": true,
       "first_served": true,
       "second_served": true,
-      "same_for_mrr": true
+      "in_one_approved_class": true
     },
     {
       "name": "admitted: stored reference with live candidate",
@@ -3780,7 +3780,7 @@
       "second_readable": true,
       "first_served": true,
       "second_served": true,
-      "same_for_mrr": true
+      "in_one_approved_class": true
     },
     {
       "name": "admitted: stored candidate with live reference",
@@ -3797,7 +3797,7 @@
       "second_readable": true,
       "first_served": true,
       "second_served": true,
-      "same_for_mrr": true
+      "in_one_approved_class": true
     },
     {
       "name": "admitted: reference document with candidate query against the reference",
@@ -3814,7 +3814,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": true,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "admitted: reference document with candidate query against the candidate",
@@ -3831,7 +3831,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": true,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "admitted: reference against reference document with candidate query",
@@ -3848,7 +3848,7 @@
       "second_readable": false,
       "first_served": true,
       "second_served": false,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "admitted: reference document with candidate query with itself",
@@ -3865,7 +3865,7 @@
       "second_readable": false,
       "first_served": false,
       "second_served": false,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "admitted: candidate document with reference query against the reference",
@@ -3882,7 +3882,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": true,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "admitted: candidate document with reference query against the candidate",
@@ -3899,7 +3899,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": true,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "admitted: reference against candidate document with reference query",
@@ -3916,7 +3916,7 @@
       "second_readable": false,
       "first_served": true,
       "second_served": false,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "admitted: candidate document with reference query with itself",
@@ -3933,7 +3933,7 @@
       "second_readable": false,
       "first_served": false,
       "second_served": false,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "admitted: unknown document patch with a known query",
@@ -3950,7 +3950,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": true,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "two-classes: reference with the other reference",
@@ -3967,7 +3967,7 @@
       "second_readable": true,
       "first_served": true,
       "second_served": false,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "two-classes: other reference with the reference",
@@ -3984,7 +3984,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": true,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "two-classes: reference with the other member",
@@ -4001,7 +4001,7 @@
       "second_readable": true,
       "first_served": true,
       "second_served": false,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "two-classes: other member with the reference",
@@ -4018,7 +4018,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": true,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "unclassed: reference with the unclassed pair",
@@ -4035,7 +4035,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": true,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "unclassed: the unclassed pair with the reference",
@@ -4052,7 +4052,7 @@
       "second_readable": true,
       "first_served": true,
       "second_served": false,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "two-classes: member with the other reference",
@@ -4069,7 +4069,7 @@
       "second_readable": true,
       "first_served": true,
       "second_served": false,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "two-classes: other reference with the member",
@@ -4086,7 +4086,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": true,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "two-classes: member with the other member",
@@ -4103,7 +4103,7 @@
       "second_readable": true,
       "first_served": true,
       "second_served": false,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "two-classes: other member with the member",
@@ -4120,7 +4120,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": true,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "unclassed: member with the unclassed pair",
@@ -4137,7 +4137,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": true,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "unclassed: the unclassed pair with the member",
@@ -4154,7 +4154,7 @@
       "second_readable": true,
       "first_served": true,
       "second_served": false,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "two-classes: inside the first class",
@@ -4171,7 +4171,7 @@
       "second_readable": true,
       "first_served": true,
       "second_served": true,
-      "same_for_mrr": true
+      "in_one_approved_class": true
     },
     {
       "name": "two-classes: inside the second class",
@@ -4188,7 +4188,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": false,
-      "same_for_mrr": true
+      "in_one_approved_class": true
     },
     {
       "name": "unclassed: the unclassed pair with itself",
@@ -4205,7 +4205,7 @@
       "second_readable": true,
       "first_served": true,
       "second_served": true,
-      "same_for_mrr": true
+      "in_one_approved_class": false
     },
     {
       "name": "unclassed: inside the class",
@@ -4222,7 +4222,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": false,
-      "same_for_mrr": true
+      "in_one_approved_class": true
     },
     {
       "name": "document-only: the shared query hash",
@@ -4239,7 +4239,7 @@
       "second_readable": true,
       "first_served": true,
       "second_served": true,
-      "same_for_mrr": true
+      "in_one_approved_class": true
     },
     {
       "name": "document-only: unknown document patch with the shared query",
@@ -4256,7 +4256,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": true,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "query-only: the shared document hash",
@@ -4273,7 +4273,7 @@
       "second_readable": true,
       "first_served": true,
       "second_served": true,
-      "same_for_mrr": true
+      "in_one_approved_class": true
     },
     {
       "name": "three: two members of one class",
@@ -4290,7 +4290,7 @@
       "second_readable": true,
       "first_served": true,
       "second_served": true,
-      "same_for_mrr": true
+      "in_one_approved_class": true
     },
     {
       "name": "three: member with the reference",
@@ -4307,7 +4307,7 @@
       "second_readable": true,
       "first_served": true,
       "second_served": true,
-      "same_for_mrr": true
+      "in_one_approved_class": true
     },
     {
       "name": "three: crossed member",
@@ -4324,7 +4324,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": true,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "admitted: empty digests",
@@ -4341,7 +4341,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": true,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "admitted: empty digests on both sides",
@@ -4358,7 +4358,7 @@
       "second_readable": false,
       "first_served": false,
       "second_served": false,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "admitted: uppercase digests",
@@ -4375,7 +4375,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": true,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "admitted: uppercase digests on both sides",
@@ -4392,7 +4392,7 @@
       "second_readable": false,
       "first_served": false,
       "second_served": false,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "admitted: swapped sides",
@@ -4409,7 +4409,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": true,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "admitted: swapped sides on both sides",
@@ -4426,7 +4426,7 @@
       "second_readable": false,
       "first_served": false,
       "second_served": false,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "admitted: digest with a newline",
@@ -4443,7 +4443,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": true,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "admitted: digest with a newline on both sides",
@@ -4460,7 +4460,7 @@
       "second_readable": false,
       "first_served": false,
       "second_served": false,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "admitted: non-hexadecimal digests",
@@ -4477,7 +4477,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": true,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "admitted: non-hexadecimal digests on both sides",
@@ -4494,7 +4494,7 @@
       "second_readable": false,
       "first_served": false,
       "second_served": false,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "admitted: pair ID in place of a digest",
@@ -4511,7 +4511,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": true,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "admitted: pair ID in place of a digest on both sides",
@@ -4528,7 +4528,7 @@
       "second_readable": false,
       "first_served": false,
       "second_served": false,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "admitted: long digests",
@@ -4545,7 +4545,7 @@
       "second_readable": true,
       "first_served": false,
       "second_served": true,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     },
     {
       "name": "admitted: long digests on both sides",
@@ -4562,7 +4562,7 @@
       "second_readable": false,
       "first_served": false,
       "second_served": false,
-      "same_for_mrr": false
+      "in_one_approved_class": false
     }
   ]
 }

@@ -54,23 +54,11 @@ func (r *Registry) Lookup(hashes PairHashes) (Pair, bool) {
 }
 
 func (r *Registry) ServiceAccepts(stored PairHashes) bool {
-	return r.equivalent(stored, r.service.hashes)
+	return stored == r.service.hashes || r.InOneApprovedClass(stored, r.service.hashes)
 }
 
-func (r *Registry) SameRecipeForMRR(first, second PairHashes) bool {
-	return r.equivalent(first, second)
-}
-
-func (r *Registry) equivalent(first, second PairHashes) bool {
-	firstPair, firstOK := r.Lookup(first)
-	secondPair, secondOK := r.Lookup(second)
-	if !firstOK || !secondOK {
-		return false
-	}
-	if first == second {
-		return true
-	}
-	firstClass, firstOK := r.classes[firstPair.ID]
-	secondClass, secondOK := r.classes[secondPair.ID]
+func (r *Registry) InOneApprovedClass(first, second PairHashes) bool {
+	firstClass, firstOK := r.classes[r.pairs[first].ID]
+	secondClass, secondOK := r.classes[r.pairs[second].ID]
 	return firstOK && secondOK && firstClass == secondClass
 }
