@@ -38,11 +38,11 @@ type ProofComparison struct {
 }
 
 func CompareProofLocal(before, after ProofComparedRelease) (ProofComparison, error) {
-	old, err := before.report()
+	old, err := before.report("evidence")
 	if err != nil {
 		return ProofComparison{}, err
 	}
-	current, err := after.report()
+	current, err := after.report("evidence")
 	if err != nil {
 		return ProofComparison{}, err
 	}
@@ -54,7 +54,7 @@ func CompareProofLocal(before, after ProofComparedRelease) (ProofComparison, err
 }
 
 func CompareProofSigned(signed, after ProofComparedRelease, sidecar []byte) (ProofComparison, error) {
-	current, err := after.report()
+	current, err := after.report("evidence")
 	if err != nil {
 		return ProofComparison{}, err
 	}
@@ -65,7 +65,7 @@ func CompareProofSigned(signed, after ProofComparedRelease, sidecar []byte) (Pro
 	if reference == nil || !reflect.DeepEqual(reference, current.Previous) {
 		return ProofComparison{}, proofFailure("binding", errors.New("previous report reference mismatch"))
 	}
-	old, err := signed.report()
+	old, err := signed.report("binding")
 	if err != nil {
 		return ProofComparison{}, err
 	}

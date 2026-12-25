@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"danny.vn/trachuan/internal/exactjson"
+	"danny.vn/trachuan/internal/releaseverify"
 )
 
 type ProofCaseChanges struct {
@@ -18,25 +19,25 @@ type ProofCaseChanges struct {
 	Question   []string            `json:"question"`
 }
 
-func (r ProofComparedRelease) report() (EvaluationReport, error) {
-	mismatch := proofFailure("evidence", errors.New("compared release evidence mismatch"))
+func (r ProofComparedRelease) report(invalidCode string) (EvaluationReport, error) {
 	var report EvaluationReport
-	if json.Unmarshal(r.Report, &report) != nil || !exactjson.MatchesJSON(r.Report, report) || report.Version != 1 || report.Release == "" {
-		return EvaluationReport{}, mismatch
+	if json.Unmarshal(r.Report, &report) != nil || !exactjson.MatchesJSON(r.Report, report) || report.Version != 1 ||
+		!releaseverify.ValidFrameworksRelease(report.Release) || !isLowerHex64(report.RecipeHashes["build"]) || !isLowerHex64(report.DumpSHA256) ||
+		report.QualityPass != qualityPass(report) {
+		return EvaluationReport{}, proofFailure(invalidCode, errors.New("invalid compared report"))
 	}
 	if len(r.Golden) == 0 || digest(r.Golden) != report.CaseFileSHA256 {
 		return EvaluationReport{}, proofFailure("binding", errors.New("compared golden CSV digest mismatch"))
 	}
-	if report.QualityPass != qualityPass(report) || !reflect.DeepEqual(report.CaseCounts, CountGoldenCases(r.Cases)) ||
-		!matchesEvaluatedCases(report.Cases, r.Cases) || !matchesGoldenQuestions(r.Golden, r.Cases) {
-		return EvaluationReport{}, mismatch
+	if !reflect.DeepEqual(report.CaseCounts, CountGoldenCases(r.Cases)) || !matchesEvaluatedCases(report.Cases, r.Cases) || !matchesGoldenQuestions(r.Golden, r.Cases) {
+		return EvaluationReport{}, proofFailure("evidence", errors.New("compared release evidence mismatch"))
 	}
 	return report, nil
 }
 
 func matchesGoldenQuestions(golden []byte, cases []GoldenCase) bool {
 	questions := goldenQuestions(golden)
-	if len(questions) != len(cases) {
+	if questions == nil || len(questions) != len(cases) {
 		return false
 	}
 	for _, c := range cases {

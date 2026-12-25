@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -230,6 +231,7 @@ func TestCompareProofLocal_ChangesExplainEveryExclusion(t *testing.T) {
 			c[1].Negative, c[1].Target, c[1].Access = true, "", ""
 			return c
 		}, ProofCaseChanges{Label: []string{"free-b"}, Target: []string{"free-b"}}},
+		{"rejected negative", func(c []GoldenCase) []GoldenCase { c[3].Adjudication = "rejected"; return c }, ProofCaseChanges{Membership: map[string][]string{"public": {"negative-a"}, "licensed": {"negative-a"}}, Label: []string{"negative-a"}}},
 		{"entered release", func(c []GoldenCase) []GoldenCase {
 			c[6].Adjudication, c[6].Target, c[6].Access = "accepted", "fw:fw-gamma:1#A", "licensed"
 			return c
@@ -245,12 +247,24 @@ func TestCompareProofLocal_ChangesExplainEveryExclusion(t *testing.T) {
 			}
 			want.Label, want.Target = append(want.Label, tc.want.Label...), append(want.Target, tc.want.Target...)
 			require.Equal(t, want, got.Changes)
-			listed := slices.Concat(got.Changes.Label, got.Changes.Target, got.Changes.Question, got.Changes.Membership["public"], got.Changes.Membership["licensed"])
+			explained := slices.Concat(got.Changes.Label, got.Changes.Membership["public"], got.Changes.Membership["licensed"])
+			listed := slices.Concat(explained, got.Changes.Target)
+			acceptedNegative := func(c GoldenCase) bool { return c.Negative && c.Adjudication == "accepted" }
+			negatives := []string{}
+			for _, c := range next {
+				if acceptedNegative(c) && slices.ContainsFunc(old, func(p GoldenCase) bool { return p.ID == c.ID && acceptedNegative(p) }) {
+					negatives = append(negatives, c.ID)
+				}
+			}
 			for _, set := range []string{"public", "licensed"} {
-				paired := got.Diff.CaseSets[set].Modes["open"].Cases
+				require.Equal(t, len(negatives), got.Abstention.Sets[set].Negatives)
+				positives := got.Diff.CaseSets[set].Modes["open"].Cases
 				for _, c := range slices.Concat(old, next) {
-					member := caseSetMember(CaseResult{Adjudication: c.Adjudication, Access: c.Access, Negative: c.Negative}, set)
-					if member && !c.Negative && !slices.Contains(paired, c.ID) {
+					switch {
+					case !caseSetMember(CaseResult{Adjudication: c.Adjudication, Access: c.Access, Negative: c.Negative}, set):
+					case c.Negative && !slices.Contains(negatives, c.ID):
+						require.Contains(t, explained, c.ID)
+					case !c.Negative && !slices.Contains(positives, c.ID):
 						require.Contains(t, listed, c.ID)
 					}
 				}
@@ -287,6 +301,14 @@ func TestCompareProofLocal_RefusesUnboundSides(t *testing.T) {
 		{"question differs from CSV", "evidence", nil, func(r *ProofComparedRelease) { r.Cases[0].Question += " " }},
 		{"report version", "evidence", func(_ *testing.T, f *comparedFixture) { f.report.Version = 2 }, nil},
 		{"report release", "evidence", func(_ *testing.T, f *comparedFixture) { f.report.Release = "" }, nil},
+		{"arbitrary release", "evidence", func(_ *testing.T, f *comparedFixture) { f.report.Release = "other" }, nil},
+		{"missing recipe digest", "evidence", func(_ *testing.T, f *comparedFixture) { delete(f.report.RecipeHashes, "build") }, nil},
+		{"recipe digest", "evidence", func(_ *testing.T, f *comparedFixture) { f.report.RecipeHashes["build"] = strings.Repeat("A", 64) }, nil},
+		{"dump digest", "evidence", func(_ *testing.T, f *comparedFixture) { f.report.DumpSHA256 = "other" }, nil},
+		{"unreadable CSV without cases", "evidence", func(_ *testing.T, f *comparedFixture) {
+			f.golden, f.cases, f.report.Cases = []byte("id\n"), []GoldenCase{}, []CaseResult{}
+			f.settle()
+		}, nil},
 		{"report verdict", "evidence", func(_ *testing.T, f *comparedFixture) { f.report.QualityPass = !f.report.QualityPass }, nil},
 		{"unreadable CSV", "evidence", func(_ *testing.T, f *comparedFixture) { f.golden = []byte("id\n"); f.settle() }, nil},
 		{"case missing from CSV", "evidence", func(t *testing.T, f *comparedFixture) { f.golden = compareGolden(t, f.cases[1:]); f.settle() }, nil},
@@ -336,6 +358,30 @@ func TestCompareProofLocal_RefusesUnboundSides(t *testing.T) {
 	same := newComparedFixture(t, compareOldRelease, compareCases()).release(t)
 	_, err := CompareProofLocal(same, same)
 	requireProofCode(t, "binding", err)
+}
+
+func TestCompareProofSigned_InvalidSignedReportIsBinding(t *testing.T) {
+	for name, edit := range map[string]func(map[string]any){
+		"unknown field": func(report map[string]any) { report["extra"] = 1 },
+		"contradicted verdict": func(report map[string]any) {
+			report["floors"].(map[string]any)["public"].(map[string]any)["pass"] = false
+		},
+		"missing recipe digest": func(report map[string]any) { report["recipe_hashes"] = map[string]any{} },
+		"dump digest":           func(report map[string]any) { report["dump_sha256"] = "other" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newSignedFixture(t, compareCases())
+			signed := f.signed.release(t)
+			var report map[string]any
+			require.NoError(t, json.Unmarshal(signed.Report, &report))
+			edit(report)
+			signed.Report = marshalFixture(t, report)
+			f.after.report.Previous.ReportSHA256 = digest(signed.Report)
+			got, err := CompareProofSigned(signed, f.after.release(t), f.sidecar)
+			requireProofCode(t, "binding", err)
+			require.Equal(t, ProofComparison{}, got)
+		})
+	}
 }
 
 type signedFixture struct {
@@ -397,7 +443,10 @@ func TestCompareProofSigned_RefusesDifferentStoredResults(t *testing.T) {
 		{"previous release", "binding", func(f *signedFixture) { f.after.report.Previous.Rel = "20990103" }},
 		{"previous digest", "binding", func(f *signedFixture) { f.after.report.Previous.ReportSHA256 = digest(nil) }},
 		{"previous missing", "binding", func(f *signedFixture) { f.after.report.Previous = nil }},
-		{"signed report failed", "binding", func(f *signedFixture) { f.signed.failFloor() }},
+		{"signed report failed", "binding", func(f *signedFixture) {
+			f.signed.failFloor()
+			f.after.report.Previous.ReportSHA256 = digest(marshalFixture(t, f.signed.report))
+		}},
 		{"signed CSV", "binding", func(f *signedFixture) { f.signed.golden = f.signed.golden[1:] }},
 		{"signed case", "evidence", func(f *signedFixture) { f.signed.cases[0].Target = "other" }},
 		{"diff verdict", "evidence", func(f *signedFixture) { f.after.report.PreviousDiff.Pass = true; f.after.settle() }},
