@@ -75,7 +75,7 @@ func TestDecodeDense_FollowsTheRegistryPairRules(t *testing.T) {
 		} `json:"documents"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &shared))
-	accepted := func(t *testing.T, before, files map[string]string) []bool {
+	refusals := func(t *testing.T, before, files map[string]string) []string {
 		t.Helper()
 		reports := map[string]string{}
 		for _, version := range []map[string]string{before, files} {
@@ -95,7 +95,7 @@ func TestDecodeDense_FollowsTheRegistryPairRules(t *testing.T) {
 		require.NoError(t, json.Unmarshal([]byte(before["compatibility.json"]), &original))
 		require.NoError(t, json.Unmarshal([]byte(files["compatibility.json"]), &registry))
 		require.Len(t, registry.Pairs, len(original.Pairs))
-		var verdicts []bool
+		var refused []string
 		for i, pair := range registry.Pairs {
 			document := cmp.Or(reports[pair.Document], reports[original.Pairs[i].Document])
 			query := cmp.Or(reports[pair.Query], reports[original.Pairs[i].Query])
@@ -110,9 +110,11 @@ func TestDecodeDense_FollowsTheRegistryPairRules(t *testing.T) {
 			}
 			_, decodeErr := steprecipe.DecodeDense(fmt.Appendf(nil, `{"version":1,"model":%s,"dimensions":%s,"document":%s,"document_hash":"%x","query":%s,"query_hash":"%x"}`,
 				fields.Model, fields.Dimensions, document, sha256.Sum256([]byte(document)), query, sha256.Sum256([]byte(query))))
-			verdicts = append(verdicts, decodeErr == nil)
+			if decodeErr != nil {
+				refused = append(refused, decodeErr.Error())
+			}
 		}
-		return verdicts
+		return refused
 	}
 	load := func(registry string) map[string]string {
 		files := map[string]string{}
@@ -123,7 +125,7 @@ func TestDecodeDense_FollowsTheRegistryPairRules(t *testing.T) {
 	}
 	for registry := range shared.Registries {
 		t.Run(registry, func(t *testing.T) {
-			require.NotContains(t, accepted(t, load(registry), load(registry)), false)
+			require.Empty(t, refusals(t, load(registry), load(registry)))
 		})
 	}
 	reasons := []string{"report_text", "report_component", "digest", "report_number", "report_fixed", "report_runtime", "report_side", "shared_fields"}
@@ -143,7 +145,7 @@ func TestDecodeDense_FollowsTheRegistryPairRules(t *testing.T) {
 				require.Equal(t, 1, strings.Count(files[edit.File], edit.Old))
 				files[edit.File] = strings.Replace(files[edit.File], edit.Old, edit.New, 1)
 			}
-			require.Contains(t, accepted(t, load(tc.Registry), files), false)
+			require.Contains(t, strings.Join(refusals(t, load(tc.Registry), files), "\n"), tc.Reason)
 		})
 	}
 	require.Len(t, seen, len(reasons))
