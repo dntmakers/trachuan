@@ -109,15 +109,67 @@ class GeneratedModuleTest(unittest.TestCase):
         self.assertEqual(run('--root', str(self.root)), (0, ''))
         self.assertEqual(self.module.read_bytes(), (ROOT / GENERATED).read_bytes())
 
-    def test_an_invalid_registry_is_never_generated(self):
-        (self.root / RECIPES / 'notes.txt').write_bytes(b'')
+    def test_a_link_or_a_directory_is_drift(self):
+        original = self.module.read_bytes()
+        target = self.root / 'equal.py'
+        target.write_bytes(original)
+        self.module.unlink()
+        self.module.symlink_to(target)
+        self.assertEqual(self.module.read_bytes(), original)
+        self.assertEqual(self.check()[0], 1)
+        self.module.unlink()
+        self.module.mkdir()
+        self.assertEqual(self.check()[0], 1)
+
+    def test_generation_replaces_a_link_and_keeps_its_target(self):
+        for exists in (True, False):
+            with self.subTest(exists=exists):
+                target = self.root / 'target.py'
+                target.unlink(missing_ok=True)
+                if exists:
+                    target.write_bytes(b'kept')
+                self.module.unlink()
+                self.module.symlink_to(target)
+                self.assertEqual(run('--root', str(self.root)), (0, ''))
+                self.assertEqual(target.read_bytes() if target.exists() else None, b'kept' if exists else None)
+                self.assertFalse(self.module.is_symlink())
+                self.assertEqual(self.module.stat().st_mode & 0o777, 0o644)
+                self.assertEqual(self.check(), (0, ''))
+
+    def test_generation_refuses_a_directory(self):
+        self.module.unlink()
+        self.module.mkdir()
+        status, errors = run('--root', str(self.root))
+        self.assertEqual(status, 1)
+        self.assertIn(GENERATED, errors)
+        self.assertEqual(list(self.module.parent.iterdir()), [self.module])
+        self.assertEqual(list(self.module.iterdir()), [])
+
+    def require_refused(self, reason):
         before = self.module.read_bytes()
         for args in (('--root', str(self.root)), ('--check', '--root', str(self.root))):
             with self.subTest(args=args[0]):
                 status, errors = run(*args)
                 self.assertEqual(status, 1)
-                self.assertIn('file_name', errors)
+                self.assertRegex(errors, reason)
         self.assertEqual(self.module.read_bytes(), before)
+
+    def test_an_unexpected_file_is_never_generated(self):
+        (self.root / RECIPES / 'notes.txt').write_bytes(b'')
+        self.require_refused('^file_name: ')
+
+    def test_an_unknown_selection_is_never_generated(self):
+        path = self.root / RECIPES / 'compatibility.json'
+        text = path.read_text()
+        old = '"service_pair": "python-3-14-10_go-1-27-3"'
+        self.assertEqual(text.count(old), 1)
+        path.write_text(text.replace(old, '"service_pair": "other"'))
+        self.require_refused('^unknown_pair: ')
+
+    def test_an_oversized_registry_is_never_generated(self):
+        for path in (self.root / RECIPES).iterdir():
+            path.write_bytes(path.read_bytes().ljust(1024 * 1024))
+        self.require_refused('^embedding registry module has [0-9]+ bytes, over the limit of 4194304$')
 
 
 if __name__ == '__main__':

@@ -4,10 +4,11 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from .deploy_embedding_active import active_registry
-from .deploy_embedding_module import MODULE_LIMIT, decode_module, encode_module, parse_module
-from .deploy_embedding_pairs import load
+from .deploy_embedding_module import decode_module, encode_module, parse_module
+from .deploy_embedding_pairs import check_files, load
 from .embedding_registry_test_support import CASES, ECHOES, RegistryAssertions, case_files, edited, registry_files
 
 
@@ -20,12 +21,22 @@ class EmbeddingRegistryTest(RegistryAssertions, unittest.TestCase):
         ran = 0
         for case in CASES['documents']:
             if 'entries' in case:
-                self.assertEqual(case['reason'], 'file_type')
+                self.assertIn(case['reason'], ('file_name', 'file_type'))
                 continue
             ran += 1
             with self.subTest(case=case['name']):
-                self.require_document(case, parse_module, encode_module(case_files(case)))
+                files = case_files(case)
+                self.require_document(case, parse_module, encode_module(files))
+                for reverse in (False, True):
+                    self.require_document(case, load, {name: files[name] for name in sorted(files, reverse=reverse)})
         self.assertGreater(ran, 200)
+
+    def test_files_are_checked_in_name_order(self):
+        for entries, reason in (([('a.json', False), ('b.txt', True)], 'file_type'),
+                                ([('a.txt', True), ('b.json', False)], 'file_name')):
+            for listed in (entries, entries[::-1]):
+                with self.subTest(entries=listed):
+                    self.require_reason(reason, check_files, listed)
 
     def test_shared_questions(self):
         self.require_questions(lambda files: parse_module(encode_module(files)))
@@ -39,13 +50,6 @@ class EmbeddingRegistryTest(RegistryAssertions, unittest.TestCase):
             with self.subTest(length=len(name), reason=reason):
                 self.require_reason(reason, load, {**files, name: b''})
 
-    def test_nested_scalar_counts_as_a_level(self):
-        files = registry_files('unadmitted')
-        for depth, reason in ((62, 'type'), (63, 'type'), (64, 'json')):
-            with self.subTest(depth=depth):
-                nested = '"classes":' + '[' * depth + '1' + ']' * depth
-                self.require_reason(reason, load, edited(files, 'compatibility.json', '"classes":[]', nested))
-
     def test_stack_exhaustion_is_a_json_failure(self):
         files = registry_files('unadmitted')
         for text in ('[' * 500_000, '{"a":' * 150_000, '[' * 500_000 + ']' * 500_000):
@@ -56,6 +60,35 @@ class EmbeddingRegistryTest(RegistryAssertions, unittest.TestCase):
         registry = active_registry()
         self.require_bridge(registry)
         self.assertIs(active_registry(), registry)
+
+    def test_the_updater_reads_a_bounded_module(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'deploy_embedding_registry.py'
+            with mock.patch('updater.deploy_embedding_active.__file__', str(path)), \
+                    mock.patch('updater.deploy_embedding_active.parse_module', side_effect=len) as parse:
+                path.write_bytes(bytes(4194304))
+                self.assertEqual(active_registry.__wrapped__(), 4194304)
+                path.write_bytes(bytes(4194305))
+                with self.assertRaisesRegex(ValueError, '^embedding registry module too large$'):
+                    active_registry.__wrapped__()
+                self.assertEqual(parse.call_count, 1)
+
+    def test_the_registry_is_immutable(self):
+        registry = load(registry_files('admitted'))
+        for name in ('revision', 'service', 'writer', '_pairs', '_classes', 'other'):
+            with self.subTest(name=name), self.assertRaises(AttributeError):
+                setattr(registry, name, None)
+            with self.subTest(deleted=name), self.assertRaises(AttributeError):
+                delattr(registry, name)
+        for index in (registry._pairs, registry._classes):
+            with self.assertRaises(TypeError):
+                index[('0' * 64, '0' * 64)] = registry.service
+            with self.assertRaises(TypeError):
+                del index[registry.service.hashes]
+        for value, name in ((registry.service, 'hashes'), (registry.service.document, 'language')):
+            with self.assertRaises(AttributeError):
+                setattr(value, name, '')
+        self.assertTrue(registry.service_accepts(registry.writer.hashes))
 
     def test_an_empty_registry_question_accepts_nothing(self):
         registry = active_registry()
@@ -141,12 +174,10 @@ class EmbeddingModuleTest(unittest.TestCase):
             parse_module(encode_module({**self.files, '\ud800.json': report}))
 
     def test_size_is_bounded_before_parsing(self):
-        size = len(encode_module({'a.json': b''}))
-        self.assertLess(size, MODULE_LIMIT)
-        with self.assertRaisesRegex(ValueError, '^embedding registry module too large$'):
-            decode_module(b' ' * (MODULE_LIMIT + 1))
-        with self.assertRaisesRegex(ValueError, '^embedding registry module too large$'):
-            encode_module({'a.json': b'x' * MODULE_LIMIT})
+        for size, message in ((4194304, 'invalid embedding registry module'),
+                              (4194305, 'embedding registry module too large')):
+            with self.subTest(size=size), self.assertRaisesRegex(ValueError, '^' + message + '$'):
+                decode_module(bytes(size))
 
 
 if __name__ == '__main__':

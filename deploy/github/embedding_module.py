@@ -17,7 +17,7 @@ def encode_module(files):
     payload = json.dumps(listed, separators=(',', ':')).encode('ascii')
     raw = b'DATA = "' + base64.b64encode(payload) + b'"\n'
     if len(raw) > MODULE_LIMIT:
-        raise ValueError('embedding registry module too large')
+        raise ValueError('embedding registry module has %d bytes, over the limit of %d' % (len(raw), MODULE_LIMIT))
     return raw
 
 

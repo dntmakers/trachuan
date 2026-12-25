@@ -1,6 +1,8 @@
 import argparse
+import os
 from pathlib import Path
 import sys
+import tempfile
 
 from embedding_module import encode_module
 from embedding_pairs import FILE_LIMIT, check_files, load
@@ -35,6 +37,17 @@ def generated_module(root):
     return encode_module(files)
 
 
+def replace_file(path, data):
+    descriptor, name = tempfile.mkstemp(prefix='.' + path.name + '.', dir=path.parent)
+    try:
+        with os.fdopen(descriptor, 'wb') as output:
+            os.fchmod(output.fileno(), 0o644)
+            output.write(data)
+        os.replace(name, path)
+    finally:
+        Path(name).unlink(missing_ok=True)
+
+
 def main(arguments=None):
     parser = argparse.ArgumentParser(description='Generate the embedding registry module of the host updater.')
     parser.add_argument('--check', action='store_true', help='fail when the committed module differs')
@@ -47,7 +60,11 @@ def main(arguments=None):
         print(error, file=sys.stderr)
         return 1
     if not options.check:
-        target.write_bytes(expected)
+        try:
+            replace_file(target, expected)
+        except OSError as error:
+            print('cannot write %s: %s' % (GENERATED, error.strerror), file=sys.stderr)
+            return 1
         return 0
     if target.is_file() and not target.is_symlink() and target.read_bytes() == expected:
         return 0

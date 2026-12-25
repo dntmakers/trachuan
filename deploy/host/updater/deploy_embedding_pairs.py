@@ -70,6 +70,9 @@ class Registry:
     def __setattr__(self, name, value):
         raise AttributeError('the embedding registry is immutable')
 
+    def __delattr__(self, name):
+        raise AttributeError('the embedding registry is immutable')
+
     def lookup(self, hashes):
         return self._pairs.get(hashes)
 
