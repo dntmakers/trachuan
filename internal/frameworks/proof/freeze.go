@@ -104,7 +104,7 @@ func OpenFrozenLocked(ctx context.Context, env Env, opts VerifyOptions, locks *L
 	if err = locks.verifyCommitted(work, env.ID, "freeze", raw); err != nil {
 		return nil, err
 	}
-	rec, stored, err := decodeFreezeRecord(raw, env.ID)
+	rec, stored, err := DecodeFreezeRecord(raw, env.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +145,7 @@ func verifyFreezeDecoded(ctx context.Context, work string, env Env, opts VerifyO
 	if err != nil {
 		return nil, drift(err)
 	}
-	expectedRec, _, err := assembleFreeze(ctx, work, env, stored.PoolSpecs(), sel, selMember, opts.SnapshotOnly)
+	expectedRec, assembled, err := assembleFreeze(ctx, work, env, stored.PoolSpecs(), sel, selMember, opts.SnapshotOnly)
 	if err != nil {
 		return nil, drift(err)
 	}
@@ -160,6 +160,7 @@ func verifyFreezeDecoded(ctx context.Context, work string, env Env, opts VerifyO
 	stored.ManifestMember = memberOf(raw)
 	stored.Raw = raw
 	stored.Inputs = rec.Inputs
+	stored.Evidence = assembled.Evidence
 	return &stored, nil
 }
 
@@ -168,11 +169,12 @@ func assembleFreeze(ctx context.Context, work string, env Env, pools []Pool, sel
 		return Record{}, Frozen{}, err
 	}
 	inputs := map[string]Member{}
+	evidence := map[string]FrozenEvidence{}
 	if _, err := validatePoolSelection(pools, sel); err != nil {
 		return Record{}, Frozen{}, err
 	}
 	inputs["proof/"+env.ID+"/input/baseline.json"] = selMember
-	active, predDense, activeVersions, err := verifyActiveBaseline(ctx, work, env, sel.Active, inputs)
+	active, predDense, activeVersions, err := verifyActiveBaseline(ctx, work, env, sel.Active, inputs, evidence)
 	if err != nil {
 		return Record{}, Frozen{}, err
 	}
@@ -180,7 +182,7 @@ func assembleFreeze(ctx context.Context, work string, env Env, pools []Pool, sel
 	recordedDense := make(map[string]json.RawMessage, 2)
 	recordedVersions := make(map[string][][2]string, 2)
 	for _, name := range []string{"two", "eight"} {
-		run, dense, versions, recErr := verifyRecordedRun(ctx, work, env, sel.Recorded[name], inputs)
+		run, dense, versions, recErr := verifyRecordedRun(ctx, work, env, sel.Recorded[name], inputs, evidence)
 		if recErr != nil {
 			return Record{}, Frozen{}, recErr
 		}
@@ -228,7 +230,7 @@ func assembleFreeze(ctx context.Context, work string, env Env, pools []Pool, sel
 	}
 	drafts := make([]poolDraft, 0, len(pools))
 	for _, p := range pools {
-		d, poolErr := bindPool(ctx, work, env, p, active, snapshotOnly, inputs)
+		d, poolErr := bindPool(ctx, work, env, p, active, snapshotOnly, inputs, evidence)
 		if poolErr != nil {
 			return Record{}, Frozen{}, poolErr
 		}
@@ -276,13 +278,22 @@ func assembleFreeze(ctx context.Context, work string, env Env, pools []Pool, sel
 		},
 		Holdout: FrozenHoldout{Input: holdoutKey, Member: holdoutMember},
 		Rules:   env.rules(),
+
+		Evidence: evidence,
 	}
-	fields, err := encodeFrozenFields(frozen)
+	rec, err := NewFreezeRecord(frozen, inputs)
 	if err != nil {
 		return Record{}, Frozen{}, err
 	}
-	rec := Record{ID: env.ID, Stage: "freeze", Inputs: inputs, Outputs: map[string]Member{}, Fields: fields}
 	return rec, frozen, nil
+}
+
+func NewFreezeRecord(f Frozen, inputs map[string]Member) (Record, error) {
+	fields, err := encodeFrozenFields(f)
+	if err != nil {
+		return Record{}, err
+	}
+	return Record{ID: f.ID, Stage: "freeze", Inputs: inputs, Outputs: map[string]Member{}, Fields: fields}, nil
 }
 
 func encodeFrozenFields(f Frozen) (map[string]json.RawMessage, error) {
