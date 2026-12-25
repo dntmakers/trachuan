@@ -18,6 +18,7 @@ import (
 )
 
 const (
+	maxProofMarkerBytes   = 64
 	maxProofManifestBytes = 8 << 20
 	maxProofRegistryBytes = 16 << 20
 	maxProofConsumedBytes = 64 << 20
