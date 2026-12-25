@@ -7,7 +7,6 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -21,7 +20,7 @@ import (
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
-var ErrVectorEvidence = errors.New("vector")
+var ErrVectorEvidence error = codedSentinel{message: "vector", code: CodeEvidence}
 
 type VectorRow struct {
 	Release      string `json:"release"`

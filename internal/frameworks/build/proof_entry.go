@@ -25,6 +25,7 @@ type proofError struct {
 
 func (e *proofError) Error() string             { return e.code }
 func (e *proofError) Unwrap() error             { return e.cause }
+func (e *proofError) ProofCode() string         { return e.code }
 func proofFailure(code string, err error) error { return &proofError{code: code, cause: err} }
 
 func ProofFailureCode(err error) string {
