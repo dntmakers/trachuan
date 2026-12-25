@@ -74,8 +74,8 @@ pin:
   strictly disjoint. Only a header band may overlap the title band.
 - Require each checkbox band inside its header band, and the two header bands
   disjoint.
-- Require at least one title box that ends past the left edge of the `Yes`
-  header band. Without one the pin is extra and fails.
+- Over the whole checklist, require at least one title box that ends past the
+  left edge of the `Yes` header band. Without one the pin is extra and fails.
 
 Assign every row word to exactly one row band. A title word that reaches a
 checkbox band, or a word between the bands, fails. Keep the header center, row
