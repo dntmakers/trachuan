@@ -18,19 +18,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func (f *pairFixture) releases(t *testing.T) (*proof.Frozen, []proof.BuiltPair, []proof.ReplayRelease) {
+func (f *pairFixture) signedFreeze(t *testing.T) *proof.Frozen {
 	t.Helper()
 	frozen := f.freeze(t, f.buildActive(t))
 	base := filepath.Join(f.work, pairActiveRel)
 	reportRaw := pairRead(t, filepath.Join(base, "evaluate", "report.json"))
 	run, err := build.ReadProofSignedCases(f.golden, reportRaw)
 	require.NoError(t, err)
-	built := bytes.ReplaceAll(pairRead(t, filepath.Join(base, "build", "build.json")), []byte(`"golang.org/x/text":""`), []byte(`"golang.org/x/text":"invented"`))
-	signed, err := build.ReadProofSignedBuild(built, pairRead(t, filepath.Join(base, "build", "identity.jsonl")))
+	signed, err := build.ReadProofSignedBuild(pairRead(t, filepath.Join(base, "build", "build.json")), pairRead(t, filepath.Join(base, "build", "identity.jsonl")))
 	require.NoError(t, err, "%q", pairCauses(err))
 	frozen.Evidence[pairActiveRel] = proof.FrozenEvidence{Cases: run.Cases, Report: &run.Report, ReportRaw: reportRaw, Golden: f.golden,
 		Controls: signed.Controls, RetrievalRecipe: signed.RetrievalRecipe, LexicalRuntime: signed.LexicalRuntime}
+	return frozen
+}
 
+func (f *pairFixture) releases(t *testing.T) (*proof.Frozen, []proof.BuiltPair, []proof.ReplayRelease) {
+	t.Helper()
+	frozen := f.signedFreeze(t)
 	require.NoError(t, f.locks.LockReleases(frozen.ReferencedReleases()))
 	services, err := proof.OpenRunServices(t.Context(), frozen, f.source, proofDocumentEmbedder{f.documents})
 	require.NoError(t, err)
@@ -40,9 +44,6 @@ func (f *pairFixture) releases(t *testing.T) (*proof.Frozen, []proof.BuiltPair, 
 	require.NoError(t, err, "%q", pairCauses(err))
 	releases, err := proof.ReplayReleases(frozen, pairs)
 	require.NoError(t, err)
-	for i := range releases {
-		releases[i].LexicalRuntime = map[string]string{"go": releases[i].LexicalRuntime["go"], "golang.org/x/text": "invented"}
-	}
 	return frozen, pairs, releases
 }
 

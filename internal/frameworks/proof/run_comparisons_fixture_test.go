@@ -29,6 +29,8 @@ type matrixFixture struct {
 	names    []string
 	cases    map[string][]build.GoldenCase
 	outcomes map[string]build.CaseOutcome
+	scored   func(rel string, cases []build.GoldenCase) []build.CaseResult
+	mixed    []string
 }
 
 type matrixInputs struct {
@@ -136,6 +138,14 @@ func (m *matrixFixture) report(t *testing.T, rel, name string) build.EvaluationR
 		row.Filter = map[string]string{"public": build.CaseFilter(row, "public"), "licensed": build.CaseFilter(row, "licensed")}
 		report.Cases = append(report.Cases, row)
 	}
+	if m.scored != nil {
+		names, coverage := build.InvariantCallers(m.mixed)
+		report.Invariant.MixedCoverage = coverage
+		for _, name := range names {
+			report.Invariant.Callers = append(report.Invariant.Callers, build.InvariantCaller{Caller: name})
+		}
+		report.Cases = m.scored(rel, m.cases[name])
+	}
 	for set := range matrixCallers {
 		report.CaseSets[set] = build.ComputeMetrics(report.Cases, set, nil)
 		report.QualityPass = report.QualityPass && report.CaseSets[set].Filter.Pass
@@ -147,6 +157,17 @@ func (m *matrixFixture) release(t *testing.T, rel, name string) (build.Evaluatio
 	t.Helper()
 	report := m.report(t, rel, name)
 	return report, build.ProofComparedRelease{Report: matrixJSON(t, report), Golden: matrixGolden(t, m.cases[name]), Cases: m.cases[name]}
+}
+
+func succeed(t *testing.T, signed build.ProofComparedRelease, report *build.EvaluationReport, release *build.ProofComparedRelease) []byte {
+	t.Helper()
+	compared, err := build.CompareProofLocal(signed, *release)
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(fmt.Appendf(nil, `{"previous":{"rel":"%s","report_sha256":"%s"}}`, matrixSigned, sum(signed.Report)), report))
+	report.PreviousDiff = compared.Diff
+	report.QualityPass = report.QualityPass && compared.Diff.Pass
+	release.Report = matrixJSON(t, report)
+	return matrixJSON(t, compared.Abstention)
 }
 
 func matrixPin(report build.EvaluationReport, raw []byte) ComparisonSide {
@@ -166,13 +187,11 @@ func (m *matrixFixture) inputs(t *testing.T) matrixInputs {
 		versions = append(versions, [2]string{"fw-b", strconv.Itoa(i + 1)})
 		baselineReport, baseline := m.release(t, m.rel(name, "baseline"), name)
 		trialReport, trial := m.release(t, m.rel(name, "trial"), name)
-		compared, err := build.CompareProofLocal(signed, trial)
-		require.NoError(t, err)
-		require.NoError(t, json.Unmarshal(fmt.Appendf(nil, `{"previous":{"rel":"%s","report_sha256":"%s"}}`, matrixSigned, sum(signed.Report)), &trialReport))
-		trialReport.PreviousDiff = compared.Diff
-		trialReport.QualityPass = trialReport.QualityPass && compared.Diff.Pass
-		trial.Report = matrixJSON(t, trialReport)
-		in.pools = append(in.pools, ComparisonPool{Name: name, Baseline: baseline, Trial: trial, Sidecar: matrixJSON(t, compared.Abstention)})
+		sidecar := succeed(t, signed, &trialReport, &trial)
+		if m.scored != nil {
+			succeed(t, signed, &baselineReport, &baseline)
+		}
+		in.pools = append(in.pools, ComparisonPool{Name: name, Baseline: baseline, Trial: trial, Sidecar: sidecar})
 		in.pins = append(in.pins, matrixPin(baselineReport, baseline.Report), matrixPin(trialReport, trial.Report))
 		in.frozen.Pools = append(in.frozen.Pools, FrozenPool{Name: name, Baseline: FrozenPoolRelease{Rel: baselineReport.Release}, Trial: FrozenPoolRelease{Rel: trialReport.Release}, Versions: append([][2]string{}, versions...)})
 		in.frozen.Baseline.Pools[name] = FrozenPoolInputs{Golden: memberOf(baseline.Golden), MappedCasesSHA256: build.RecipeSHA256(m.cases[name]), CaseCounts: build.CountGoldenCases(m.cases[name])}

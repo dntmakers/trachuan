@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/ocr"
 	"danny.vn/trachuan/internal/frameworks/parse"
@@ -162,14 +161,7 @@ func (e Env) dense() (json.RawMessage, error) {
 	if err != nil {
 		return nil, fail(CodeRuntime, err)
 	}
-	if _, err = steprecipe.DecodeDense(raw); err != nil {
-		return nil, fail(CodeRuntime, err)
-	}
-	canonical, err := exactjson.CanonicalJSON(raw)
-	if err != nil {
-		return nil, fail(CodeRuntime, err)
-	}
-	return canonical, nil
+	return build.ProofDumpPair(raw)
 }
 
 func (e Env) rules() Rules {

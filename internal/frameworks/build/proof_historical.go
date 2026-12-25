@@ -85,7 +85,7 @@ func ReadProofRecordedRun(ctx context.Context, base, rel string, options RunOpti
 		return ProofRecordedInfo{}, proofRecordedFailure(err)
 	}
 	_ = baseDir.Close()
-	if err = checkRecordedPair(manifests["build"]); err != nil {
+	if _, err = recordedPair(manifests["build"]); err != nil {
 		return ProofRecordedInfo{}, err
 	}
 	if options.ParserTable, err = options.proofParserTable(); err != nil {
@@ -190,17 +190,13 @@ func validateHistoricalEvaluation(ctx context.Context, base, rel string, frozen 
 }
 
 func decodeProofBuild(raw []byte) (buildManifest, json.RawMessage, error) {
+	pair, err := recordedPair(raw)
+	if err != nil {
+		return buildManifest{}, nil, err
+	}
 	m, _, err := decodeHistoricalBuildManifest(raw)
 	if err != nil {
 		return buildManifest{}, nil, proofFailure("binding", err)
-	}
-	dense, err := json.Marshal(m.Recipe.Parameters["dense_recipe"])
-	if err != nil {
-		return buildManifest{}, nil, proofFailure("runtime", err)
-	}
-	pair, err := ProofDumpPair(dense)
-	if err != nil {
-		return buildManifest{}, nil, err
 	}
 	return m, pair, nil
 }

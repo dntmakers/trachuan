@@ -150,6 +150,13 @@ func verifyBuiltReleaseRow(ctx context.Context, pool *pgxpool.Pool, table parse.
 	if err != nil {
 		return steprecipe.Retrieval{}, growthWrap("read growth release row", err)
 	}
+	return checkGrowthRow(row, expectedRelease, expectedVersion, expectedFamilies)
+}
+
+func checkGrowthRow(row *releaserow.Row, expectedRelease string, expectedVersion int, expectedFamilies [][2]string) (steprecipe.Retrieval, error) {
+	if err := build.CheckProofPair(row.Index.Dense); err != nil {
+		return steprecipe.Retrieval{}, err
+	}
 	if row.Rel != expectedRelease {
 		return steprecipe.Retrieval{}, fmt.Errorf("release row does not match expected release")
 	}

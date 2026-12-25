@@ -80,9 +80,12 @@ type GateResult struct {
 }
 
 type RunEvidence struct {
-	Pairs    []BuiltPair
-	Releases []ReplayRelease
-	Vectors  []VectorRow
-	Pools    []PoolRow
-	Gates    []GateResult
+	Pairs       []BuiltPair
+	Releases    []ReplayRelease
+	Vectors     []VectorRow
+	Pools       []PoolRow
+	Outcomes    []OutcomeRow
+	Comparisons []ComparisonRow
+	Retention   []RetentionRow
+	Gates       []GateResult
 }

@@ -61,6 +61,9 @@ func restoredDifference(row *releaserow.Row, want ReleaseBinding) string {
 	if row.Rel != want.Rel {
 		return "release"
 	}
+	if build.CheckProofPair(row.Index.Dense) != nil {
+		return "embedding pair"
+	}
 	if row.Index.Retrieval.Version != want.Recipe || !exactjson.EqualJSON(row.Retrieval, want.RetrievalRecipe) {
 		return "retrieval recipe"
 	}

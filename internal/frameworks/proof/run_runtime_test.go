@@ -92,7 +92,7 @@ func TestOpenRunServices_RefusesBeforeAnyBuild(t *testing.T) {
 		{"unsupported recipe", func(f *Frozen, _ *questionSource, _ *documentService) {
 			f.Runtime.Current, f.Runtime.Predecessor = other, other
 			f.Runtime.Recorded = map[string]json.RawMessage{"two": other, "eight": other}
-		}, CodeRuntime, nil},
+		}, CodeFreeze, nil},
 		{"query recipe", func(_ *Frozen, s *questionSource, _ *documentService) { s.recipe.Runtime = "invented" }, CodeRuntime, nil},
 		{"query service", func(_ *Frozen, s *questionSource, _ *documentService) { s.failure = plain }, CodeRuntime, nil},
 		{"query service deadline", func(_ *Frozen, s *questionSource, _ *documentService) { s.failure = context.DeadlineExceeded }, CodeRuntime, nil},

@@ -9,9 +9,9 @@ import (
 	"sync"
 
 	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/evaluate"
 	"danny.vn/trachuan/internal/frameworks/serve"
-	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/retrieval"
 )
 
@@ -81,8 +81,11 @@ func NewPinnedQueryCache(ctx context.Context, denseJSON []byte, source retrieval
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	dense, err := steprecipe.DecodeDense(denseJSON)
-	if err != nil || source == nil {
+	dense, err := build.DecodeProofPair(denseJSON)
+	if err != nil {
+		return nil, err
+	}
+	if source == nil {
 		return nil, ErrProofRuntime
 	}
 	v := reflect.ValueOf(source)
