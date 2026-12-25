@@ -196,7 +196,9 @@ line continues it when the next line's block is the block of the last fragment
 and its BBox line index is one higher. Do not compare only the block of the
 marker: that breaks the paragraph after its first line.
 
-A pinned subhead keeps its own separation. The measured inline styles in the
+A pinned subhead and the
+[OCI Audit subheading](frameworks-cis-oci.md#audit-subheading) keep their own
+separation, which applies before this rule. The measured inline styles in the
 Azure notes keep their own wrap rule. Test the marker in its own block and in
 the text's block, a skipped line index, the paragraph limit and the next larger
 gap, unrelated blocks on both sides of the limit, a following list item and a

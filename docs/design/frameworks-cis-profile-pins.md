@@ -85,8 +85,8 @@ recipe, and a new release ID. The
 [grid note](frameworks-cis-grids.md#revision-and-proof) owns the rule for sealed
 prior recipes. Adding the label-line hash to a bound edition for the first time
 is not such an edit; its
-[revision rule](frameworks-cis-label-lines.md#revisions) applies.
-`readableParseBinding` in
+[revision rule](frameworks-cis-benchmarks-profile.md#binding-and-measurements)
+applies. `readableParseBinding` in
 [`steprecipe/parse.go`](../../internal/frameworks/steprecipe/parse.go) lists the
 readable prior revisions per binding ID; add the superseded revision there in
 the same change. A pin may change under revision 1 only until its binding
@@ -103,8 +103,8 @@ Require canonical records and recipe hashes byte-identical to their private
 baselines. Only this replay proves byte identity; tests on invented pages do
 not. Any difference stops the change, except in an edition whose new revision a
 design note states in advance, such as the
-[label-line revisions](frameworks-cis-label-lines.md#revisions). Do not accept
-any other difference as a new baseline.
+[GCP revision 4](frameworks-cis-label-lines.md#revisions). Do not accept any
+other difference as a new baseline.
 
 ## History alignment limit
 

@@ -57,8 +57,8 @@ during a build.
 ## Revision and proof
 
 These grid rules apply from revision 3 for GCP and revision 2 for AWS
-Foundations, OCI and Azure Foundations. Later changes are in
-[label lines](frameworks-cis-label-lines.md#revisions). AWS Compute, Database
+Foundations, OCI and Azure Foundations. The paragraph rule adds
+[GCP revision 4](frameworks-cis-label-lines.md#revisions). AWS Compute, Database
 and Storage start at revision 1, each with its own signed limits and inventory
 hash. Retain sealed prior recipes for reading. Require a fresh parse and recipe
 for each changed binding and byte-identical canonical records on replay. Reuse

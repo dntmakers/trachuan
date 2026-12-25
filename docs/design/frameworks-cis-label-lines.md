@@ -20,10 +20,10 @@ one not at all.
 
 ## Label style
 
-Every known label in every bound edition is one proportional line, alone in its
-BBox block, at the measured label height and left edge, with a minimum space
-above and below. That space separates labels from most ordinary lines ending in
-a colon.
+Every known label in every bound edition is one prose line, alone in its BBox
+block, at the measured label height and left edge, with a minimum space above
+and below. That space separates labels from most ordinary lines ending in a
+colon.
 
 Store two floors per edition, `before` and `after`, in points. `before` is the
 smallest distance from the bottom of the previous owned line to the top of a
@@ -40,7 +40,7 @@ floors has zero floors, the strictest setting.
 
 A label line is a line of a recommendation that:
 
-- is proportional prose, not a known label or a list item;
+- is a prose line, not a known label or a list item;
 - is alone in its BBox block, at the label height and left edge;
 - ends in a colon;
 - meets both floors.
@@ -73,11 +73,10 @@ fields, so it has no label lines.
 
 ## Misplaced known labels
 
-Fail with `misplaced benchmark field label` when the whole text of a
-proportional prose line equals a known label but the line does not own a field.
-Apply this in every node, outside list items and the blocks that hold their
-text. Literals and tables may contain such text. No bound edition needs an
-exception.
+Fail with `misplaced benchmark field label` when the whole text of a prose line
+equals a known label but the line does not own a field. Apply this in every
+node, outside list items and the blocks that hold their text. Literals and
+tables may contain such text. No bound edition needs an exception.
 
 ## What the build cannot see
 
@@ -111,34 +110,28 @@ is a defect in the field rules, not an entry to pin.
 
 ## Revisions
 
-A parser revision names the records that a binding emits for its source. Raise
-it when any record changes. A change that can only turn a successful parse into
-a failure keeps the revision, if a private replay proves that the records and
-the recipe hash are byte-identical.
+The label-line pin, the floors and the misplaced-label rule can only reject. By
+the
+[revision rule](frameworks-cis-benchmarks-profile.md#binding-and-measurements)
+every binding keeps its revision.
 
-The label-line pin, the floors and the misplaced-label rule can only reject. The
-[joined list line rule](frameworks-cis-benchmarks-fields.md#paragraphs) changes
-the space between words in a few records of two editions.
+The [paragraph rule](frameworks-cis-benchmarks-fields.md#paragraphs) comes first
+and is a separate change. It alters the space between words in a few records of
+one bound edition, so GCP Foundation v5.0.1 moves from revision 3 to 4. Every
+other binding emits identical records and keeps its revision. AWS Database
+v2.1.1 binds after the paragraph rule and starts at revision 1.
 
-| Edition                                                | Records   | Revision |
-| ------------------------------------------------------ | --------- | -------- |
-| GCP Foundation v5.0.1                                  | Change    | 3 to 4   |
-| AWS Database v2.1.1                                    | Change    | 1 to 2   |
-| AWS Foundations, OCI Foundations and Azure Foundations | Identical | Stays 2  |
-| Azure AI and ML, Compute, Database and Storage         | Identical | Stays 1  |
-| AWS Compute v2.0.1 and AWS Storage v1.0.1              | Identical | Stays 1  |
-
-For the two changed editions compare the old and new records. Citation, kind,
-parent, title and ordinal must be equal. Each changed body must contain the same
-words in the same order and differ only where one paragraph break became one
-space. Review every such place on its rendered page, then store a new private
-baseline and recipe hash.
+For GCP compare the old and new records. Citation, kind, parent, title and
+ordinal must be equal. Each changed body must contain the same words in the same
+order and differ only where one paragraph break became one space. Review every
+such place on its rendered page, then store a new private baseline and recipe
+hash.
 
 `readableParseBinding` keeps sealed recipes readable: GCP revision 4 also reads
-1, 2 and 3, and AWS Database revision 2 also reads 1. Every other field must
-still match. A fresh parse accepts only the current revision. Artifacts built
-from an older revision of these two editions keep their release ID and are never
-mixed with new records; a new release needs a fresh parse, recipe and embedding.
+1, 2 and 3. Every other field must still match. A fresh parse accepts only the
+current revision. Artifacts built from an older GCP revision keep their release
+ID and are never mixed with new records; a new release needs a fresh parse,
+recipe and embedding.
 
 ## Tests
 
@@ -156,5 +149,6 @@ Use invented pages only:
 - a known label name on a later line of a block, in a list item, in a literal
   and in section text.
 
-One loop over all bindings requires positive floors and rejects each profile
-with its pin removed or changed.
+Each binding's own test states its two measured floors as literals. Zero is
+allowed: it is the strictest setting. One loop over all bindings rejects each
+profile with its pin removed or changed.
