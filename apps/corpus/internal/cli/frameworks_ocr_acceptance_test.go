@@ -242,29 +242,26 @@ func TestAcceptance_UsesDispatcherConfig(t *testing.T) {
 	require.Zero(t, out.Len())
 }
 
-func TestFrameworkChildEnv_ResolvedWorkRootOnlyForAcceptance(t *testing.T) {
+func TestFrameworkChildEnv_EveryCommandGetsResolvedWorkRoot(t *testing.T) {
 	environ := []string{"FRAMEWORKS_WORK_DIR=/link/work", "OTHER=1"}
-	for _, tc := range []struct {
-		args []string
-		want string
-	}{
-		{[]string{"ocr", "--abandon", "0123456789abcdef0123456789abcdef"}, "FRAMEWORKS_WORK_DIR=/link/work"},
-		{[]string{"ocr", "correction-export", "code", "1", "--handoff", "0123456789abcdef0123456789abcdef"}, "FRAMEWORKS_WORK_DIR=/link/work"},
-		{[]string{"build", "rel"}, "FRAMEWORKS_WORK_DIR=/link/work"},
-		{[]string{"ocr", "acceptance", "code", "1"}, "FRAMEWORKS_WORK_DIR=/real/work"},
+	for _, args := range [][]string{
+		{"build", "rel"},
+		{"ocr-activate", "code", "1"},
+		{"ocr", "--abandon", "0123456789abcdef0123456789abcdef"},
+		{"ocr", "correction-export", "code", "1", "--handoff", "0123456789abcdef0123456789abcdef"},
+		{"ocr", "acceptance", "code", "1"},
 	} {
-		env := frameworkChildEnv(tc.args, environ, "/real/work", "token")
-		count := 0
-		for _, entry := range env {
-			if strings.HasPrefix(entry, "FRAMEWORKS_WORK_DIR=") {
-				count++
-				if entry != tc.want {
-					t.Errorf("args %v env %q want %q", tc.args, entry, tc.want)
+		for resolved, want := range map[string]string{"/real/work": "FRAMEWORKS_WORK_DIR=/real/work", "": "FRAMEWORKS_WORK_DIR=/link/work"} {
+			env := frameworkChildEnv(args, environ, resolved, "token")
+			var got []string
+			for _, entry := range env {
+				if strings.HasPrefix(entry, "FRAMEWORKS_WORK_DIR=") {
+					got = append(got, entry)
 				}
 			}
-		}
-		if count != 1 || !slices.Contains(env, "OTHER=1") {
-			t.Errorf("args %v env %v", tc.args, env)
+			if !slices.Equal(got, []string{want}) || !slices.Contains(env, "OTHER=1") {
+				t.Errorf("args %v resolved %q env %v want %q", args, resolved, env, want)
+			}
 		}
 	}
 }

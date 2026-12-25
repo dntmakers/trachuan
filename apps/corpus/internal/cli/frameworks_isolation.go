@@ -90,7 +90,7 @@ func runFrameworkIsolated(ctx context.Context, args []string, out, errout io.Wri
 }
 
 func frameworkChildEnv(args, environ []string, work, token string) []string {
-	substitute := IsFrameworksProof(args) || work != "" && len(args) > 1 && args[0] == "ocr" && args[1] == "acceptance"
+	substitute := work != "" || IsFrameworksProof(args)
 	tmpDir := ""
 	if work != "" {
 		if checkedTmp, err := build.CheckedDirectory(filepath.Join(work, "tmp")); err == nil && strings.HasPrefix(checkedTmp, work+string(filepath.Separator)) {

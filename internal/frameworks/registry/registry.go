@@ -63,6 +63,10 @@ func ParseWithTable(r io.Reader, table parse.Table) (*Registry, error) {
 	return parseRegistry(r, table, false)
 }
 
+func ValidCode(code string) bool { return codePattern.MatchString(code) }
+
+func ValidVersion(version string) bool { return versionPattern.MatchString(version) }
+
 func ParseForCapture(r io.Reader, table parse.Table) (*Registry, error) {
 	return parseRegistry(r, table, true)
 }
