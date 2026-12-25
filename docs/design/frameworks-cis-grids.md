@@ -8,16 +8,17 @@ a failed grid without trying prose or another style.
 
 ## Origins and arithmetic
 
-All seven editions use a 5.4-point pitch. Origin indices 0, 1 and 2 mean 83.184,
-83.424 and 118.94 points respectively. GCP uses 0 and 1, AWS Foundations uses
-all three, OCI uses 1 and Azure Foundations uses 1 and 2. AWS Compute uses 0 and
-1, AWS Database 1 and 2 and AWS Storage 1. Each binding stores its measured
-signed left and width intervals per origin. Require finite, ordered closed
-intervals strictly inside half a pitch, unique origin indices and disjoint left
-bands modulo the pitch. Reject even an endpoint touch. Compare origin
-differences plus the full residual difference interval against integer pitch
-multiples, including the nearest multiple on each side. Use the same arithmetic
-in measurement and validation.
+GCP, AWS Foundations, OCI and Azure Foundations use a 5.4-point pitch. Origin
+indices 0, 1 and 2 mean 83.184, 83.424 and 118.94 points respectively. GCP uses
+0 and 1, AWS Foundations uses all three, OCI uses 1 and Azure Foundations uses 1
+and 2. The AWS Compute, Database and Storage notes each state their own measured
+pitch and origin indices. An origin outside these three needs a change to this
+note first. Each binding stores its measured signed left and width intervals per
+origin. Require finite, ordered closed intervals strictly inside half a pitch,
+unique origin indices and disjoint left bands modulo the pitch. Reject even an
+endpoint touch. Compare origin differences plus the full residual difference
+interval against integer pitch multiples, including the nearest multiple on each
+side. Use the same arithmetic in measurement and validation.
 
 For each word use its Unicode scalar count `n`. Compute `u` as
 `float64(float64(xmin-origin)-correction)`, then `c = math.Round(u/pitch)`.
@@ -55,18 +56,20 @@ during a build.
 
 ## Revision and proof
 
-Use revision 3 for GCP and revision 2 for AWS, OCI and Azure Foundations. AWS
-Compute, Database and Storage start at revision 1, each with its own signed
-limits and inventory hash. Retain sealed prior recipes for reading. Require a
-fresh parse and recipe for each changed binding and byte-identical canonical
-records on replay. Reuse the same word encoding with edition-specific signed
-limits for Azure AI and ML, Compute, Database and Storage.
+Use revision 3 for GCP and revision 2 for AWS Foundations, OCI and Azure
+Foundations. AWS Compute, Database and Storage start at revision 1, each with
+its own signed limits and inventory hash. Retain sealed prior recipes for
+reading. Require a fresh parse and recipe for each changed binding and
+byte-identical canonical records on replay. Reuse the same word encoding with
+edition-specific signed limits for Azure AI and ML, Azure Compute, Azure
+Database and Azure Storage.
 
 Test both endpoints and the first excluded value on each side, modulo overlap,
 ambiguous assignments, one-point shifts at fixed width, width-only changes,
 origin swaps, reordered or missing fragments, mixed blocks, indentation,
-multibyte offsets and all AWS witness mutations. Include valid variable offsets
-and multiple fragments. Run synthetic endpoint tests and private reader-output
-replays on Darwin arm64, Linux arm64 and Linux amd64 offline. Run pinned PDF
-extraction twice on the Mac. Compare all canonical bytes separately from
-versioned recipe changes. Keep all private inputs and proof outside Git.
+multibyte offsets and all AWS Foundations witness mutations. Include valid
+variable offsets and multiple fragments. Run synthetic endpoint tests and
+private reader-output replays on Darwin arm64, Linux arm64 and Linux amd64
+offline. Run pinned PDF extraction twice on the Mac. Compare all canonical bytes
+separately from versioned recipe changes. Keep all private inputs and proof
+outside Git.

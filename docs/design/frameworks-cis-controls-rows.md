@@ -58,7 +58,12 @@ column. AWS Database v2.1.1 needs it. One band per column cannot then hold both
 the header word and the checkbox without overlapping the title band.
 
 The pin is one header band for `Yes` and one for `No`. Set both or neither.
-Without the pin the checkbox bands also hold the header words. With it:
+Without the pin the checkbox bands also hold the words `Yes` and `No`, and the
+right header text ends at the right edge of the `No` band. Azure Database v2.0.1
+is the one exception: its reader has a separate, wider right edge for that text.
+Its titles stop before the `Yes` header, so it does not qualify for this pin.
+Move that edge from the reader into its profile at its next revision. With the
+pin:
 
 - Use the header bands only for words inside the vertical band of the checklist
   header. The right header text runs from the left edge of the `Yes` header band
@@ -69,14 +74,16 @@ Without the pin the checkbox bands also hold the header words. With it:
   strictly disjoint. Only a header band may overlap the title band.
 - Require each checkbox band inside its header band, and the two header bands
   disjoint.
+- Require at least one title box that ends past the left edge of the `Yes`
+  header band. Without one the pin is extra and fails.
 
 Assign every row word to exactly one row band. A title word that reaches a
 checkbox band, or a word between the bands, fails. Keep the header center, row
 partition and mark checks unchanged. Test a title ending inside the `Yes` header
 band, at the title limit and at the next larger value; a checkbox in the header
 band but outside its own; header words outside the header bands; one band set
-alone; header bands that do not contain the checkbox bands; and the same page
-without a pin.
+alone; header bands that do not contain the checkbox bands; a pin with no title
+past the left edge of the `Yes` header band; and the same page without a pin.
 
 ## Controls alignment
 

@@ -28,16 +28,16 @@ remeasure every region, field, band and boundary through the pinned sandboxed
 [build adapter](frameworks-parsers.md). Review differences against rendered
 pages. Update the profile before enabling a changed boundary.
 
-| Region                                | GCP     | AWS     |
-| ------------------------------------- | ------- | ------- |
-| Cover                                 | 1       | 1       |
-| `Terms of Use`                        | 2       | 2       |
-| `Table of Contents`                   | 3–6     | 3–6     |
-| `Overview` through `Acknowledgements` | 7–16    | 7–17    |
-| `Recommendations`                     | 17–365  | 18–415  |
-| `Appendix: Summary Table`             | 366–373 | 416–423 |
-| Controls appendices                   | 374–397 | 424–444 |
-| `Appendix: Change History`            | 398–399 | 445     |
+| Region                                | GCP     | AWS Foundations |
+| ------------------------------------- | ------- | --------------- |
+| Cover                                 | 1       | 1               |
+| `Terms of Use`                        | 2       | 2               |
+| `Table of Contents`                   | 3–6     | 3–6             |
+| `Overview` through `Acknowledgements` | 7–16    | 7–17            |
+| `Recommendations`                     | 17–365  | 18–415          |
+| `Appendix: Summary Table`             | 366–373 | 416–423         |
+| Controls appendices                   | 374–397 | 424–444         |
+| `Appendix: Change History`            | 398–399 | 445             |
 
 Store private measurements and rendered-page review evidence with the baseline
 at `FRAMEWORKS_WORK_DIR/cis/<code>/<version>/<source-sha256>/`. Record page
@@ -148,7 +148,7 @@ other binding that leaves it off.
 
 Use
 [page-local row boundaries](frameworks-cis-controls-rows.md#page-local-row-boundaries)
-for GCP, AWS and each edition whose note selects this scan.
+for GCP, AWS Foundations and each edition whose note selects this scan.
 
 ### Exceptions
 
