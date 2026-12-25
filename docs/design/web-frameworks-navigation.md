@@ -10,8 +10,8 @@ text is withheld or says how much there is. The contents show no count per
 section.
 
 Proposed; the owner approves showing the registry's release date of a licensed
-edition, and the
-[outline route](frameworks-results-read.md#outline-of-an-edition).
+edition, which is not yet in the list of
+[approved public fields](frameworks-access.md#reduced-record).
 
 ## Edition list
 

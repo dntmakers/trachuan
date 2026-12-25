@@ -231,13 +231,14 @@ filters by class and version, so unreadable text gaps are never read. Gap
 details carry identities, counts or reason codes and never quote text.
 
 Errors are the law set with fixed messages: `invalid_request`, `invalid_handle`,
-`not_found` (read items), `release_expired`, `cursor_expired`, `invalid_next`,
-`unit_too_large`, `rate_limited` and `unavailable` (authentication or release
-failures). None of them depends on text or on whether a licensed body exists.
-The one exception is the read item error
-[`text_unavailable`](frameworks-text-blocks.md#record), which only a caller who
-may read the text can get. A reduced caller gets its ordinary reduced answer for
-the same control, byte for byte, because its read never touches the row.
+`not_found` (read items and the outline of an unknown edition),
+`release_expired`, `cursor_expired`, `invalid_next`, `unit_too_large`,
+`rate_limited` and `unavailable` (authentication or release failures). None of
+them depends on text or on whether a licensed body exists. The one exception is
+the read item error [`text_unavailable`](frameworks-text-blocks.md#record),
+which only a caller who may read the text can get. A reduced caller gets its
+ordinary reduced answer for the same control, byte for byte, because its read
+never touches the row.
 
 ## Continuations
 
