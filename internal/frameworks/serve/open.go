@@ -133,7 +133,7 @@ func validStep(raw []byte, name string, table parse.Table) bool {
 func (e *Engine) loadVersions(ctx context.Context) error {
 	rows, err := e.db.Query(ctx, `SELECT v.id,v.framework_code,v.version,f.name,f.publisher,v.access,f.aliases,v.ordinal,
  coalesce('fw:'||s.framework_code||':'||s.version,''),coalesce('fw:'||a.framework_code||':'||a.version,''),
- CASE WHEN isfinite(v.released) THEN to_char(v.released,'YYYY-MM-DD') ELSE '' END
+ CASE WHEN isfinite(v.released) THEN to_char(v.released,'YYYY-MM-DD') ELSE v.released::text END
  FROM framework_version v JOIN framework f ON f.code=v.framework_code
  LEFT JOIN framework_version s ON s.id=v.supersedes_id LEFT JOIN framework_version a ON a.id=v.amends_id
  ORDER BY v.framework_code COLLATE "C",v.released DESC,v.ordinal DESC`)
@@ -145,6 +145,12 @@ func (e *Engine) loadVersions(ctx context.Context) error {
 		var v version
 		if rows.Scan(&v.id, &v.info.Code, &v.info.Version, &v.info.Name, &v.info.Publisher, &v.info.Access, &v.aliases, &v.ordinal, &v.info.Lineage.Supersedes, &v.info.Lineage.Amends, &v.released) != nil {
 			return ErrUnavailable
+		}
+		switch v.released {
+		case "infinity":
+			return ErrUnavailable
+		case "-infinity":
+			v.released = ""
 		}
 		v.handle = "fw:" + v.info.Code + ":" + v.info.Version
 		v.position = 1

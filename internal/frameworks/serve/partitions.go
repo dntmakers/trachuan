@@ -47,6 +47,9 @@ func (e *Engine) loadPartitions(ctx context.Context) error {
 	if err := e.orderControls(); err != nil {
 		return err
 	}
+	if err := e.boundNavigation(); err != nil {
+		return err
+	}
 	if err := e.loadMappingCounts(ctx); err != nil {
 		return err
 	}

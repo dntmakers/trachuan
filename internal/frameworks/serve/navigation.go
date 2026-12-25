@@ -38,6 +38,8 @@ func (e *Engine) orderControls() error {
 
 func (c *control) outline() Outline { return Outline{c.citation, c.kind, c.title} }
 
+func (c *control) outlineEntry() OutlineEntry { return OutlineEntry{c.outline(), len(c.path)} }
+
 func (p *partition) neighbor(position int) *Outline {
 	if position < 0 || position >= len(p.ordered) {
 		return nil
@@ -71,7 +73,7 @@ func (e *Engine) Outline(r OutlineRequest, caller Caller) (OutlineResponse, erro
 	ordered := e.partitions[v.id].ordered
 	response.Entries = make([]OutlineEntry, len(ordered))
 	for i, c := range ordered {
-		response.Entries[i] = OutlineEntry{Outline: c.outline(), Depth: len(c.path)}
+		response.Entries[i] = c.outlineEntry()
 	}
 	return response, nil
 }

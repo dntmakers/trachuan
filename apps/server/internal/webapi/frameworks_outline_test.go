@@ -1,6 +1,7 @@
 package webapi
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http/httptest"
 	"net/url"
@@ -11,10 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const (
-	outlineRoute          = "/api/v1/frameworks/versions/{handle}/outline"
-	webDocumentPageBudget = 2_000_000
-)
+const outlineRoute = "/api/v1/frameworks/versions/{handle}/outline"
 
 func outlinePath(handle string) string {
 	return "/api/v1/frameworks/versions/" + url.PathEscape(handle) + "/outline"
@@ -83,7 +81,10 @@ func TestFrameworkOutline_LargestEditionFitsOneResponse(t *testing.T) {
 		require.Equal(t, 200, w.Code)
 		coverage.Check(t, "GET", outlineRoute, w)
 		t.Logf("%s: 1216 entries, %d bytes", name, w.Body.Len())
-		require.Less(t, w.Body.Len(), webDocumentPageBudget)
+		encoded, marshalErr := json.Marshal(serve.OutlineResponse{Metadata: frameworkMetadata(), Entries: resolver.engine.entries})
+		require.NoError(t, marshalErr)
+		require.Equal(t, len(encoded), w.Body.Len())
+		require.Less(t, w.Body.Len(), serve.OutlineBytesMax)
 	}
 }
 

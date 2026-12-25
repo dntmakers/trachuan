@@ -9,9 +9,8 @@ kinds, our titles and the tree. No list, neighbour, title or filter marks which
 text is withheld or says how much there is. The contents show no count per
 section.
 
-Proposed; the owner approves showing the registry's release date of a licensed
-edition, which is not yet in the list of
-[approved public fields](frameworks-access.md#reduced-record).
+A licensed edition shows its release date from the registry, an
+[approved public field](frameworks-access.md#reduced-record).
 
 ## Edition list
 

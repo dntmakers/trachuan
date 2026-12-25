@@ -92,6 +92,13 @@ on synthetic data with usual titles and 381 KB with very long ones. MCP has no
 such operation: the list would pass the read call cap, and an agent goes level
 by level or searches.
 
+A release does not open, like one past the partition bound, when an edition's
+encoded outline would pass 2,000,000 bytes, when a served title passes 3,000
+code points as encoded JSON, or when a control head would pass the read part
+size. So the route needs no cursor, and three titles at their limit still fit
+one head. A release date of `infinity` is refused the same way; `-infinity` is
+the only value for no date.
+
 ## Tests
 
 The first and last control, a section followed by its first child and a last
