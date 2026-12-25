@@ -23,12 +23,8 @@ func ReadPoolSnapshot(ctx context.Context, db PoolDatabase) (PoolSnapshot, error
 		return out, fmt.Errorf("begin pool snapshot: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var orphan bool
-	if err = tx.QueryRow(ctx, `WITH roster AS (SELECT v.id,v.framework_code,v.version FROM framework_version v JOIN framework f ON f.code=v.framework_code) SELECT EXISTS (SELECT 1 FROM source_file s LEFT JOIN roster v ON v.id=s.version_id WHERE v.id IS NULL) OR EXISTS (SELECT 1 FROM quality_gap g LEFT JOIN roster v ON v.id=g.version_id WHERE v.id IS NULL) OR EXISTS (SELECT 1 FROM control_mapping m LEFT JOIN roster v ON v.framework_code=m.from_code AND v.version=m.from_version WHERE v.id IS NULL) OR EXISTS (SELECT 1 FROM mapping_evidence e LEFT JOIN control_mapping m ON m.id=e.mapping_id WHERE m.id IS NULL)`).Scan(&orphan); err != nil {
+	if err = tx.QueryRow(ctx, `WITH roster AS (SELECT v.id,v.framework_code,v.version FROM framework_version v JOIN framework f ON f.code=v.framework_code) SELECT EXISTS (SELECT 1 FROM source_file s LEFT JOIN roster v ON v.id=s.version_id WHERE v.id IS NULL) OR EXISTS (SELECT 1 FROM quality_gap g LEFT JOIN roster v ON v.id=g.version_id WHERE v.id IS NULL) OR EXISTS (SELECT 1 FROM control_mapping m LEFT JOIN roster v ON v.framework_code=m.from_code AND v.version=m.from_version WHERE v.id IS NULL) OR EXISTS (SELECT 1 FROM mapping_evidence e LEFT JOIN control_mapping m ON m.id=e.mapping_id WHERE m.id IS NULL)`).Scan(&out.InvalidOwners); err != nil {
 		return out, fmt.Errorf("validate pool owners: %w", err)
-	}
-	if orphan {
-		return out, PoolMembership
 	}
 	rows, err := tx.Query(ctx, `SELECT v.framework_code,v.version,jsonb_build_array(f.name,f.publisher,f.aliases,v.language,v.access,v.licence_kind,v.licence_url,v.released,s.version,a.version)::text,CASE WHEN v.released='-infinity'::date THEN '-infinity' WHEN v.released='infinity'::date THEN 'infinity' ELSE (v.released - DATE '2000-01-01')::text END,v.ordinal FROM framework_version v JOIN framework f ON f.code=v.framework_code LEFT JOIN framework_version s ON s.id=v.supersedes_id LEFT JOIN framework_version a ON a.id=v.amends_id`)
 	if err != nil {

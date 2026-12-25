@@ -4,7 +4,6 @@ package proof
 
 import (
 	"encoding/json"
-	"errors"
 	"strings"
 	"testing"
 )
@@ -51,8 +50,12 @@ func TestDecodePoolRow_OrphanMappingOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = DecodePoolRow(strings.NewReader(string(encoded))); !errors.Is(err, PoolMembership) {
-		t.Fatalf("orphan owner: %v", err)
+	decoded, err := DecodePoolRow(strings.NewReader(string(encoded)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ComparePools(decoded.Snapshot, decoded.Snapshot, nil); got != PoolMembership {
+		t.Fatalf("orphan owner: %q", got)
 	}
 }
 
@@ -160,7 +163,7 @@ func TestComparePools_MissingEmptyHash(t *testing.T) {
 }
 
 func TestPoolDateLess_DayKeys(t *testing.T) {
-	for _, pair := range [][2]string{{"-infinity", "-100"}, {"-20", "-2"}, {"-1", "0"}, {"9", "10"}, {"99999", "100000"}, {"100000", "infinity"}} {
+	for _, pair := range [][2]string{{"-infinity", "-100"}, {"-20", "-2"}, {"-1", "0"}, {"9", "10"}, {"99999", "100000"}} {
 		if !poolDateLess(pair[0], pair[1]) || poolDateLess(pair[1], pair[0]) {
 			t.Fatalf("wrong date order: %q, %q", pair[0], pair[1])
 		}
@@ -170,7 +173,7 @@ func TestPoolDateLess_DayKeys(t *testing.T) {
 func TestComparePools_DateOrdering(t *testing.T) {
 	a := VersionKey{Code: "alpha", Version: "a"}
 	b := VersionKey{Code: "alpha", Version: "b"}
-	for _, dates := range [][4]string{{"-infinity", "-730485", "-2922315", "-730485"}, {"9", "10", "-1", "9"}, {"36160", "108842265", "4381", "infinity"}} {
+	for _, dates := range [][4]string{{"-infinity", "-730485", "-2922315", "-730485"}, {"9", "10", "-1", "9"}, {"36160", "108842265", "4381", "36160"}} {
 		old := []PoolVersion{{Key: a, Released: dates[0], Ordinal: 1}, {Key: b, Released: dates[1], Ordinal: 1}}
 		next := []PoolVersion{{Key: a, Released: dates[2], Ordinal: 1}, {Key: b, Released: dates[3], Ordinal: 1}}
 		if !samePoolVersionOrder(old, next, map[VersionKey]string{a: "a", b: "b"}) {
@@ -182,7 +185,7 @@ func TestComparePools_DateOrdering(t *testing.T) {
 func TestComparePools_InvalidDateKeyFailsOrder(t *testing.T) {
 	a := VersionKey{Code: "alpha", Version: "a"}
 	b := VersionKey{Code: "alpha", Version: "b"}
-	for _, bad := range []string{"2099-01-01", "", "010", "+5", "2147483648"} {
+	for _, bad := range []string{"infinity", "2099-01-01", "", "010", "+5", "2147483648"} {
 		valid := []PoolVersion{{Key: a, Released: "1", Ordinal: 1}, {Key: b, Released: "36160", Ordinal: 1}}
 		invalid := []PoolVersion{{Key: a, Released: "1", Ordinal: 1}, {Key: b, Released: bad, Ordinal: 1}}
 		keys := map[VersionKey]string{a: "a", b: "b"}
@@ -215,7 +218,7 @@ func TestDecodePoolRow_ChunkKeySpelling(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := DecodePoolRow(strings.NewReader(string(raw))); err != nil {
+	if _, err = DecodePoolRow(strings.NewReader(string(raw))); err != nil {
 		t.Fatal(err)
 	}
 	for _, chunkKey := range []PoolChunkKey{{Handle: "missing", Index: "body"}, {Handle: "A", Index: "other"}, {Handle: "A", Index: "public", Ordinal: 1}, {Handle: "A", Index: "body", Ordinal: -1}} {
@@ -229,8 +232,12 @@ func TestDecodePoolRow_ChunkKeySpelling(t *testing.T) {
 		}
 	}
 	duplicate := strings.Replace(string(raw), `"chunks":[`, `"chunks":[{"version":{"code":"alpha","version":"1"},"key":{"ordinal":0,"index":"body","handle":"A"},"hash":"`+hash+`","vector_hash":"`+hash+`"},`, 1)
-	if _, err := DecodePoolRow(strings.NewReader(duplicate)); err == nil {
-		t.Fatal("accepted duplicate chunk key")
+	repeated, err := DecodePoolRow(strings.NewReader(duplicate))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ComparePools(repeated.Snapshot, repeated.Snapshot, nil); got != PoolChunk {
+		t.Fatalf("duplicate chunk key: %q", got)
 	}
 	bad := strings.Replace(string(raw), `"key":{"handle":"A","index":"body","ordinal":0}`, `"key":"[\"A\", \"body\", 0]"`, 1)
 	if _, err := DecodePoolRow(strings.NewReader(bad)); err == nil {
@@ -249,12 +256,12 @@ func TestDecodePoolRow_Closed(t *testing.T) {
 	if _, err = DecodePoolRow(strings.NewReader(string(raw))); err != nil {
 		t.Fatal(err)
 	}
-	for _, released := range []string{"-infinity", "infinity", "-730485", "0", "108842265"} {
+	for _, released := range []string{"-infinity", "-730485", "0", "108842265"} {
 		if _, err = DecodePoolRow(strings.NewReader(strings.Replace(string(raw), `"released":"36160"`, `"released":"`+released+`"`, 1))); err != nil {
 			t.Fatalf("rejected date key %q: %v", released, err)
 		}
 	}
-	for _, released := range []string{"", "2099-01-01", "+1", "01", "-0", "1.5", " 1", "Infinity", "99999999999999999999"} {
+	for _, released := range []string{"infinity", "", "2099-01-01", "+1", "01", "-0", "1.5", " 1", "Infinity", "99999999999999999999"} {
 		if _, err = DecodePoolRow(strings.NewReader(strings.Replace(string(raw), `"released":"36160"`, `"released":"`+released+`"`, 1))); err == nil {
 			t.Fatalf("accepted date key %q", released)
 		}
