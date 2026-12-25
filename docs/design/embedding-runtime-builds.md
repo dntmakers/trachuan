@@ -20,10 +20,9 @@ a literal that differs from the selected pair's report.
   `toolchain go1.27.5` as the
   [suggested toolchain](https://go.dev/doc/toolchain). The writer change raises
   the minimum to 1.27.5. Verify that both versions build the same source.
-- `QUERYEMBED_GO_VERSION` and the `queryembed` job's `GOTOOLCHAIN` become
-  literals; today both derive from the `go` line. Extend
-  `internal/embedding/recipe_test.go:TestQueryToolchain_MatchesRecipe` to
-  resolve `service_pair` to its query report and require its `language` in the
+- `QUERYEMBED_GO_VERSION` and the `queryembed` job's `GOTOOLCHAIN` are literals.
+  `internal/embedding/recipe_test.go:TestQueryToolchain_MatchesRecipe` resolves
+  `service_pair` to its query report and requires its `language` in the
   `Makefile`, `ci.yml` and the `queryembed.Containerfile` tag. The same test
   requires the `toolchain` version in `.tool-versions` and the
   `server.Containerfile` tag. A job that only passes `go-version-file: go.mod`
