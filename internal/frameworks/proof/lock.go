@@ -82,6 +82,42 @@ func (l *Locks) LockReleases(rels []string) error {
 	return nil
 }
 
+func (l *Locks) ProofLock() *os.File {
+	if l == nil || len(l.files) == 0 {
+		return nil
+	}
+	return l.files[0]
+}
+
+func (l *Locks) verifyProof(work, id string) error {
+	invalid := errors.New("proof lock does not match")
+	if !l.holdsProof(id) || l.work != work {
+		return fail(CodeInternal, invalid)
+	}
+	dir, err := openCheckedDir(work, "proof", id)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dir.Close() }()
+	var named, held unix.Stat_t
+	if err = unix.Fstatat(int(dir.Fd()), ".lock", &named, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		return fail(CodeInternal, err)
+	}
+	if uint32(named.Mode)&unix.S_IFMT != unix.S_IFREG {
+		return fail(CodeUnsafePath, invalid)
+	}
+	if err = unix.Fstat(int(l.files[0].Fd()), &held); err != nil {
+		return fail(CodeInternal, err)
+	}
+	if named.Dev != held.Dev || named.Ino != held.Ino {
+		return fail(CodeInternal, invalid)
+	}
+	if err = validatePrivateRegular(l.files[0]); err != nil {
+		return err
+	}
+	return flock(l.files[0])
+}
+
 func (l *Locks) Held(rel string) bool { return l != nil && l.held[rel] != nil }
 
 func (l *Locks) ReleaseLock(rel string) *os.File {

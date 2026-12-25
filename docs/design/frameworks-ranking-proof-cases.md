@@ -83,11 +83,11 @@ Require these checks with the tag's introduction.
   lint and vet. Keep it static under the
   [testing rules](../../instructions/testing.md).
 - [Make test](../../Makefile) keeps the untagged suite and adds
-  `go test -tags frameworksproof -count=1` on the corpus command, CLI and
-  `./internal/frameworks/...`, including invented trace parity. Build
-  `./apps/corpus/cmd/corpus` with the same tag into a temporary directory and
-  remove it on exit. The [static CI job](../../.github/workflows/ci.yml) runs
-  `make test`.
+  `go test -tags frameworksproof -count=1` on the corpus command, CLI,
+  `./apps/corpus/internal/proofdb` and `./internal/frameworks/...`, including
+  invented trace parity. Build `./apps/corpus/cmd/corpus` with the same tag into
+  a temporary directory and remove it on exit. The
+  [static CI job](../../.github/workflows/ci.yml) runs `make test`.
 - In the integration job with PostgreSQL run
   `make test-frameworks-proof-integration` using the same integration
   environment as `make test-integration` and `go test -count=1` on those
