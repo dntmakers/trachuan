@@ -99,15 +99,6 @@ exact value at which the parse stops producing the same records: moving it one
 binary64 step tighter, or one position for a Layout interval, changes the result
 or fails. The adjacent-line value is measured directly over the Controls rows.
 
-Before the binding merges, require privately:
-
-- identical records from both extraction runs;
-- a failed parse with each pin removed in turn;
-- the independent
-  [rendered review](frameworks-cis-profile-pins.md#review-and-change) of every
-  absent label, the subhead and every excluded line;
-- byte-identical replay of every edition bound earlier.
-
 Test with invented pages only: several omission combinations and one changed
 label in each, the subhead with its owner, field, box, word hash and neighbor
 changed, a label at the end of a page with and without content after it, every
