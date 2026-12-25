@@ -171,31 +171,31 @@ func TestCISBenchmark_AWSStorageLineLimits(t *testing.T) {
 	p := cisAWSStorage101()
 	cisTestComputeBoxLimits(t, p.geometry, 0.33600000000001273, 0)
 	cisTestAzureHeaderAndWrapGaps(t, p, 0.45000000000001705, 3.2565199999999948, 4.121999999999957)
-	for _, tc := range []struct {
-		split bool
-		limit float64
-	}{{false, 2.7000000000000455}, {true, 4.237500000000068}} {
-		for _, d := range []float64{tc.limit, math.Nextafter(tc.limit, math.Inf(1))} {
-			f := p.text
-			cell := func(x, bottom float64, text string) cisLine {
-				box := pciBox{xmin: x, xmax: x + 4, ymax: bottom}
-				return cisLine{pciBox: box, text: text, words: []cisWord{{pciBox: box, Text: text}}}
-			}
-			cells := []cisLine{cell(90, 2*(2*tc.limit-d), "v8"), cell(160, 4*tc.limit, "Blue")}
-			raw := []cisLayout{{raw: "     v8         Blue"}}
-			if tc.split {
-				cells = append(cells, cell(512, 4*tc.limit, "●"))
-				raw = append(raw, cisLayout{raw: strings.Repeat(" ", 99) + "●"})
-			}
-			f.mapping.layoutColumns.count = 5
-			f.mapping.layoutColumns.slots[2] = cisBand{90, 90}
-			f.mapping.layoutColumns.slots[3] = cisBand{95, 95}
-			f.mapping.layoutColumns.slots[4] = cisBand{99, 99}
-			if (f.projectCandidate(cells, cisBand{0, 4 * tc.limit}, raw) != nil) != (d == tc.limit) {
-				t.Errorf("wrong alignment limit, split=%t", tc.split)
-			}
-		}
-	}
+}
+
+func TestCISBenchmark_AWSStorageEdges(t *testing.T) {
+	cisTestAWSEdges(t, cisAWSStorage101(), cisAWSEdges{
+		contentX:  cisBand{72.024, 540.184},
+		contentY:  cisBand{54.06, 746.376},
+		footerX:   cisBand{501.58, 540.184},
+		footerY:   cisBand{759.015, 769.05},
+		top:       cisBand{54.3738, 54.6762},
+		prose:     cisBand{10.034999999999968, 14.652000000000044},
+		code:      cisBand{9.188999999999965, 9.189000000000078},
+		header:    cisBand{13.379999999999939, 13.380000000000052},
+		headings:  []cisBand{{15.654600000000002, 15.654600000000002}, {17.763479999999994, 17.76348000000001}, {17.7954, 17.795400000000008}},
+		checklist: [4]cisBand{{76.224, 99.672}, {160.46, 470.564}, {480.58, 501.988}, {515.86, 533.92}},
+		controls:  [5]cisBand{{84.864, 134.232}, {153.02, 421.565}, {435.31, 458.302}, {472.78, 495.652}, {510.22, 532.972}},
+		layout:    [2]cisBand{{5, 7}, {16, 87}},
+		ordinary:  2.7000000000000455,
+		split:     4.237500000000068,
+	})
+}
+
+func TestCISBenchmark_AWSStorageUnusedPins(t *testing.T) {
+	in, p := cisAWSStorageFixture(cisAWSStorageMasks())
+	cisTestAWSUnusedHeaderBands(t, cisAWSStorage101SHA, in, p)
+	cisTestAWSUnusedHistoryLimit(t, cisAWSStorage101SHA, in, p)
 }
 
 func cisAWSStorageRows(t *testing.T, summary bool, lines []cisLine, bottom float64) (int, error) {
