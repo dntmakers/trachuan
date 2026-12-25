@@ -206,6 +206,7 @@ class IntegerBoundTest(unittest.TestCase):
         allowed = {
             ('updater/deploy_io.py', 'decoder'): 'shared bounded streaming decoder',
             ('updater/deploy_io.py', 'parse_json'): 'shared bounded parser',
+            ('updater/deploy_embedding_pairs.py', 'parse_exact'): 'number tokens stay text for Go parity; docs/design/embedding-registry-rules.md',
             ('watch/network.py', 'bounded_json'): 'installed standalone watch module',
             ('watch/storage.py', 'bounded_json'): 'installed standalone watch module',
             ('backup_result.py', 'bounded_json'): 'installed standalone backup module',
