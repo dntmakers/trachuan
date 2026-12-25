@@ -83,10 +83,16 @@ open journals or a failed switch.
   `Resolver.openFrameworks` and frameworks smoke explicitly pass a serving
   option to accept class members. Calibration, evaluation and builds never pass
   it. `openWithPartitionLimit` applies the selected rule to both columns.
-  `embed_step.go:decodeEmbedStep` still checks the sealed embed step against the
-  stored document hash. Keep a separate live recipe for `search.go:embed`,
-  `validateVector` and `identity.go:QueryRecipeHash`. Never replace `e.dense`
-  for calibration.
+  `internal/frameworks/releaserow/read.go:Read`, which `Open` calls, checks the
+  sealed embed step against the row's own stored document report. Today
+  `steprecipe/steps.go:DecodeStep` compares the step with the compiled `Embed`
+  and `steprecipe/index.go:DecodeDense` compares the row with the compiled
+  `Dense`. With several listed pairs `Read` must bind the two: both hashes in
+  the step must derive from that document report. A step and row that name
+  different documents fail `Read`, and `Open` returns `ErrUnavailable`, even
+  when both pairs are listed or share a class. Keep a separate live recipe for
+  `search.go:embed`, `validateVector` and `identity.go:QueryRecipeHash`. Never
+  replace `e.dense` for calibration.
 - Under `apps/server/internal/releasecheck`,
   `database.go:validTargetDenseRecipe` applies the pair rule. `checkDatabase`
   binds `embedding.Query` to the image query pin and explicitly passes the
@@ -174,8 +180,8 @@ class in the target registry. Never use a removed relation.
   retained target and stored floor, repeats the service comparison and checks
   every active pair against the **target** registry before consuming authority
   or stopping services. Keep the signed bridge as the pre-A rollback target.
-  Without a registry, require a reviewed exact reference mapping by verified
-  image manifest digest in both readers or refuse the target.
+  Without a registry in its verified bundle, a target needs an entry in the
+  [rollback pairs](embedding-rollback-pairs.md) or both readers refuse it.
 - Proposed `deploy_pair.py:PairActivator.preflight` runs the same check before
   shutdown for rollback and every unchanged kind. A forward incompatible pair
   uses its separately authorized replacement releases under
@@ -189,25 +195,11 @@ class in the target registry. Never use a removed relation.
 `internal/embedding/recipe.go:DocumentRecipe1` and `QueryRecipe1` currently
 supply both roles. Split their callers explicitly. Builders, workers,
 calibration, evaluation and fresh signers select `writer_pair` even while the
-serving image uses a newer `service_pair`. Writer scripts resolve both
-`language` versions from `writer_pair` in the same reviewed checkout. No
-separate writer source revision is needed. Both builds use identical inference
-source, model files and locked dependencies. Only runtime selection differs.
-
-- Until the writer advances, `go.mod` keeps `go 1.27.3` as the minimum and
-  `toolchain go1.27.5` as the
-  [suggested toolchain](https://go.dev/doc/toolchain). Images, CI and default
-  builds select Go 1.27.5 explicitly. Update the `Makefile` and
-  `.github/workflows/ci.yml` selectors to read the toolchain instead of deriving
-  the service pin from the minimum. Only writer query builds set
-  `GOTOOLCHAIN=go1.27.3` per process. Verify both versions build the same
-  source. Raise the minimum to 1.27.5 with the writer change.
-- For document writes select `uv run --python 3.14.10 --frozen --group document`
-  with a separate
-  [UV_PROJECT_ENVIRONMENT](https://docs.astral.sh/uv/concepts/projects/config/#project-environment-path)
-  per checkout and exact Python version. Keep Python 3.14.11 as the default.
-  Advance both writer selections together. Verify the actual service reports and
-  refuse missing versions or mismatches. Never fall back to local defaults.
+serving image uses a newer `service_pair`. No separate writer source revision is
+needed. Both builds use identical inference source, model files and locked
+dependencies. Only runtime selection differs.
+[Runtime builds](embedding-runtime-builds.md) owns the toolchain of each image,
+CI job and build, the writer script and the pair a local trial uses.
 
 A patch deploy consumes no build artifacts beyond those already active. During
 subsequent production builds, keep all provenance and cache keys exact. A new

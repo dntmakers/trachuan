@@ -48,8 +48,10 @@ from separately accepted halves or a chain of adjacent upgrades.
   default. An allowlist to prevent that would still require the same review.
 - Matching only the query ignores document producer changes. A Python patch
   needs the same evidence even with an unchanged query service.
-- A separate Go pin for queryembed breaks the single toolchain pin and leaves an
-  outdated runtime in the production image.
+- A hand-kept Go pin for queryembed outside the registry can drift from the
+  reviewed pair and leaves an outdated runtime in the production image.
+  [Builds](embedding-runtime-builds.md#toolchain-selection) follow
+  `service_pair` instead.
 
 ## Proof before admission
 
@@ -82,7 +84,7 @@ even when library versions look unchanged. Both sides change for this candidate.
    process with [GOTOOLCHAIN](https://go.dev/doc/toolchain) and
    [uv run --python](https://docs.astral.sh/uv/reference/cli/#uv-run--python)
    with frozen dependencies and the
-   [shared module minimum](embedding-recipe-readers.md#builds-reuse-and-evaluation).
+   [shared module minimum](embedding-runtime-builds.md#toolchain-selection).
    Never lower a project pin, replace installed tools or derive expected results
    from the candidate. Verify loaded versions from service reports.
 2. Replay the real bundle on `darwin-arm64` for MPS FP16 documents and CPU INT8
@@ -132,8 +134,9 @@ result or difference blocks admission.
 
 1. **Before A**, ship and confirm the ordinary image
    [preflight gate](embedding-recipe-readers.md#image-preflight-and-rollback) in
-   a separate bridge with the reference service and writer. Keep the existing
-   verified query image and model. Check
+   a separate bridge with the reference service and writer and the
+   [bridge registry](embedding-recipe-files.md#bridge-registry). Keep the
+   existing verified query image and model. Check
    [active bindings](pull-deployment-bootstrap.md#active-corpus-bindings).
    Matching hosts need no bootstrap or deploy mode change. Confirm the installed
    updater can read a target registry and test interruption, legacy recovery and
@@ -148,9 +151,8 @@ result or difference blocks admission.
    serving is disabled. Confirm live hash, image digests and unchanged pointers.
    Prove interruption and authorized rollback to the bridge with the original
    releases. Keep the floor and trust root unchanged. Unfreeze the reference
-   writer only.
-   [Writer scripts](embedding-recipe-readers.md#builds-reuse-and-evaluation)
-   select its exact runtimes until the writer advances. Never publish a
+   writer only. The [writer script](embedding-runtime-builds.md#writer-script)
+   selects its exact runtimes until the writer advances. Never publish a
    candidate trial as a reference build.
 3. **A completes a service-only patch.** While the writer remains on the
    reference, retain the eligible pre-A bridge, model and releases. To advance

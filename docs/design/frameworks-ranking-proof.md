@@ -188,18 +188,22 @@ mappings with evidence and law bases (`control`); chunks by handle, index and
 within-control ordinal (public zero), content, input hash, token count and raw
 postings (`chunk`); every stored float32 vector bit (`vector`), under the
 [pool rules](frameworks-ranking-proof-cases.md#pool-comparison). A runtime
-change never excuses vector drift. Rebuild with the frozen pair.
+change never excuses vector drift. Rebuild with the frozen `writer_pair`.
 
-Use only complete pairs accepted by
-[DecodeDense](../../internal/frameworks/steprecipe/index.go). Today this means
-exactly `steprecipe.Dense()` for every dump. Use `CORPUS_QUERY_EMBEDDER_URL` as
-in build. A second loopback endpoint `FRAMEWORKS_PROOF_PREVIOUS_QUERY_URL` is
-permitted only after owner approval and delivery of the paired runtime reader.
-Under that proposal `SupportedRecipePair` admits Python 3.14.11 with Go 1.27.5
-for new builds and Python 3.14.10 with Go 1.27.3 only for historical
-verification. Check full recipes and hashes including both runtimes. Never mix
-pairs, relabel vectors or override validation. Refuse missing services or
-unsupported pairs (`runtime`).
+Read each dump's complete pair through membership in the compiled
+[registry](embedding-recipe-files.md#registry), never a hard-coded second pair.
+Until its readers ship,
+[DecodeDense](../../internal/frameworks/steprecipe/index.go) accepts only
+`steprecipe.Dense()`. Build every proof release with `writer_pair`, today the
+reference, on `CORPUS_QUERY_EMBEDDER_URL` as in build. Read signed and recorded
+runs built with another listed pair exactly. Replay each dump only through a
+service whose complete report and hash equal its own stored query, even if the
+pairs share a class. Recorded runs with another query hash use a second loopback
+endpoint, `FRAMEWORKS_PROOF_RECORDED_QUERY_URL`. The owner's confirmation of
+this endpoint is **pending**, and it may not ship without that confirmation.
+Never mix pairs, relabel vectors or override validation. Refuse an unlisted
+pair, a missing or swapped service, a service that changes mid-run and a third
+query hash (`runtime`).
 
 [Evaluation](../../apps/corpus/internal/cli/frameworks_evaluate.go) creates a
 [query cache](../../internal/frameworks/evaluate/query_cache.go) per call.

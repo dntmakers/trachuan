@@ -75,6 +75,19 @@ missing reports, overlapping classes and non-patch differences. A pair outside a
 class matches only itself. A reference belongs to its own class. Never infer
 membership by ordering, version, common query hash or a proof file alone.
 
+### Bridge registry
+
+Revision 1, shipped by the
+[bridge](embedding-runtime-upgrades.md#release-order), lists the reference and
+candidate pairs with their complete reports, sets `service_pair` and
+`writer_pair` to the reference and has an empty `classes`. Listing makes a pair
+readable: verify, restore and exact replay accept it. Only a class admits
+serving across pairs, and a class is added only after the proof and review.
+Until then a candidate release on the bridge waits as an
+[incompatible pair](embedding-recipe-readers.md#one-registry), a fresh candidate
+build or signing is refused, and an image with another service pair fails
+preflight.
+
 ## Public fixture
 
 Use `internal/embedding/testdata/equivalence/<reference>/fixture.json`. Keep an
