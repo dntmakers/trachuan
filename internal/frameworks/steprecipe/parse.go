@@ -295,7 +295,7 @@ func readableParseBinding(actual, current Binding) bool {
 	}
 	switch current.ID {
 	case "cisbenchgcpfoundation-v5-0-1-pdf":
-		if current.Revision != "3" || actual.Revision != "1" && actual.Revision != "2" {
+		if current.Revision != "4" || actual.Revision != "1" && actual.Revision != "2" && actual.Revision != "3" {
 			return false
 		}
 	case "csa-ccm-4-1-xlsx", "cisbenchawsfoundations-v7-1-0-pdf", "cisbenchazurefoundations-v7-0-0-pdf", "cisbenchocifoundations-v3-1-2-pdf":

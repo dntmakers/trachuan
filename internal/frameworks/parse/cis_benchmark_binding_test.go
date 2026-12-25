@@ -237,7 +237,7 @@ func TestCISBenchmark_ExactEditionBinding(t *testing.T) {
 		name, code, version, revision, sha string
 		profile                            func() cisProfile
 	}{
-		{"gcp", "cisbenchgcpfoundation", "v5.0.1", "3", cisGCPFoundation501SHA, cisGCPFoundation501},
+		{"gcp", "cisbenchgcpfoundation", "v5.0.1", "4", cisGCPFoundation501SHA, cisGCPFoundation501},
 		{"aws", "cisbenchawsfoundations", "v7.1.0", "2", cisAWSFoundations710SHA, cisAWSFoundations710},
 		{"oci", "cisbenchocifoundations", "v3.1.2", "2", cisOCIFoundations312SHA, cisOCIFoundations312},
 		{"azure", "cisbenchazurefoundations", "v7.0.0", "2", cisAzureFoundations700SHA, cisAzureFoundations700},
@@ -311,7 +311,7 @@ func TestCISBenchmark_Binding(t *testing.T) {
 	})
 	table := Default()
 	entry, ok := table.Requirements(name)
-	if !ok || entry.Revision != "3" || entry.EditionCode != "cisbenchgcpfoundation" || entry.EditionVersion != "v5.0.1" || entry.SourceSHA != sha || entry.Role != "text" || entry.Format != "pdf" || !entry.Layout || !entry.BBox || entry.OCRPages || entry.Replacement != 0 || !table.NeedsPDF(name) {
+	if !ok || entry.Revision != "4" || entry.EditionCode != "cisbenchgcpfoundation" || entry.EditionVersion != "v5.0.1" || entry.SourceSHA != sha || entry.Role != "text" || entry.Format != "pdf" || !entry.Layout || !entry.BBox || entry.OCRPages || entry.Replacement != 0 || !table.NeedsPDF(name) {
 		t.Fatal("missing or invalid GCP benchmark binding")
 	}
 	in, _ := cisFixtureDocument()

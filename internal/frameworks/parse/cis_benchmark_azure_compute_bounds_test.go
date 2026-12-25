@@ -324,7 +324,8 @@ func cisTestAzureHeaderAndWrapGaps(t *testing.T, p cisProfile, headerGap, titleG
 				h, n, err := p.main.heading([]cisLine{a, b}, cisBand{-15, -15})
 				ok = err == nil && n == 2 && h.Title == "Blue Rose"
 			case "paragraph":
-				ok = p.main.separator(cisLine{}, cisLine{pciBox: pciBox{ymin: gap}}) == " "
+				got, err := p.main.separator(cisLine{}, cisLine{pciBox: pciBox{ymin: gap}})
+				ok = err == nil && got == " "
 			}
 			if ok != (gap <= tc.limit) {
 				t.Errorf("%s gap %g", tc.name, gap)
