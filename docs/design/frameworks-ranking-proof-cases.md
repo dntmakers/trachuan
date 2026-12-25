@@ -189,7 +189,9 @@ resolution and database IDs; their evidence belongs to the entrant. Instead of
 comparing an old version's `mapping_unresolved` gaps, require each database's
 gaps to equal those derived from its own unresolved mappings. In every database
 a mapping is resolved exactly when both endpoint controls exist. Mappings merged
-or split by entrant canonicalization fail closed.
+or split by entrant canonicalization fail closed. Duplicate or ownerless rows
+and contradictory gaps fail `pools`; a wrong row shape, an invalid date or a
+failed read is an error.
 
 ## Growth fixtures
 
