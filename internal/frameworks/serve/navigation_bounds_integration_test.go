@@ -16,7 +16,7 @@ const boundsVersionSQL = `(SELECT id FROM framework_version WHERE framework_code
 
 func reopenFixture(t *testing.T, e *Engine) (*Engine, error) {
 	t.Helper()
-	return Open(context.Background(), e.db, syntheticQuery{}, Options{ParserTable: parse.Default(), CursorKey: e.key})
+	return Open(context.Background(), e.db, syntheticQuery{}, Options{Pair: writerPin(), ParserTable: parse.Default(), CursorKey: e.key})
 }
 
 func requireRefused(t *testing.T, e *Engine) {

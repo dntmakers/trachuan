@@ -112,7 +112,7 @@ func TestNavigation_StatusNamesDatesAndPositions(t *testing.T) {
  UPDATE framework_version SET released='-infinity' WHERE framework_code='fw-alpha' AND version='2';
  ALTER TABLE framework_version ENABLE TRIGGER framework_version_immutable;
  UPDATE control SET title='' WHERE citation='A-2' AND version_id=(SELECT id FROM framework_version WHERE framework_code='fw-alpha' AND version='2')`))
-	reopened, err := Open(ctx, e.db, syntheticQuery{}, Options{ParserTable: parse.Default(), CursorKey: e.key})
+	reopened, err := Open(ctx, e.db, syntheticQuery{}, Options{Pair: writerPin(), ParserTable: parse.Default(), CursorKey: e.key})
 	require.NoError(t, err)
 	fields := navigationStatus(t, reopened, fakeCaller())
 	require.Equal(t, navigationFields{"Invented fw-alpha", "Invented", "2099-01-01", 1}, fields["fw:fw-alpha:1"])
