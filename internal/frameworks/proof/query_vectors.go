@@ -4,6 +4,7 @@ package proof
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"sync"
 
@@ -23,7 +24,7 @@ func (e proofRuntimeError) Unwrap() []error { return []error{ErrProofRuntime, e.
 
 func runtimeFailure(ctx context.Context, err error) error {
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		return ctxErr
+		return errors.Join(ctxErr, err)
 	}
 	return proofRuntimeError{cause: StepFailure(CodeRuntime, err)}
 }

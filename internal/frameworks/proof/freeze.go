@@ -104,7 +104,7 @@ func OpenFrozenLocked(ctx context.Context, env Env, opts VerifyOptions, locks *L
 	if err = locks.verifyCommitted(work, env.ID, "freeze", raw); err != nil {
 		return nil, err
 	}
-	rec, stored, err := decodeFreezeRecord(raw, env.ID)
+	rec, stored, err := DecodeFreezeRecord(raw, env.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -281,12 +281,19 @@ func assembleFreeze(ctx context.Context, work string, env Env, pools []Pool, sel
 
 		Evidence: evidence,
 	}
-	fields, err := encodeFrozenFields(frozen)
+	rec, err := NewFreezeRecord(frozen, inputs)
 	if err != nil {
 		return Record{}, Frozen{}, err
 	}
-	rec := Record{ID: env.ID, Stage: "freeze", Inputs: inputs, Outputs: map[string]Member{}, Fields: fields}
 	return rec, frozen, nil
+}
+
+func NewFreezeRecord(f Frozen, inputs map[string]Member) (Record, error) {
+	fields, err := encodeFrozenFields(f)
+	if err != nil {
+		return Record{}, err
+	}
+	return Record{ID: f.ID, Stage: "freeze", Inputs: inputs, Outputs: map[string]Member{}, Fields: fields}, nil
 }
 
 func encodeFrozenFields(f Frozen) (map[string]json.RawMessage, error) {

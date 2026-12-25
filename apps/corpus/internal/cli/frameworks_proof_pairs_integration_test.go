@@ -203,7 +203,8 @@ func (f *pairFixture) buildActive(t *testing.T) proof.FrozenActiveBaseline {
 	pairWrite(t, filepath.Join(f.files, "trachuan", "previous-report.json"), report)
 	pairWrite(t, filepath.Join(f.files, "trachuan", "previous-identity.jsonl"), identity)
 	f.floors(t, pairActiveRel, pairDigest(report))
-	return proof.FrozenActiveBaseline{Rel: pairActiveRel, ManifestSHA256: pairDigest(pair), Report: proof.Member{SHA256: pairDigest(report)}, Identity: proof.Member{SHA256: pairDigest(identity)}}
+	return proof.FrozenActiveBaseline{Rel: pairActiveRel, ManifestSHA256: pairDigest(pair),
+		Report: proof.Member{Size: int64(len(report)), SHA256: pairDigest(report)}, Identity: proof.Member{Size: int64(len(identity)), SHA256: pairDigest(identity)}, Dump: proof.Member{Size: int64(len(dump)), SHA256: pairDigest(dump)}}
 }
 
 func (f *pairFixture) freeze(t *testing.T, active proof.FrozenActiveBaseline) *proof.Frozen {
@@ -226,17 +227,61 @@ func (f *pairFixture) freeze(t *testing.T, active proof.FrozenActiveBaseline) *p
 	require.NoError(t, err)
 	dense, err := json.Marshal(steprecipe.Dense())
 	require.NoError(t, err)
-	return &proof.Frozen{
+	return pairStoredFreeze(t, proof.Frozen{
 		ID: f.id,
 		Pools: []proof.FrozenPool{{Name: "base", Versions: baseline.Versions,
 			Baseline: proof.FrozenPoolRelease{Rel: pairBaselineRel, Mode: baseline.Mode, SnapshotSHA256: baseline.ManifestSHA256},
 			Trial:    proof.FrozenPoolRelease{Rel: pairTrialRel, Mode: trial.Mode, SnapshotSHA256: trial.ManifestSHA256}}},
 		Baseline: proof.FrozenBaseline{Active: active, Pools: map[string]proof.FrozenPoolInputs{"base": {
-			Golden: proof.Member{SHA256: pairDigest(f.golden)}, MappedCasesSHA256: baseline.MappedCasesSHA256, CaseCounts: baseline.CaseCounts}}},
+			Golden: proof.Member{Size: int64(len(f.golden)), SHA256: pairDigest(f.golden)}, MappedCasesSHA256: baseline.MappedCasesSHA256, CaseCounts: baseline.CaseCounts}}},
 		Recipes:  map[string]proof.FrozenPoolRecipes{"base": {Baseline: recipes(baseline), Trial: recipes(trial)}},
 		Runtime:  proof.FrozenRuntime{Current: dense, Predecessor: dense, Recorded: map[string]json.RawMessage{"two": dense, "eight": dense}},
 		Evidence: map[string]proof.FrozenEvidence{pairActiveRel: {Cases: signed.Cases}, pairBaselineRel: {Cases: baseline.Cases}, pairTrialRel: {Cases: trial.Cases}},
+	})
+}
+
+func pairStoredFreeze(t *testing.T, frozen proof.Frozen) *proof.Frozen {
+	t.Helper()
+	member := func(m proof.Member) proof.Member {
+		if m.SHA256 == "" {
+			return proof.Member{Size: 1, SHA256: pairDigest([]byte("invented"))}
+		}
+		return m
 	}
+	filler := member(proof.Member{})
+	recipes, inputs, base := frozen.Recipes["base"], frozen.Baseline.Pools["base"], frozen.Pools[0]
+	inputs.Review, inputs.LawReleases, inputs.LawInputs = filler, json.RawMessage(`[]`), map[string]proof.Member{}
+	manifests := map[string]proof.Member{}
+	for step := range recipes.Baseline.Steps {
+		manifests[step] = filler
+	}
+	record := frozen
+	record.Pools, record.Recipes = []proof.FrozenPool{base}, map[string]proof.FrozenPoolRecipes{"base": recipes}
+	pools := map[string]proof.FrozenPoolInputs{"base": inputs}
+	recorded := map[string]proof.FrozenRecordedRun{}
+	for i, name := range []string{"two", "eight"} {
+		pool := base
+		pool.Name, pool.Baseline.Rel, pool.Trial.Rel = name, fmt.Sprintf("2099012%d", 2*i+1), fmt.Sprintf("2099012%d", 2*i+2)
+		record.Pools, record.Recipes[name], pools[name] = append(record.Pools, pool), recipes, inputs
+		recorded[name] = proof.FrozenRecordedRun{Rel: fmt.Sprintf("2099010%d", i+2), Dump: filler, Build: filler, Report: filler, Identity: filler, Golden: filler,
+			LexicalRuntime: map[string]string{"go": "invented", "golang.org/x/text": "invented"}, Manifests: manifests}
+	}
+	active := frozen.Baseline.Active
+	active.Sequence, active.PairManifest, active.PairBundle, active.Build, active.Golden = 7, filler, filler, filler, filler
+	active.Report, active.Identity, active.Dump = member(active.Report), member(active.Identity), member(active.Dump)
+	record.Baseline = proof.FrozenBaseline{Selection: filler, Active: active, Recorded: recorded, Floors: proof.FrozenFloors{Public: filler, Licensed: filler}, Pools: pools}
+	record.Runtime.Executable = filler
+	record.Fixtures = proof.FrozenFixtures{Embedded: map[string]proof.Member{"invented.json": filler}, Free: proof.FrozenFileBinding{Input: "proof/invented", Member: filler}}
+	record.Holdout, record.Rules = proof.FrozenHoldout{Input: "proof/invented", Member: filler}, proof.PolicyRules()
+	encoded, err := proof.NewFreezeRecord(record, map[string]proof.Member{})
+	require.NoError(t, err)
+	raw, err := proof.EncodeRecord(encoded)
+	require.NoError(t, err)
+	_, stored, err := proof.DecodeFreezeRecord(raw, frozen.ID)
+	require.NoError(t, err, "%q", pairCauses(err))
+	require.Len(t, stored.Pools, 3)
+	stored.Pools, stored.Baseline.Recorded, stored.Evidence = stored.Pools[:1], nil, frozen.Evidence
+	return &stored
 }
 
 func (f *pairFixture) openActiveDatabase(t *testing.T) {

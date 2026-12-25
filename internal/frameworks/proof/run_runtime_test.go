@@ -79,29 +79,31 @@ func TestOpenRunServices_RefusesBeforeAnyBuild(t *testing.T) {
 	plain := errors.New("invented")
 	other := json.RawMessage(strings.Replace(string(denseBytes(t)), `"version":1`, `"version":9`, 1))
 	require.NotEqual(t, string(denseBytes(t)), string(other))
+	warmed := []string{"shared", "signed", "two", "eight", "pool"}
 	for _, tc := range []struct {
 		name   string
 		change func(*Frozen, *questionSource, *documentService)
 		want   string
+		asked  []string
 	}{
-		{"predecessor recipe", func(f *Frozen, _ *questionSource, _ *documentService) { f.Runtime.Predecessor = other }, CodeRuntime},
-		{"recorded recipe", func(f *Frozen, _ *questionSource, _ *documentService) { f.Runtime.Recorded["eight"] = other }, CodeRuntime},
-		{"missing recorded recipe", func(f *Frozen, _ *questionSource, _ *documentService) { delete(f.Runtime.Recorded, "two") }, CodeRuntime},
+		{"predecessor recipe", func(f *Frozen, _ *questionSource, _ *documentService) { f.Runtime.Predecessor = other }, CodeRuntime, nil},
+		{"recorded recipe", func(f *Frozen, _ *questionSource, _ *documentService) { f.Runtime.Recorded["eight"] = other }, CodeRuntime, nil},
+		{"missing recorded recipe", func(f *Frozen, _ *questionSource, _ *documentService) { delete(f.Runtime.Recorded, "two") }, CodeRuntime, nil},
 		{"unsupported recipe", func(f *Frozen, _ *questionSource, _ *documentService) {
 			f.Runtime.Current, f.Runtime.Predecessor = other, other
 			f.Runtime.Recorded = map[string]json.RawMessage{"two": other, "eight": other}
-		}, CodeRuntime},
-		{"query recipe", func(_ *Frozen, s *questionSource, _ *documentService) { s.recipe.Runtime = "invented" }, CodeRuntime},
-		{"query service", func(_ *Frozen, s *questionSource, _ *documentService) { s.failure = plain }, CodeRuntime},
-		{"query service deadline", func(_ *Frozen, s *questionSource, _ *documentService) { s.failure = context.DeadlineExceeded }, CodeRuntime},
-		{"document recipe", func(_ *Frozen, _ *questionSource, d *documentService) { d.recipe = "invented" }, CodeRuntime},
-		{"document service", func(_ *Frozen, _ *questionSource, d *documentService) { d.err = plain }, CodeRuntime},
-		{"document service deadline", func(_ *Frozen, _ *questionSource, d *documentService) { d.err = context.DeadlineExceeded }, CodeRuntime},
-		{"one question", func(_ *Frozen, s *questionSource, _ *documentService) { s.errs = map[string]error{"pool": plain} }, CodeRuntime},
+		}, CodeRuntime, nil},
+		{"query recipe", func(_ *Frozen, s *questionSource, _ *documentService) { s.recipe.Runtime = "invented" }, CodeRuntime, nil},
+		{"query service", func(_ *Frozen, s *questionSource, _ *documentService) { s.failure = plain }, CodeRuntime, nil},
+		{"query service deadline", func(_ *Frozen, s *questionSource, _ *documentService) { s.failure = context.DeadlineExceeded }, CodeRuntime, nil},
+		{"document recipe", func(_ *Frozen, _ *questionSource, d *documentService) { d.recipe = "invented" }, CodeRuntime, nil},
+		{"document service", func(_ *Frozen, _ *questionSource, d *documentService) { d.err = plain }, CodeRuntime, nil},
+		{"document service deadline", func(_ *Frozen, _ *questionSource, d *documentService) { d.err = context.DeadlineExceeded }, CodeRuntime, nil},
+		{"one question", func(_ *Frozen, s *questionSource, _ *documentService) { s.errs = map[string]error{"pool": plain} }, CodeRuntime, warmed},
 		{"one question deadline", func(_ *Frozen, s *questionSource, _ *documentService) {
 			s.errs = map[string]error{"pool": context.DeadlineExceeded}
-		}, CodeRuntime},
-		{"missing evidence", func(f *Frozen, _ *questionSource, _ *documentService) { delete(f.Evidence, "20990112") }, CodeInternal},
+		}, CodeRuntime, warmed},
+		{"missing evidence", func(f *Frozen, _ *questionSource, _ *documentService) { delete(f.Evidence, "20990112") }, CodeInternal, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			frozen, source, documents := servicesFrozen(t), &questionSource{vectorSource: validVectorSource()}, &documentService{}
@@ -109,6 +111,7 @@ func TestOpenRunServices_RefusesBeforeAnyBuild(t *testing.T) {
 			services, err := OpenRunServices(t.Context(), frozen, source, documents)
 			require.Nil(t, services)
 			require.Equal(t, tc.want, Code(err))
+			require.Equal(t, tc.asked, source.questions)
 		})
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -141,6 +144,19 @@ func TestPinnedQueryCache_ServiceDeadlineIsRuntime(t *testing.T) {
 		err = cache.PrepareRequired(t.Context(), []evaluate.GoldenCase{{Question: "invented"}})
 		require.Equal(t, tc.want, Code(err))
 	}
+}
+
+func TestRuntimeFailure_KeepsTheCauseOfACancelledCaller(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	for _, cause := range []error{errors.New("invented"), releaseverify.ErrUnsafePath, fail(CodeCleanup, errors.New("invented"))} {
+		err := runtimeFailure(ctx, cause)
+		require.ErrorIs(t, err, context.Canceled)
+		require.ErrorIs(t, err, cause)
+		require.Equal(t, Code(errors.Join(context.Canceled, cause)), Code(err))
+	}
+	require.Equal(t, CodeCleanup, Code(runtimeFailure(ctx, fail(CodeCleanup, errors.New("invented")))))
+	require.Equal(t, CodeCancelled, Code(runtimeFailure(ctx, errors.New("invented"))))
 }
 
 var _ retrieval.Embedder = (*questionSource)(nil)

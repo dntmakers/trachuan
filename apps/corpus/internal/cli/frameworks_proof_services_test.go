@@ -114,9 +114,10 @@ func TestOpenProofRunServices_ChecksBothServicesFirst(t *testing.T) {
 		"query recipe":     {QueryEmbedderURL: documents, EmbedderURL: documents},
 		"document recipe":  {QueryEmbedderURL: queries, EmbedderURL: queries},
 	} {
-		services, err = openProofRunServices(t.Context(), cfg, frozen())
+		services, err = openProofRunServices(t.Context(), cfg, frozen(build.GoldenCase{Question: "invented"}))
 		require.Nil(t, services, name)
 		require.Equal(t, proof.CodeRuntime, proof.Code(err), name)
+		require.Empty(t, embeds, name)
 	}
 	_, err = openProofRunServices(t.Context(), build.Config{QueryEmbedderURL: queries, EmbedderURL: documents}, frozen(build.GoldenCase{Question: "invented"}))
 	require.Equal(t, proof.CodeRuntime, proof.Code(err))
