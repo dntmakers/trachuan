@@ -4,13 +4,17 @@ These rules extend the
 [CIS Benchmarks PDF profile](frameworks-cis-benchmarks-profile.md) for every
 bound edition.
 
+## Field boundaries
+
 For each bound edition apply the ordered field list in its profile. Match the
 whole trimmed line including the colon in the measured field-label band and
 style, outside code, tables and list continuations. A page break leaves the
 field open. A new verified heading or the summary opener closes the node. Each
 present label occurs once and has a nonempty value. Reject empty values,
-reordering and unexplained labels. Reject a missing required label unless the
-edition's [field-presence pin](#field-presence-pin) covers it.
+reordering and unexplained labels; the
+[label-line pin](frameworks-cis-label-lines.md) defines an unexplained label.
+Reject a missing required label unless the edition's
+[field-presence pin](#field-presence-pin) covers it.
 
 | Label                     | GCP v5.0.1 | AWS Foundations v7.1.0 |
 | ------------------------- | ---------- | ---------------------- |
@@ -160,11 +164,9 @@ prompts or the name of the containing field.
   invented data. Preserve each literal layout line after removing the common
   page margin, including indentation, internal spaces, escapes, continuations
   and blank lines. Never reflow or execute examples.
-- For prose in one paragraph join wraps with one space. Use the measured
-  vertical gap or a new paragraph block to start a paragraph, separated by two
-  LF bytes. A page break alone never ends a paragraph. Keep list item boundaries
-  as one LF. Preserve punctuation and hyphenation. Keep direct section prose
-  under the same rules without field labels.
+- Join and separate prose by the [paragraph rules](#paragraphs). Keep list item
+  boundaries as one LF. Preserve punctuation and hyphenation. Keep direct
+  section prose under the same rules without field labels.
 - Preserve tables as aligned layout text with the page margin removed. Keep
   column spacing, empty cells and row breaks. In `CIS Controls:` require
   `Controls Version`, `Control`, `IG 1`, `IG 2`, `IG 3` in separate measured
@@ -173,6 +175,34 @@ prompts or the name of the containing field.
   header. Drop a repeated header only on a verified continuation in the same
   bands. A cross-page row must have a single owner. Reject crossing cells or
   unowned marks. Never duplicate these values into `notes`, `tables` or edges.
+
+### Paragraphs
+
+Join the wrapped lines of one paragraph with one space. Separate paragraphs with
+two LF bytes. A page break alone never ends a paragraph. For two consecutive
+prose lines on one page, where the second is not a list item:
+
+| Blocks                                        | Gap up to the paragraph limit             | Larger gap    |
+| --------------------------------------------- | ----------------------------------------- | ------------- |
+| Same block, or the second continues the first | One paragraph                             | New paragraph |
+| Unrelated blocks                              | Fail with `ambiguous benchmark paragraph` | New paragraph |
+
+The gap runs from the bottom of the first line to the top of the second. The
+limit is the edition's measured paragraph limit.
+
+The reader can put a list marker and the item's text in separate BBox blocks.
+The parser joins them into one line that has a fragment in each block. The next
+line continues it when the next line's block is the block of the last fragment
+and its BBox line index is one higher. Do not compare only the block of the
+marker: that breaks the paragraph after its first line.
+
+A pinned subhead keeps its own separation. The measured inline styles in the
+Azure notes keep their own wrap rule. Test the marker in its own block and in
+the text's block, a skipped line index, the paragraph limit and the next larger
+gap, unrelated blocks on both sides of the limit, a following list item and a
+page break.
+
+### Controls and other blocks
 
 Follow the [Controls row rules](frameworks-cis-controls-rows.md) for split
 baselines and IG marks.
