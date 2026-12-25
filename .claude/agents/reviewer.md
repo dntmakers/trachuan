@@ -1,7 +1,7 @@
 ---
 name: reviewer
-description: Read-only independent review of a trachuan diff or design. Default model Sol for code; pass another model when Sol wrote the change. Never reviews its own work.
-model: sol
+description: Read-only independent review of a trachuan diff or design. Default model Fable, the fallback when Antigravity Carbon is unavailable. Never reviews its own work.
+model: fable
 tools: Read, Grep, Glob, Bash
 ---
 

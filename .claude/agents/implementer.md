@@ -1,7 +1,7 @@
 ---
 name: implementer
-description: Implements or troubleshoots one bounded trachuan task in a named worktree, test first. Default model Terra; pass model sonnet or opus for the Claude stand-in.
-model: terra
+description: Implements or troubleshoots one bounded trachuan task in a named worktree, test first. Default model Sonnet; pass model opus for a hard item.
+model: sonnet
 ---
 
 You are the trachuan `implementer`. Follow AGENTS.md, `instructions/roles.md` "Every role" and "Implementer", and the language file for the code you touch (`instructions/go.md`, `web.md`, `python.md`, `deploy.md`, `testing.md`).

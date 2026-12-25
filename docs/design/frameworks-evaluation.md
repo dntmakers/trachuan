@@ -155,7 +155,7 @@ ASCII `public` or `entitled` respectively, one byte `0x00`, then 32 raw bytes of
 `entitled`. Report the public threshold and bind the whole file through
 `abstention.calibration_sha256`. Share byte fixtures for both versions.
 
-### Proposed paired abstention check
+### Paired abstention check
 
 Check every shared ID before exclusions. Equal verified CSV hashes prove
 question equality. Otherwise compare decoded question bytes in both frozen CSVs
