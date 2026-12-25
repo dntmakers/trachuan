@@ -79,10 +79,10 @@ func TestProof_RejectsMalformedDispatch(t *testing.T) {
 				status  int
 				message string
 			}{
-				{[]string{"--help", "extra"}, 1, "frameworks command failed"},
+				{[]string{"--help", "extra"}, 2, "usage: corpus frameworks build"},
 				{[]string{"import-titles", "--input", "proof"}, 1, "frameworks titles command failed"},
 				{[]string{"invented", "proof"}, 1, "frameworks command failed"},
-				{[]string{"", "proof"}, 1, "frameworks command failed"},
+				{[]string{"", "proof"}, 2, "usage: corpus frameworks build"},
 				{[]string{"build", "proof"}, 2, "usage: corpus frameworks build"},
 			} {
 				ordinary := exec.Command(binary, append([]string{"frameworks"}, tc.args...)...)
