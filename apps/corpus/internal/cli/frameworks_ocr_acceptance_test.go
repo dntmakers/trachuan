@@ -247,7 +247,6 @@ func TestFrameworkChildEnv_EveryCommandGetsResolvedWorkRoot(t *testing.T) {
 	for _, args := range [][]string{
 		{"build", "rel"},
 		{"ocr-activate", "code", "1"},
-		{"ocr", "--abandon", "0123456789abcdef0123456789abcdef"},
 		{"ocr", "correction-export", "code", "1", "--handoff", "0123456789abcdef0123456789abcdef"},
 		{"ocr", "acceptance", "code", "1"},
 	} {

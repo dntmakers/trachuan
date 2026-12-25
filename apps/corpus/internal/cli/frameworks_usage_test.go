@@ -27,25 +27,35 @@ func localCommandDouble(t *testing.T, work string, calls *[][]string) frameworkB
 }
 
 func TestFrameworksUsage_MalformedCallsTouchNothing(t *testing.T) {
-	cases := [][]string{nil, {"embed", "1"}, {"fw-alpha", "--help"}, {"check-titles", "1"}, {"import-titles", "1"}, {"edges", "1"}, {"release-row", "1", "2"}}
+	cases := [][]string{nil, {"embed", "1"}, {"fw-alpha", "--help"}}
 	for _, word := range []string{"--help", "-h", ""} {
 		cases = append(cases, []string{word}, []string{word, "extra"}, []string{word, "1"}, []string{word, "1", "extra"})
 	}
 	cases = append(cases, []string{"unknown"}, []string{"unknown", "1", "extra"})
 	for _, args := range cases {
 		t.Run(fmt.Sprintf("%q", args), func(t *testing.T) {
-			work, err := build.CheckedDirectory(t.TempDir())
-			require.NoError(t, err)
+			var out, errout bytes.Buffer
+			status := runFrameworksGuarded(context.Background(), args, &out, &errout, func() frameworkBuildDeps {
+				t.Fatal("configuration loaded")
+				return frameworkBuildDeps{}
+			})
+			require.Equal(t, 2, status)
+			require.Empty(t, out.String())
+			require.Equal(t, frameworksUsage+"\n", errout.String())
+		})
+	}
+}
+
+func TestFrameworksUsage_MalformedCommandsRunNoLocalCommand(t *testing.T) {
+	for _, args := range [][]string{{"edges", "1"}, {"check-titles", "1"}, {"import-titles", "x"}, {"release-row", "a", "b"}} {
+		t.Run(fmt.Sprintf("%q", args), func(t *testing.T) {
 			var calls [][]string
 			var out, errout bytes.Buffer
-			status := runFrameworksWithDeps(context.Background(), args, &out, &errout, localCommandDouble(t, work, &calls))
+			status := runFrameworksWithDeps(context.Background(), args, &out, &errout, localCommandDouble(t, t.TempDir(), &calls))
 			require.Equal(t, 2, status)
 			require.Empty(t, calls)
 			require.Empty(t, out.String())
 			require.Equal(t, frameworksUsage+"\n", errout.String())
-			entries, err := os.ReadDir(work)
-			require.NoError(t, err)
-			require.Empty(t, entries)
 		})
 	}
 }

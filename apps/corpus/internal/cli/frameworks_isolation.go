@@ -58,6 +58,11 @@ func runFrameworkIsolated(ctx context.Context, args []string, out, errout io.Wri
 		_, _ = fmt.Fprintln(gate.Stderr(), err)
 		return 1
 	}
+	if len(args) == 3 && args[0] == "ocr" && args[1] == "--abandon" && !canonicalWorkInput(work, workInput) {
+		gate.Classify(true)
+		_, _ = fmt.Fprintln(gate.Stderr(), "OCR work root is not canonical")
+		return 1
+	}
 	path, err := os.Executable()
 	if err != nil {
 		_, _ = fmt.Fprintln(gate.Stderr(), err)
@@ -87,6 +92,21 @@ func runFrameworkIsolated(ctx context.Context, args []string, out, errout io.Wri
 		return 1
 	}
 	return 0
+}
+
+func canonicalWorkInput(resolved, input string) bool {
+	if resolved == input {
+		return true
+	}
+	if filepath.IsAbs(input) {
+		return false
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return false
+	}
+	realCwd, err := filepath.EvalSymlinks(cwd)
+	return err == nil && resolved == strings.TrimSuffix(realCwd, "/")+"/"+input
 }
 
 func frameworkChildEnv(args, environ []string, work, token string) []string {

@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"context"
+	"fmt"
+	"io"
 	"slices"
 	"strings"
 
@@ -14,6 +17,14 @@ func IsFrameworksProof(args []string) bool {
 		}
 	}
 	return false
+}
+
+func runFrameworksGuarded(ctx context.Context, args []string, out, errout io.Writer, load func() frameworkBuildDeps) int {
+	if !IsFrameworksProof(args) && !isFrameworkEdition(args) && (len(args) == 0 || !isFrameworkCommand(args[0])) {
+		_, _ = fmt.Fprintln(errout, frameworksUsage)
+		return 2
+	}
+	return runFrameworksWithDeps(ctx, args, out, errout, load())
 }
 
 func isFrameworkCommand(word string) bool {

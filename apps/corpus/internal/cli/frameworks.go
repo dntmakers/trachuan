@@ -93,17 +93,13 @@ func defaultFrameworkBuildDeps(table parse.Table) frameworkBuildDeps {
 }
 
 func runFrameworks(ctx context.Context, args []string, out, errout io.Writer) int {
-	return runFrameworksWithDeps(ctx, args, out, errout, defaultFrameworkBuildDeps(parse.Default()))
+	return runFrameworksGuarded(ctx, args, out, errout, func() frameworkBuildDeps { return defaultFrameworkBuildDeps(parse.Default()) })
 }
 
 func runFrameworksWithDeps(ctx context.Context, args []string, out, errout io.Writer, deps frameworkBuildDeps) int {
 	if IsFrameworksProof(args) {
 		cfg, cfgErr := deps.edgeConfig()
 		return runFrameworkProof(ctx, args, cfg, cfgErr)
-	}
-	if !isFrameworkEdition(args) && (len(args) == 0 || !isFrameworkCommand(args[0])) {
-		_, _ = fmt.Fprintln(errout, frameworksUsage)
-		return 2
 	}
 	isBuild := len(args) > 0 && args[0] == "build"
 	if isBuild {
