@@ -81,9 +81,9 @@ even when library versions look unchanged. Both sides change for this candidate.
 1. Freeze historical outputs with verified provenance before testing a new
    member. Install measurement toolchains side by side. Use isolated build
    environments with identical inference source. Select each exact version per
-   process with [GOTOOLCHAIN](https://go.dev/doc/toolchain) and
-   [uv run --python](https://docs.astral.sh/uv/reference/cli/#uv-run--python)
-   with frozen dependencies and the
+   process with [GOTOOLCHAIN](https://go.dev/doc/toolchain) and the
+   [interpreter path rule](embedding-runtime-builds.md#writer-script), with
+   frozen dependencies and the
    [shared module minimum](embedding-runtime-builds.md#toolchain-selection).
    Never lower a project pin, replace installed tools or derive expected results
    from the candidate. Verify loaded versions from service reports.
@@ -138,10 +138,17 @@ result or difference blocks admission.
    [bridge registry](embedding-recipe-files.md#bridge-registry). Keep the
    existing verified query image and model. Check
    [active bindings](pull-deployment-bootstrap.md#active-corpus-bindings).
-   Matching hosts need no bootstrap or deploy mode change. Confirm the installed
-   updater can read a target registry and test interruption, legacy recovery and
-   rollback. The updater installing A must already enforce the gate. A bundled
-   copy installed during A cannot do that job.
+   Matching hosts need no bootstrap or deploy mode change. Before pushing the
+   bridge tag, the operator
+   [checks](../runbooks/rollback.md#before-the-embedding-bridge) that the host's
+   active image manifest digest is in the bridge bundle's
+   [rollback pairs](embedding-rollback-pairs.md) and that no other image tag is
+   in flight. Without that entry an interrupted bridge deploy leaves Caddy down
+   until a fix-forward release. A later rollback to a listed target reopens this
+   step. Confirm the installed updater can read a target registry and test
+   interruption, legacy recovery and rollback. The updater installing A must
+   already enforce the gate. A bundled copy installed during A cannot do that
+   job.
 2. Freeze fresh signing and drain pending activations. Verify the proof
    inventory against signed active and retained releases and their frozen build
    contracts. Stop on drift. After proof and review of the exact pairs, ship
@@ -174,8 +181,9 @@ mismatch, hold traffic until a compatible bundle is available. Before deploying
 an image that removes an admission, check **every** active corpus against the
 target registry after removal. Each pair must equal the target `service_pair` or
 share a surviving class with it. Move incompatible corpora first or use
-coordinated recovery. Keep revoked reports for historical verification. Never
-rely on the withdrawn relation to reopen traffic.
+coordinated recovery. Keep the revoked pair
+[listed](embedding-registry-rules.md#files) with its reports for historical
+verification. Never rely on the withdrawn relation to reopen traffic.
 
 For unproven upgrades and changes to model, weights, tokenizer, runtime
 libraries, precision or inputs, retain the ADR rebuild and evaluation gates.

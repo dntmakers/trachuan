@@ -9,7 +9,8 @@ update or preserve.
 
 Use the
 [versioned files](embedding-recipe-files.md#verification-and-distribution) and
-one decision function per language, shared by all callers. Build immutable
+one decision function per language, shared by all callers through its
+[two entry points](embedding-registry-rules.md#decisions). Build immutable
 indexes once per process. Reject invalid registry data at load time. No database
 lookup, network request or registry scan per search.
 
@@ -69,12 +70,14 @@ open journals or a failed switch.
   selects the image pin. Both capture the validated live hash in
   `ServingIdentity.QueryHash` for `readiness.go:ServingReadiness`. Keep
   database, OID, release and lease generation checks.
-- Under `internal/retrieval`, `engine.go:openEngine`,
-  `release.go:DecodeDenseRecipe`, `validateLawDenseRecipe`,
-  `validateDenseRecipe` and `shared.go:ValidateDenseRecipe` apply the decision
-  above. Make serving and release smoke opt in explicitly. Keep `OpenDraft`,
-  evaluation and other callers exact by default. Preserve the stored release in
-  `Engine.Release`. `prepare.go:prepare`, `collect.go:collectWithCandidates` and
+- Under `internal/retrieval`, `release.go:validateDenseRecipe` applies the
+  decision above. `engine.go:openEngine` calls it for law and
+  `shared.go:ValidateDenseRecipe` for frameworks. Today it requires the stored
+  query to equal the running one. `release.go:DecodeDenseRecipe` stays
+  structural and accepts well-formed future pairs. Make serving and release
+  smoke opt in explicitly. Keep `OpenDraft`, evaluation and other callers exact
+  by default. Preserve the stored release in `Engine.Release`.
+  `prepare.go:prepare`, `collect.go:collectWithCandidates` and
   `candidate_cache.go:candidateKey` use the live recipe for vectors, diagnostics
   and cache keys. So do
   `apps/server/internal/app/embedder.go:cachedQuery.Recipe` and
@@ -93,8 +96,8 @@ open journals or a failed switch.
   when both pairs are listed or share a class. Keep a separate live recipe for
   `search.go:embed`, `validateVector` and `identity.go:QueryRecipeHash`. Never
   replace `e.dense` for calibration.
-- Under `apps/server/internal/releasecheck`,
-  `database.go:validTargetDenseRecipe` applies the pair rule. `checkDatabase`
+- Under `apps/server/internal/releasecheck`, `database.go:checkDatabase` applies
+  the pair rule in place of its comparison with the compiled query hash. It
   binds `embedding.Query` to the image query pin and explicitly passes the
   serving option to `retrieval.Open` for both legacy and supported smoke.
   `frameworks.go:checkFrameworksDatabaseWith` does the same for `serve.Open`.
@@ -216,14 +219,15 @@ leaves the document cache intact.
   `stage/build/chunks.go:loadChunks` and `reconcile.go:reconcileInventory` check
   original input and row identity. Start a new run on a frozen recipe mismatch.
   Never relabel a cache hit.
-- `stage/build/process.go:Process` and `recipe.go:recipeForSchemaPair` write the
-  exact new document and query hashes.
-  `recipe_compatibility.go:matchRecordRecipeDense` enumerates only permitted
-  schema, validity, retrieval, classification and exact pair combinations.
-  Preserve the historical contract list separately from class membership.
-  Require exactly one build hash match and an exact `denseMatchesPair`. Only the
-  original schema 8 combination may omit dense.
-  `record.go:verifyBuildArtifactContext`,
+- `stage/build/process.go:Process` and `recipe.go:recipeForSchemaInputs` write
+  the exact new document and query hashes. `recipeForSchemaInputs` takes the
+  pair as an input instead of the compiled reports.
+  `recipe_compatibility.go:matchRecordRecipe` enumerates only permitted schema,
+  validity, retrieval, classification and exact pair combinations. Preserve the
+  historical contract list separately from class membership. Require exactly one
+  build hash match, and require the stored dense object to equal the pair of
+  that match in both reports and both hashes. Only the original schema 8
+  combination may omit dense. `record.go:verifyBuildArtifactContext`,
   `validate_database.go:matchReleaseRecord` and
   `cli/release_row.go:releaseRecipeHashInputs` retain exact recorded bytes.
 - `worker/index.go:indexDeps`, `stage/build/calibration.go:calibrate` and

@@ -7,6 +7,8 @@ trailing data, invalid UTF-8 and unknown versions. Integers exclude booleans and
 fractions. IDs are nonempty ASCII letters, digits, hyphens or underscores. A
 digest is 64 lowercase hexadecimal digits of SHA-256. Hash files over their
 exact bytes. Hash recipes using [report encoding](embedder.md#recipe-report).
+[Registry rules](embedding-registry-rules.md) owns the limits, check order,
+reason codes and decisions.
 
 The examples abbreviate digests, cases and arrays to show structure. They are
 illustrative and cannot authorize a release.
@@ -71,19 +73,24 @@ Resolve both selections and every reference and member through `pairs`. Each
 pair of digests has exactly one ID. A digest may recur on one side, including
 for a document-only patch. Resolve each digest to one complete report of its
 side from the other recipe JSON files in the directory. Reject ambiguity,
-missing reports, overlapping classes and non-patch differences. A pair outside a
-class matches only itself. A reference belongs to its own class. Never infer
-membership by ordering, version, common query hash or a proof file alone.
+missing or unused reports, overlapping classes and a member that differs from
+its reference by more than a patch. A listed pair outside a class matches only
+itself and an unlisted pair matches nothing. A reference belongs to its own
+class. Never infer membership by ordering, version, common query hash or a proof
+file alone.
 
 ### Bridge registry
 
 Revision 1, shipped by the
 [bridge](embedding-runtime-upgrades.md#release-order), lists the reference and
-candidate pairs with their complete reports, sets `service_pair` and
-`writer_pair` to the reference and has an empty `classes`. Listing makes a pair
-readable: verify, restore and exact replay accept it. Only a class admits
-serving across pairs, and a class is added only after the proof and review.
-Until then a candidate release on the bridge waits as an
+candidate pairs, `python-3-14-10_go-1-27-3` and `python-3-14-11_go-1-27-5`, with
+their complete reports, sets `service_pair` and `writer_pair` to the reference
+and has an empty `classes`. Listing makes a pair readable for offline
+verification and restore. It approves no build, no signing, no serving across
+pairs and no use in a
+[ranking proof](frameworks-ranking-proof.md#restore-and-replay). Only a class
+admits serving across pairs, and a class is added only after the proof and
+review. Until then a candidate release on the bridge waits as an
 [incompatible pair](embedding-recipe-readers.md#one-registry), a fresh candidate
 build or signing is refused, and an image with another service pair fails
 preflight.
