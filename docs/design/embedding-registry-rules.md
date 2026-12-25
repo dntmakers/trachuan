@@ -22,11 +22,11 @@ hold both to it.
 - A file has at most 1 MiB (1,048,576 bytes).
 - JSON nests at most 65 containers, counting the root, as
   [`internal/exactjson`](../../internal/exactjson/canonical.go) enforces for
-  other signed files. Reject unpaired surrogates and a byte order mark.
+  other signed files. A value inside the 65th container counts as one level
+  more, so that container must be empty. Reject unpaired surrogates and a byte
+  order mark.
 
-## Values A value inside the 65th container
-
-counts as one level more, so that container must be empty.
+## Values
 
 - An integer is a plain JSON integer. Refuse a fraction or an exponent even when
   the value is whole, such as `1.0` or `1e0`. `version` is exactly 1.
