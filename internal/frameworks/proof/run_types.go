@@ -4,6 +4,7 @@ package proof
 
 import (
 	"context"
+	"encoding/json"
 
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/serve"
@@ -20,4 +21,60 @@ type RunDatabase interface {
 	build.Evaluator
 	OpenCalibration(context.Context, *pgx.Conn) (build.CalibrationEngine, func(), error)
 	Restore(context.Context, string, Member, func(context.Context, RestoredDatabase) error) error
+}
+
+type ReleaseRole string
+
+const (
+	RoleSigned   ReleaseRole = "signed"
+	RoleRecorded ReleaseRole = "recorded"
+	RoleBaseline ReleaseRole = "baseline"
+	RoleTrial    ReleaseRole = "trial"
+)
+
+type BuiltRelease struct {
+	Role ReleaseRole
+	Pool string
+	Run  build.ProofBuiltRun
+}
+
+type BuiltPair struct {
+	Pool     string
+	Baseline BuiltRelease
+	Trial    BuiltRelease
+}
+
+type ReleaseBinding struct {
+	Rel             string
+	Recipe          int
+	RecipeHashes    map[string]string
+	RetrievalRecipe json.RawMessage
+	Identity        Member
+}
+
+type ReplayRelease struct {
+	Role           ReleaseRole
+	Pool           string
+	Dump           Member
+	Binding        ReleaseBinding
+	Versions       []VersionKey
+	LexicalRuntime map[string]string
+	Cases          []build.GoldenCase
+	Controls       []build.Control
+	Report         build.EvaluationReport
+}
+
+type GateResult struct {
+	Gate   string `json:"gate"`
+	Key    string `json:"key"`
+	Pass   bool   `json:"pass"`
+	Reason string `json:"reason"`
+}
+
+type RunEvidence struct {
+	Pairs    []BuiltPair
+	Releases []ReplayRelease
+	Vectors  []VectorRow
+	Pools    []PoolRow
+	Gates    []GateResult
 }
