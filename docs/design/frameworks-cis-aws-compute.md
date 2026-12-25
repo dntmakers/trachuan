@@ -38,9 +38,10 @@ The edition sets one [profile pin](frameworks-cis-profile-pins.md):
 | Field subhead  | No  | No line inside a field has a heading height                 |
 
 The field-presence hash also covers the optional labels. The parse fails without
-the pin. The hash stays provisional, and the edition unbound, until the
-[rendered review](frameworks-cis-profile-pins.md#review-and-change) confirms
-every absent label.
+the pin.
+
+Some fields hold short bold lines at body-text height. Keep them as prose under
+the shared rule; they are not subheads.
 
 ## Measured limits
 
@@ -111,17 +112,8 @@ A list item can sit under another item with its own marker farther right. Treat
 both levels as list items under the common rule: one LF before each item, the
 marker, one space and the text. The body does not record the nesting depth.
 
-## Tests and remaining gates
+## Tests
 
 Tests use invented pages. They cover the pinned omission and its unpinned,
 moved, extra and reappearing forms, every limit above with its first excluded
 neighbor, a literal line made of several boxes, and nested markers.
-
-Before the binding merges:
-
-- finish the rendered review of every absent label and every exclusion, and
-  confirm that the other three pins are not needed;
-- compare openings, continuations, literal lines and tables with the rendered
-  pages;
-- replay the private baseline and the editions bound earlier with identical
-  records.

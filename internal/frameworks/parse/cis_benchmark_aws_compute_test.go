@@ -110,9 +110,16 @@ func (p *cisAWSComputePage) checklist(first bool, ids ...string) {
 	}
 }
 
+func cisAWSComputeRegions() cisRegions {
+	return cisRegions{
+		pages: 313, contents: 3, overview: 6, intro: [4]int{10, 11, 14, 15}, main: 16, summary: 286,
+		appendices: [8]int{293, 295, 298, 301, 303, 305, 308, 311}, history: 313,
+	}
+}
+
 func cisAWSComputeFixture(omitted map[string][]string, audit func(*cisAWSComputePage)) (PDFInputs, cisProfile) {
 	p := cisAWSCompute201()
-	r := p.regions
+	r := cisAWSComputeRegions()
 	openers := map[int]string{2: "Terms of Use", r.contents: "Table of Contents", r.overview: "Overview", r.main: "Recommendations", r.history: "Appendix: Change History"}
 	seconds := map[int]string{}
 	for i, page := range r.appendices {
@@ -211,21 +218,32 @@ func TestCISBenchmark_AWSComputeEdition(t *testing.T) {
 	if cisAWSCompute201SHA != sha || !p.titleTokens || p.pins() != (cisPins{fieldPresence: true}) || len(p.exceptions.gaps)+len(p.exceptions.omissions) != 0 {
 		t.Fatal("wrong edition constants")
 	}
+	if p.gridSHA != "50a6f2578b09ffb6163289bafac90a2b852075e814d9bfab01f52c190a72fa42" || p.text.fieldSHA != "647a286e58eddcf753291040267b14e3de401ac1bb0cca1991179c0f94f1e1e4" {
+		t.Error("wrong edition inventory hash")
+	}
+	pages := p.regions
+	pages.introTop, pages.introHeight, pages.secondTop, pages.historyTop, pages.historyColumns = cisBandSet{}, cisBand{}, cisBand{}, cisBand{}, cisBandSet{}
+	if pages != cisAWSComputeRegions() {
+		t.Error("wrong edition regions")
+	}
 	f := p.text
 	if f.aws || f.oci || f.azure || f.aiml || f.compute || f.database || f.storage || f.mapping.singleTolerance != 0 || f.tables.count != 0 || !f.mapping.pageLocal || !p.summary.pageLocal || f.mapping.mark != '\u25cf' {
 		t.Fatal("edition inherits another edition's rule")
 	}
-	bound := false
+	bound := 0
 	for _, spec := range cisKnownBenchmarks() {
 		if spec.id != id && spec.code != code && spec.sha != sha {
 			continue
 		}
-		bound = true
+		bound++
 		if spec.id != id || spec.code != code || spec.version != version || spec.sha != sha || spec.revision != revision {
 			t.Error("wrong binding row")
 		}
 	}
-	if cisBenchmarkProfileMatches(sha, p) != bound || cisBenchmarkProfileMatches(cisAWSFoundations710SHA, p) || cisBenchmarkProfileMatches(cisFixtureDigest, p) {
+	if bound != 1 {
+		t.Errorf("edition has %d binding rows", bound)
+	}
+	if !cisBenchmarkProfileMatches(sha, p) || cisBenchmarkProfileMatches(cisAWSFoundations710SHA, p) || cisBenchmarkProfileMatches(cisFixtureDigest, p) {
 		t.Error("profile accepted under another digest")
 	}
 	in, fixture := cisAWSComputeFixture(map[string][]string{"1.2": {"References:"}}, nil)
