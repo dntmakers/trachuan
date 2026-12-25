@@ -60,6 +60,11 @@ service, and the
 [refused authorization](../runbooks/rollback.md#a-refused-authorization) blocks
 later runs until a newer one replaces it.
 
+A `current` bundle with neither a registry nor a list predates the bridge. Both
+readers then apply the rollback rule as it was before this note, with no dense
+check, as [the floor](release-floor.md) does for a policy without its key. From
+the bridge on, a bundle with a registry and no list is refused.
+
 Failure recovery to an image without a registry uses the same lookup. Without an
 entry it stays stopped under the existing hold with Caddy down, and the exit is
 to fix forward with a new patch tag. The

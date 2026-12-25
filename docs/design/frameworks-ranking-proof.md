@@ -196,11 +196,12 @@ the compiled [registry](embedding-recipe-files.md#registry), today the
 reference. `freeze` refuses a run built with any other pair, listed or not, and
 even one in the same class, as an invalid selection (`freeze`). Record that
 pool's recipe 2 run again with the ordinary build under `writer_pair` before
-freezing. After the writer advances, a proof needs an active signed release of
-the new pair. Use one query endpoint, `CORPUS_QUERY_EMBEDDER_URL`, as in build.
-Require its complete report and hash to equal the pair's query. Never relabel
-vectors or override validation. Refuse a missing or different service and one
-that changes mid-run (`runtime`).
+freezing, from the original trial's snapshot digest, so that only the pair
+changes and no pool is chosen from results. After the writer advances, a proof
+needs an active signed release of the new pair. Use one query endpoint,
+`CORPUS_QUERY_EMBEDDER_URL`, as in build. Require its complete report and hash
+to equal the pair's query. Never relabel vectors or override validation. Refuse
+a missing or different service and one that changes mid-run (`runtime`).
 
 [Evaluation](../../apps/corpus/internal/cli/frameworks_evaluate.go) creates a
 [query cache](../../internal/frameworks/evaluate/query_cache.go) per call.
