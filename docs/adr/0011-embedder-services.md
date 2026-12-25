@@ -70,9 +70,10 @@ and never log input text. The document service has no public listener.
 
 Rebuild document vectors if the recorded document recipe or input changes. A
 query recipe change needs a new build and evaluation, not new document vectors.
-An image that serves an active release across an admitted patch keeps that
-release's vectors and evaluation. Otherwise never mix vectors from runtimes
-other than the pinned document/query pair. Retain prior artifacts for rollback.
+An image that serves an already evaluated release across pairs admitted to one
+class keeps that release's vectors and evaluation. Otherwise never mix vectors
+from runtimes other than the pinned document/query pair. Retain prior artifacts
+for rollback.
 
 ## Alternatives rejected
 
@@ -125,4 +126,5 @@ other than the pinned document/query pair. Retain prior artifacts for rollback.
   admitted under [ADR 0009](0009-dense-embedding-recipe.md#history) and the
   [runtime proof](../design/embedding-runtime-upgrades.md#proof-before-admission).
   Keep the active vectors and evaluation. Bind each request to the image's exact
-  service hash. New builds, calibration and cache reuse remain exact.
+  service hash. New builds, calibration and cache reuse remain exact. The reason
+  is the one in the ADR 0009 entry: a proven patch needs no corpus switch.

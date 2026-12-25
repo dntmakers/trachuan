@@ -35,8 +35,8 @@ was trained with 256-token queries.
 An image may serve an already evaluated release across a language patch only
 after the [runtime proof](../design/embedding-runtime-upgrades.md) and review of
 the exact pairs. Both complete document/query pairs must belong to one approved
-class. `language` stays in each recipe hash. Approved pairs count as the same
-dense recipe for
+class. `language` stays in each recipe hash. Pairs admitted to one class count
+as the same dense recipe for
 [MRR comparison](../design/evaluation-mrr-tolerance.md#when-the-tolerance-applies);
 no other gate changes.
 
@@ -62,12 +62,12 @@ History. INT8 is already approved; any further precision change revises this
 record and ADR 0011 with owner approval.
 
 Changing only the query recipe requires a new build and evaluation, not new
-document vectors. Serving an active release across an approved patch requires
-none of these, but each patch costs one proof. Keep earlier artifacts for
-rollback. FP16 document cost and input limits remain in the Decision table. No
-additional hosted service is needed. [ONNX Runtime quantization][quantization]
-documents the mechanism; the local studies, not that documentation, establish
-this model's trade-offs.
+document vectors. Serving an already evaluated release across pairs admitted to
+one class requires none of these, but each patch costs one proof. Keep earlier
+artifacts for rollback. FP16 document cost and input limits remain in the
+Decision table. No additional hosted service is needed. [ONNX Runtime
+quantization][quantization] documents the mechanism; the local studies, not that
+documentation, establish this model's trade-offs.
 
 [quantization]:
   https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html

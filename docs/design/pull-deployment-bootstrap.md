@@ -38,8 +38,8 @@ difference between the two paths are in
 
 ### Active corpus bindings
 
-Before the [proposed bridge](embedding-runtime-upgrades.md#release-order), check
-the active pointers against existing state, verified manifests and activation
+Before the [bridge](embedding-runtime-upgrades.md#release-order), check the
+active pointers against existing state, verified manifests and activation
 records. If they agree, skip bootstrap, leave deploy mode unchanged and proceed
 through ordinary preflight. A missing or conflicting binding fails preflight.
 Never repair it as part of an image deploy.

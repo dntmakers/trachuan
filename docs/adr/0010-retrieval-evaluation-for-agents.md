@@ -97,9 +97,10 @@ model choice already used. Case authoring stays small enough to repeat as the
 corpus grows. The three unaccented legacy cases are scored as written in legacy
 parity. The index plan takes its chunk, lexical and retrieval recipes from the
 experiments this protocol scores. Gates and targets change only with a History
-line. A proven runtime patch does not reset the MRR@8 high-water mark, so it
-cannot hide cumulative rank loss. These metrics measure retrieval and response
-size, not the quality of an agent's final answer or its real token spend.
+line. A patch between pairs admitted to one class does not reset the MRR@8
+high-water mark, so it cannot hide cumulative rank loss. These metrics measure
+retrieval and response size, not the quality of an agent's final answer or its
+real token spend.
 
 Abstention as a target, not a gate, is an accepted trade-off: an agent may
 refuse a flagged response that held the answer, or trust unflagged weak
