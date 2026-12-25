@@ -440,7 +440,7 @@ jobs:
         with:
           path: work/native/cache
           key: native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/queryembed/native.lock') }}
-      - run: echo "GOTOOLCHAIN=go$(awk '$1 == "go" { print $2; exit }' go.mod)" >> "$GITHUB_ENV"
+      - run: echo "GOTOOLCHAIN=go1.27.3" >> "$GITHUB_ENV"
       - run: bash scripts/queryembed-native.sh linux-arm64
       - run: go test -race -tags ort ./apps/queryembed/...
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0

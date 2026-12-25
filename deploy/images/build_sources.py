@@ -168,5 +168,7 @@ def wrong_builder(containerfile, builder):
         recipe = json.loads((ROOT / "internal/embedding/recipes/vi-v2-query.json").read_text())
         wanted = recipe["language"].removeprefix("go ")
     else:
-        wanted = re.search(r"(?m)^go (\S+)$", (ROOT / "go.mod").read_text()).group(1)
+        module = (ROOT / "go.mod").read_text()
+        line = re.search(r"(?m)^toolchain go(\S+)$", module) or re.search(r"(?m)^go (\S+)$", module)
+        wanted = line.group(1)
     return None if builder == wanted else wanted
