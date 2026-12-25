@@ -14,6 +14,8 @@ import (
 
 const parityGate = "free_only_parity"
 
+var errNoParityRequest = codedSentinel{message: "no request to compare", code: CodeEvidence}
+
 type TraceSearcher interface {
 	TraceSearch(context.Context, serve.Request, serve.Caller) (serve.SearchTrace, error)
 }
@@ -35,7 +37,7 @@ type freeRanking struct {
 }
 
 func FreeOnlyParity(ctx context.Context, pool string, cases []build.GoldenCase, two, four ParitySide) (GateResult, error) {
-	equal := samePublicCalibration(two.Public, four.Public)
+	equal, compared := samePublicCalibration(two.Public, four.Public), 0
 	for _, item := range cases {
 		for _, search := range evaluate.ProofFreeRequests(item) {
 			before, err := two.rank(ctx, item, search)
@@ -47,7 +49,11 @@ func FreeOnlyParity(ctx context.Context, pool string, cases []build.GoldenCase, 
 				return GateResult{}, err
 			}
 			equal = equal && reflect.DeepEqual(before, after)
+			compared++
 		}
+	}
+	if compared == 0 {
+		return GateResult{}, errNoParityRequest
 	}
 	if equal {
 		return GateResult{Gate: parityGate, Key: pool, Pass: true}, nil

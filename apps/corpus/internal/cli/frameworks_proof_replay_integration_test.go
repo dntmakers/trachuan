@@ -150,6 +150,19 @@ func (f *pairFixture) stopAtTheServeTimeLimit(t *testing.T, release proof.Replay
 	require.NoError(t, t.Context().Err())
 }
 
+func (f *pairFixture) replayUnused(ctx context.Context, t *testing.T, restored proof.RestoredDatabase, release proof.ReplayRelease) error {
+	t.Helper()
+	open := restored.OpenEngine
+	restored.OpenEngine = func(ctx context.Context) (*serve.Engine, func(), error) {
+		t.Error("a refused copy was opened for scoring")
+		return open(ctx)
+	}
+	return proof.ReplayRestored(ctx, restored, f.env.Table, release, release.LexicalRuntime, func(context.Context, *serve.Engine, proof.ReleaseReplay) error {
+		t.Error("a refused copy was used")
+		return nil
+	})
+}
+
 func (f *pairFixture) refuseOtherBindings(t *testing.T, release proof.ReplayRelease) {
 	t.Helper()
 	require.NoError(t, f.database.Restore(t.Context(), release.Binding.Rel, release.Dump, func(ctx context.Context, restored proof.RestoredDatabase) error {
@@ -168,7 +181,9 @@ func (f *pairFixture) refuseOtherBindings(t *testing.T, release proof.ReplayRele
 				binding.RecipeHashes[step] = hash
 			}
 			change(&binding)
-			require.Equal(t, proof.CodeBinding, proof.Code(proof.CheckRestoredRelease(ctx, restored.Conn, f.env.Table, binding)), name)
+			changed := release
+			changed.Binding = binding
+			require.Equal(t, proof.CodeBinding, proof.Code(f.replayUnused(ctx, t, restored, changed)), name)
 		}
 		cancelled, cancel := context.WithCancel(ctx)
 		cancel()
@@ -193,7 +208,7 @@ func (f *pairFixture) refuseChangedCopies(t *testing.T, release proof.ReplayRele
 				if _, err := restored.Conn.Exec(ctx, tc.statement); err != nil {
 					return err
 				}
-				checked = proof.CheckRestoredRelease(ctx, restored.Conn, f.env.Table, release.Binding)
+				checked = f.replayUnused(ctx, t, restored, release)
 				return stop
 			})
 			require.ErrorIs(t, err, stop)

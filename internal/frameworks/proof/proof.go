@@ -87,6 +87,7 @@ func ImplementationFiles() []string {
 		"internal/frameworks/proof/vector_rows.go",
 		"internal/frameworks/serve/proof_vector.go",
 		"internal/frameworks/serve/trace.go",
+		"internal/frameworks/serve/trace_outcome.go",
 		"internal/frameworks/serve/trace_parity.go",
 		"internal/frameworks/serve/trace_rules.go",
 		"internal/frameworks/serve/trace_types.go",
