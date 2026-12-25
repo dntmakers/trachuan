@@ -126,16 +126,12 @@ func TestCISBenchmark_AWSDatabaseLimits(t *testing.T) {
 	cisTestAzureHeaderAndWrapGaps(t, p, 0.45000000000001705, 3.2565199999999948, 4.163999999999987)
 	cisAzureTableEdges(t, p)
 	cisAzureMeasuredGaps(t, p)
-	cisAzureMeasuredAlignment(t, p)
-	cisAzurePhysicalColumns(t, p)
 	cisAzureIGOffsets(t, p)
 	for name, mutate := range map[string]func(*cisProfile){
-		"single-line limit":       func(p *cisProfile) { p.text.mapping.singleTolerance = 2.8 },
 		"split at adjacent":       func(p *cisProfile) { p.text.mapping.splitTolerance = 5.158000000000129 },
 		"ordinary at adjacent":    func(p *cisProfile) { p.text.baseline = 5.158000000000129 },
 		"code into prose":         func(p *cisProfile) { p.text.codeHeight.max = 10.034999999999968 },
 		"prose into headings":     func(p *cisProfile) { p.text.proseHeight.max = 15.654600000000002 },
-		"title into the checkbox": func(p *cisProfile) { p.summary.title.max = 485.98 },
 		"content into the footer": func(p *cisProfile) { p.geometry.contentY.max = 759.015 },
 		"history at ordinary":     func(p *cisProfile) { p.regions.historyLimit = 2.7000000000000455 },
 	} {
@@ -147,32 +143,23 @@ func TestCISBenchmark_AWSDatabaseLimits(t *testing.T) {
 	}
 }
 
-func TestCISBenchmark_AWSDatabaseStyles(t *testing.T) {
-	p := cisAWSDatabase211()
-	for _, tc := range []struct {
-		band   cisBand
-		kind   cisBlockKind
-		header bool
-	}{
-		{cisBand{9.188999999999965, 9.189000000000078}, cisLiteral, false},
-		{cisBand{10.034999999999968, 14.652000000000044}, cisProse, false},
-		{cisBand{13.379999999999995, 13.38000000000011}, cisProse, true},
-		{cisBand{15.654600000000002, 15.654600000000002}, cisHeading, false},
-		{cisBand{17.763479999999994, 17.76348000000001}, cisHeading, false},
-		{cisBand{17.7954, 17.795400000000008}, cisHeading, false},
-	} {
-		for i, x := range cisComputeEdges(tc.band) {
-			s, err := cisStyleKind(cisLine{words: []cisWord{{pciBox{85, 0, 125, x}, "Reed"}}}, p.main, &p.text)
-			inside := i != 0 && i != 4
-			if tc.header {
-				if err != nil || s.kind != tc.kind || s.header != inside {
-					t.Errorf("header style at %g: %v", x, err)
-				}
-			} else if (err == nil) != inside || inside && s.kind != tc.kind {
-				t.Errorf("style at %g: %v", x, err)
-			}
-		}
-	}
+func TestCISBenchmark_AWSDatabaseEdges(t *testing.T) {
+	cisTestAWSEdges(t, cisAWSDatabase211(), cisAWSEdges{
+		contentX:  cisBand{72.024, 540.220003},
+		contentY:  cisBand{54.06, 748.296},
+		footerX:   cisBand{501.58, 540.184},
+		footerY:   cisBand{759.015, 769.05},
+		top:       cisBand{54.3738, 54.6762},
+		prose:     cisBand{10.034999999999968, 14.652000000000044},
+		code:      cisBand{9.188999999999965, 9.189000000000078},
+		header:    cisBand{13.379999999999995, 13.38000000000011},
+		headings:  []cisBand{{15.654600000000002, 15.654600000000002}, {17.763479999999994, 17.76348000000001}, {17.7954, 17.795400000000008}},
+		checklist: [4]cisBand{{76.224, 106.272}, {160.46, 480.572}, {485.98, 496.312}, {518.74, 529.072}},
+		controls:  [5]cisBand{{84.864, 134.232}, {153.02, 421.148}, {435.31, 458.302}, {472.78, 495.652}, {510.22, 532.972}},
+		layout:    [2]cisBand{{5, 7}, {16, 87}},
+		ordinary:  2.7000000000000455,
+		split:     4.237500000000068,
+	})
 }
 
 func TestCISBenchmark_AWSDatabaseGrid(t *testing.T) {

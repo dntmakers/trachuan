@@ -53,17 +53,11 @@ height on one line; the exact label widths and left edge 72.024 decide a label.
 The paragraph gap is 4.163999999999987, the largest gap inside one block; every
 gap near it is a line wrap.
 
-Some fields hold a bold line that stands alone without a number. It has the
-height of body text and labels, 13.38, so it is prose and not a
-[subhead](frameworks-cis-profile-pins.md#subheads-inside-a-field). The word
-boxes carry no font weight. Such a line keeps its place and its own line in the
-field.
-
-Where the reader puts the wrapped lines of one paragraph in two blocks, the
-shared
-[paragraph rule](frameworks-cis-benchmarks-fields.md#prose-commands-and-tables)
-starts a new paragraph at the second block. The body then differs from the page
-by one paragraph break; no text is lost or reordered.
+Some fields hold short bold lines of their own at the body-text height, 13.38.
+Labels have that height too, so only the left edge, the exact width and the
+final colon tell them apart. None of these lines is a label or a
+[subhead](frameworks-cis-profile-pins.md#subheads-inside-a-field). Keep them as
+prose under the shared rule, each on its own line in its place in the field.
 
 Small literals have heights in [9.188999999999965, 9.189000000000078] and a
 5.4-point pitch. They use origins 1 and 2 of the shared grid:
