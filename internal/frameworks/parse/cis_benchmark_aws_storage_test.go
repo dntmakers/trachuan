@@ -79,10 +79,16 @@ func TestCISBenchmark_AWSStorageSubhead(t *testing.T) {
 			t.Errorf("%s: %v", tc.name, err)
 		}
 	}
-	for name, heads := range map[string][]cisFieldSubhead{"no pin": nil, "edition pin": cisAWSStorage101().text.subheads} {
-		p.text.subheads = heads
-		if nodes, err := cisBenchmarkPagesResolved(in, cisAWSStorage101SHA, p); err == nil || nodes != nil {
-			t.Errorf("%s: accepted an unpinned subhead: %v", name, err)
+	for _, tc := range []struct {
+		name, fails string
+		heads       []cisFieldSubhead
+	}{
+		{"no pin", "ambiguous benchmark line style", nil},
+		{"edition pin", "ambiguous benchmark line style", cisAWSStorage101().text.subheads},
+	} {
+		p.text.subheads = tc.heads
+		if nodes, err := cisBenchmarkPagesResolved(in, cisAWSStorage101SHA, p); err == nil || nodes != nil || err.Error() != tc.fails {
+			t.Errorf("%s: %v", tc.name, err)
 		}
 	}
 }

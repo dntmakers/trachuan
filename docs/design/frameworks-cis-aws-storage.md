@@ -108,8 +108,7 @@ Before the binding merges, require privately:
   absent label, the subhead and every excluded line;
 - byte-identical replay of every edition bound earlier.
 
-The pinned values are provisional until that review passes. Test with invented
-pages only: several omission combinations and one changed label in each, the
-subhead with its owner, field, box, word hash and neighbor changed, a label at
-the end of a page with and without content after it, every bound and the first
-excluded value on each side.
+Test with invented pages only: several omission combinations and one changed
+label in each, the subhead with its owner, field, box, word hash and neighbor
+changed, a label at the end of a page with and without content after it, every
+bound and the first excluded value on each side.

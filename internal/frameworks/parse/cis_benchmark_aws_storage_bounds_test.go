@@ -95,7 +95,22 @@ func TestCISBenchmark_AWSStorageProfile(t *testing.T) {
 		t.Error("wrong edition settings")
 	}
 	if p.pins() != (cisPins{fieldPresence: true, fieldSubhead: true}) || len(f.subheads) != 1 {
-		t.Error("wrong pins")
+		t.Fatal("wrong pins")
+	}
+	if p.gridSHA != "aa05019b6f5c93d9aa583d1dc6af47c9cef3c00dba58ae5fe133d45178bc1c41" || f.fieldSHA != "26edb3c6082cc44e96433571163d1775c3bc3234c7ca877bb2368e80463e6bb5" {
+		t.Error("wrong inventory hashes")
+	}
+	if f.subheads[0] != (cisFieldSubhead{
+		owner: 26, field: 4,
+		page: 82, layout: 23, block: 10,
+		before: 1, after: 0,
+		box:      pciBox{72.024, 421.5238, 437.51328, 437.1784},
+		words:    7,
+		wordSHA:  "2740bbef8bd23ab73167b0c12d547b6b18ff9451e414a992bb4a6d01bb309d5c",
+		previous: cisSubheadNeighbor{layout: 21, block: 9, index: 0, box: pciBox{72.024, 393.83, 106.644, 407.21}, kind: cisLabel},
+		next:     cisSubheadNeighbor{layout: 24, block: 11, index: 0, box: pciBox{93.384, 447.73, 520.954, 461.11}, kind: cisProse},
+	}) {
+		t.Error("wrong subhead entry")
 	}
 	if g.width != 612 || g.height != 792 || r.pages != 185 || r.contents != 3 || r.overview != 6 || r.intro != [4]int{10, 11, 14, 15} || r.main != 16 || r.summary != 168 || r.appendices != [8]int{172, 173, 175, 177, 178, 179, 181, 183} || r.history != 185 {
 		t.Error("wrong region boundaries")
@@ -116,6 +131,10 @@ func TestCISBenchmark_AWSStorageProfile(t *testing.T) {
 		}
 		*limit = old
 	}
+}
+
+func TestCISBenchmark_AWSStorageBindingIdentity(t *testing.T) {
+	cisCheckBindingIdentity(t, "cisbenchawsstorage-v1-0-1-pdf", "cisbenchawsstorage", "v1.0.1", cisAWSStorage101SHA, cisAWSStorage101())
 }
 
 func TestCISBenchmark_AWSStorageGrid(t *testing.T) {
