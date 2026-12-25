@@ -258,10 +258,10 @@ prevent a gain from cancelling a loss.
 
 Require both paired gates per set, both positive modes and no filter loss on the
 candidate. Fail `paired_rank`, `paired_abstention` or `filter`. Run
-[retention](../../internal/frameworks/evaluate/invariant_four.go) with the
-actual grants on each unmutated candidate. Record target, mode, caller and rank
-in `run/retention.jsonl`. Require the full invariant roster and fail errors or
-lost free hits (`retention`).
+[retention](../../internal/frameworks/evaluate/retention.go) with the actual
+grants on each unmutated candidate. Record target, mode, caller and rank in
+`run/retention.jsonl`. Require the full invariant roster and fail errors or lost
+free hits (`retention`).
 
 ## Aggregate verdict
 
