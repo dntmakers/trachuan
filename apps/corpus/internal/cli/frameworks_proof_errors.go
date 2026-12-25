@@ -8,7 +8,6 @@ import (
 	"slices"
 	"sync"
 
-	"danny.vn/trachuan/apps/corpus/internal/proofdb"
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/evaluate"
@@ -18,10 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var (
-	errProofTimedOut = errors.New("proof operation timed out")
-	errProofMutation = errors.New("proof mutation failed")
-)
+var errProofMutation = errors.New("proof mutation failed")
 
 func codedProofFailure(ctx context.Context, code string, err error) error {
 	if err == nil {
@@ -30,29 +26,23 @@ func codedProofFailure(ctx context.Context, code string, err error) error {
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return errors.Join(ctxErr, err)
 	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return timedOutProofFailure(code, err)
-	}
-	var static *build.StaticEvaluationError
-	if errors.As(err, &static) {
+	if staticProofFailure(err) {
 		return proof.WithCode(proof.CodeBuild, err)
 	}
-	var coded build.ProofCoded
-	if errors.As(err, &coded) {
-		return err
-	}
-	return proof.WithCode(code, err)
+	return proof.StepFailure(code, err)
 }
 
-func timedOutProofFailure(code string, err error) error {
-	if known := proof.Code(err); known != proof.CodeCancelled {
-		code = known
+func staticProofFailure(err error) bool {
+	switch e := err.(type) {
+	case *build.StaticEvaluationError:
+		return true
+	case interface{ Unwrap() []error }:
+		causes := e.Unwrap()
+		return len(causes) != 0 && !slices.ContainsFunc(causes, func(cause error) bool { return !staticProofFailure(cause) })
+	case interface{ Unwrap() error }:
+		return staticProofFailure(e.Unwrap())
 	}
-	timedOut := proof.WithCode(code, errProofTimedOut)
-	if errors.Is(err, proofdb.ErrCleanup) {
-		return errors.Join(timedOut, proofdb.ErrCleanup)
-	}
-	return timedOut
+	return false
 }
 
 type proofFailures struct {

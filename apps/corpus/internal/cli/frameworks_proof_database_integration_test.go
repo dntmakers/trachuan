@@ -128,6 +128,30 @@ func TestProofDatabase_CallbackFailuresLeaveNothing(t *testing.T) {
 	f.requireClean(t)
 }
 
+func TestProofDatabase_OpenCalibrationFailureIsCoded(t *testing.T) {
+	f := newProofRoundTrip(t)
+	f.database.dumpTool = func(context.Context, lawbuild.Config, string, string) error { return nil }
+	var opened error
+	err := f.database.Build(t.Context(), f.databaseRequest(t), func(ctx context.Context, conn *pgx.Conn) error {
+		_, _, opened = f.database.OpenCalibration(ctx, conn)
+		return nil
+	})
+	require.ErrorIs(t, opened, serve.ErrUnavailable)
+	require.Equal(t, proof.CodeBuild, proof.Code(opened))
+	require.ErrorIs(t, err, serve.ErrUnavailable)
+	require.Equal(t, proof.CodeBuild, proof.Code(err))
+
+	ctx, cancel := context.WithCancel(t.Context())
+	err = f.database.Build(ctx, f.databaseRequest(t), func(ctx context.Context, conn *pgx.Conn) error {
+		cancel()
+		_, _, opened = f.database.OpenCalibration(ctx, conn)
+		return opened
+	})
+	require.Equal(t, proof.CodeCancelled, proof.Code(opened))
+	require.Equal(t, proof.CodeCancelled, proof.Code(err))
+	f.requireClean(t)
+}
+
 func TestProofDatabase_ChangedDumpFailsRestore(t *testing.T) {
 	f := newProofRoundTrip(t)
 	f.build(t)

@@ -22,6 +22,13 @@ Report `cancelled` only when the caller's context is done. A tool or query that
 reaches its own time limit takes the code of its step. A dump file with unsafe
 permissions or links is `unsafe_path`; one whose bytes changed is `restore`.
 
+A step gives its code to a failure that has none and to one that resolves only
+to `build` or `internal`. A failed static evaluation check stays `build`.
+
+Before a proof database is journaled, an unreachable cluster is `runtime`, an
+invalid cluster identity `binding` and a journal failure `io`. Once journaled,
+an unknown database state is `cleanup`, joined with any cancellation.
+
 ## Errors with several codes
 
 `cleanup`, `cancelled` and `unsafe_path` anywhere in an error survive every
