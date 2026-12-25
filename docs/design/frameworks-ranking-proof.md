@@ -258,10 +258,10 @@ Local rows reuse the paired scoring functions over both sides' frozen CSVs,
 verified cases and counts. In every row store kind, ordered release IDs, recipe,
 dump, CSV and report digests for both sides, both quality verdicts, the
 `previous_diff` structure,
-[paired abstention](frameworks-evaluation.md#proposed-paired-abstention-check)
-evidence, membership, label, target and question changes by ID, pass and fixed
-reason. Enforce the shared-ID question check before scoring. Separate rows
-prevent a gain from cancelling a loss.
+[paired abstention](frameworks-evaluation.md#paired-abstention-check) evidence,
+membership, label, target and question changes by ID, pass and fixed reason.
+Enforce the shared-ID question check before scoring. Separate rows prevent a
+gain from cancelling a loss.
 
 Require both paired gates per set, both positive modes and no filter loss on the
 candidate. Fail `paired_rank`, `paired_abstention` or `filter`. Run

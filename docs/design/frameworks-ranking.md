@@ -198,7 +198,7 @@ service. Keep cancellation and the
    set. Require each comparison to pass separately. Never replace the signed
    predecessor. Same-pool comparisons with recipe 2 isolate recipe effects.
 5. Require
-   [paired balanced accuracy](frameworks-evaluation.md#proposed-paired-abstention-check).
+   [paired balanced accuracy](frameworks-evaluation.md#paired-abstention-check).
    In each pool and mode require every accepted free target hit at eight by the
    free-only caller to hit at eight for full access and every mixed caller in
    the [invariant suite](frameworks-evaluation.md#release-invariant-check).
