@@ -111,7 +111,9 @@ Top level: `release`, `abstain`, `reason`, `message`, `frameworks`, `hits`,
 `gaps`, `next_cursor`, `access_set_version` and `access_unavailable` when set.
 `frameworks` is keyed by version handle: `code`, `version`, `name`, `publisher`,
 `access` (`free`/`licensed`), `readable`, and `lineage` (`supersedes`, `amends`)
-as version handles.
+as version handles. `reason` is `no_hits` (an empty list) or `low_confidence`
+(the hits are kept); a framework abstention has no `message`, so a caller words
+it from `reason`.
 
 **Ranking.** The frameworks retrieval recipe has the law recipe's structure
 ([retrieval recipe](retrieval-recipe.md)): two arms, one reciprocal-rank fusion
@@ -180,29 +182,8 @@ pages and continuation parts.
 
 ## Read
 
-Input: `corpus`, `release`, `items`. An item is `{handle}` (version or control)
-or `{next}`. Item errors as in law [read](mcp-results.md#read): `invalid_item`,
-`invalid_handle`, `not_found`, `release_expired`, `invalid_next`,
-`unit_too_large`; they do not fail the call. `not_found` means the handle names
-no control in the release, which is public.
-
-An item emits a fixed sequence of units:
-
-1. **Head**: the public fields (`handle`, `citation`, `kind`, `path`, `title`,
-   `status`, `lineage`, `access`, `text_withheld`), for every caller.
-2. For a readable control only: `title_original`, then each body paragraph in
-   order (a paragraph is a nonempty line of the stored body, without its line
-   break), then notes, then tables, one unit each; split field `text`.
-3. **Mappings**: edge units as in [mappings](#mappings), in that order; split
-   field `evidence` when present, otherwise the unit is atomic.
-4. **Outline**: one unit per child control, `{citation, kind, title}`, ours
-   only; atomic.
-
-A version item emits its version entry as the head, then its outline. Caps, part
-size, the cut rule, `part`/`parts`, `not_read`, `next` and `complete` are the
-law rules. `next` binds the release, the item, its mode, `access_set_version`
-and the next unit or part. For an unreadable control the sequence contains only
-units built from public fields, so its boundaries do not depend on text.
+[Read results](frameworks-results-read.md) owns the input, the unit sequence,
+the head fields and the outline of an edition.
 
 ## Mappings
 
@@ -229,11 +210,14 @@ cut. Framework `read` emits the full permitted value in split units.
 
 `corpus_status` with `corpus: "frameworks"`: `release`, `access_set_version`,
 `retrieval_recipe_status` (`placeholder` or `measured`, also on `quality_gaps`),
-and `versions`, keyed by version handle, each with `access`, `readable`,
-`controls`, `edges_resolved`, `edges_unresolved` (edges whose `from` end is in
-that version, so each edge counts once) and `lineage`. A readable version adds
-`sources`: text source and completeness per source file. Totals are sums over
-these fields. No chunk, token, vocabulary or byte count is reported.
+and `versions`, keyed by version handle, each with `name`, `publisher`,
+`released` (omitted when the registry has no date, stored as `-infinity`),
+`position` (1 is the [newest](#handles-and-identity) version of its framework in
+the release), `access`, `readable`, `controls`, `edges_resolved`,
+`edges_unresolved` (edges whose `from` end is in that version, so each edge
+counts once) and `lineage`. A readable version adds `sources`: text source and
+completeness per source file. Totals are sums over these fields. No chunk,
+token, vocabulary or byte count is reported.
 
 `quality_gaps` with `corpus: "frameworks"`, optional `versions[]` and `kind`. A
 gap's identity is its key (`kind`, version handle, subject citation or business
@@ -250,6 +234,10 @@ Errors are the law set with fixed messages: `invalid_request`, `invalid_handle`,
 `not_found` (read items), `release_expired`, `cursor_expired`, `invalid_next`,
 `unit_too_large`, `rate_limited` and `unavailable` (authentication or release
 failures). None of them depends on text or on whether a licensed body exists.
+The one exception is the read item error
+[`text_unavailable`](frameworks-text-blocks.md#record), which only a caller who
+may read the text can get. A reduced caller gets its ordinary reduced answer for
+the same control, byte for byte, because its read never touches the row.
 
 ## Continuations
 
@@ -276,14 +264,15 @@ law: a different release gives `release_expired`, and a different
 Routes answer `Cache-Control: no-store` and are excluded from the Nitro and CDN
 public caches. They use the objects above.
 
-| Route                                      | Body                                  |
-| ------------------------------------------ | ------------------------------------- |
-| `GET /api/v1/frameworks`                   | `corpus_status` for frameworks        |
-| `GET /api/v1/frameworks/versions/{handle}` | read of a version handle              |
-| `GET /api/v1/frameworks/controls/{handle}` | read of a control handle              |
-| `POST /api/v1/frameworks/search`           | search; CSRF as other POST routes     |
-| `GET /api/v1/frameworks/mappings`          | `mappings`, input as query parameters |
-| `GET /api/v1/frameworks/gaps`              | `quality_gaps`                        |
+| Route                                              | Body                                                                      |
+| -------------------------------------------------- | ------------------------------------------------------------------------- |
+| `GET /api/v1/frameworks`                           | `corpus_status` for frameworks                                            |
+| `GET /api/v1/frameworks/versions/{handle}`         | read of a version handle                                                  |
+| `GET /api/v1/frameworks/versions/{handle}/outline` | [outline of an edition](frameworks-results-read.md#outline-of-an-edition) |
+| `GET /api/v1/frameworks/controls/{handle}`         | read of a control handle                                                  |
+| `POST /api/v1/frameworks/search`                   | search; CSRF as other POST routes                                         |
+| `GET /api/v1/frameworks/mappings`                  | `mappings`, input as query parameters                                     |
+| `GET /api/v1/frameworks/gaps`                      | `quality_gaps`                                                            |
 
 `{handle}` is one path segment. The router decodes the segment once; the result
 must be a canonical handle of the route's kind, or the request is
