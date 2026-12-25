@@ -128,7 +128,7 @@ func fixtureQueryOpener(ctx context.Context, conn *pgx.Conn, key []byte, query r
 		return nil, nil, err
 	}
 	engine, err := OpenWithFailureCauses(ctx, func(ctx context.Context) (Engine, error) {
-		return serve.Open(ctx, pool, query, serve.Options{ParserTable: parse.Default(), CursorKey: key})
+		return serve.Open(ctx, pool, query, serve.Options{Pair: serve.PinWriter(testfixture.EmbeddedRegistry()), ParserTable: parse.Default(), CursorKey: key})
 	})
 	if err != nil {
 		pool.Close()

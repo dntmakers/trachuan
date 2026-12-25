@@ -19,6 +19,7 @@ import (
 
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/serve"
+	"danny.vn/trachuan/internal/frameworks/testfixture"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -163,7 +164,7 @@ func frameworksRestoredSources(t *testing.T, pool *pgxpool.Pool, client *embeddi
 		t.Fatal(err)
 	}
 	query := embedding.QueryRecipe1()
-	engine, err := serve.Open(t.Context(), pool, embedding.Query{Client: client, RecipeHash: query.Hash(), ExpectedRecipe: &query}, serve.Options{ParserTable: parse.Default(), CursorKey: []byte(strings.Repeat("k", 32))})
+	engine, err := serve.Open(t.Context(), pool, embedding.Query{Client: client, RecipeHash: query.Hash(), ExpectedRecipe: &query}, serve.Options{Pair: serve.PinService(testfixture.EmbeddedRegistry()), ParserTable: parse.Default(), CursorKey: []byte(strings.Repeat("k", 32))})
 	if err != nil {
 		t.Fatalf("open restored frameworks engine: %v", err)
 	}

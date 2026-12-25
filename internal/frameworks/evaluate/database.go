@@ -88,6 +88,9 @@ func verifyRestoredVersion(ctx context.Context, conn *pgx.Conn, req EvaluationRe
 	if errors.Is(err, releaserow.ErrIndex) {
 		return 0, fmt.Errorf("restored retrieval recipe mismatch")
 	}
+	if errors.Is(err, releaserow.ErrPair) {
+		return 0, fmt.Errorf("restored embedding pair is not listed")
+	}
 	if err != nil {
 		return 0, hide("verify restored release", err)
 	}

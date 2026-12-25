@@ -136,7 +136,7 @@ func buildFixtureWithCases(t *testing.T, changed, extended, calibrated bool, add
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
-	engine, err := Open(context.WithValue(ctx, openingTraceKey{}, true), pool, syntheticQuery{}, Options{ParserTable: parse.Default(), CursorKey: []byte(strings.Repeat("s", 32))})
+	engine, err := Open(context.WithValue(ctx, openingTraceKey{}, true), pool, syntheticQuery{}, Options{Pair: writerPin(), ParserTable: parse.Default(), CursorKey: []byte(strings.Repeat("s", 32))})
 	require.NoError(t, err)
 	trace.assertProjection(t, nil)
 	trace.reset()

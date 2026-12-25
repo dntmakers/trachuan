@@ -46,6 +46,10 @@ func openFrameworkCalibration(ctx context.Context, conn *pgx.Conn, table parse.T
 }
 
 func openFrameworkCalibrationWithQuery(ctx context.Context, conn *pgx.Conn, table parse.Table, query retrieval.Embedder) (build.CalibrationEngine, func(), error) {
+	registry, err := embedding.EmbeddedRegistry()
+	if err != nil {
+		return nil, nil, fmt.Errorf("load embedding registry: %w", err)
+	}
 	config, err := builderurl.PoolConfigFromConn(conn.Config())
 	if err != nil {
 		return nil, nil, fmt.Errorf("configure calibration database: %w", &frameworkEmbedError{cause: err})
@@ -60,7 +64,7 @@ func openFrameworkCalibrationWithQuery(ctx context.Context, conn *pgx.Conn, tabl
 		pool.Close()
 		return nil, nil, fmt.Errorf("create calibration cursor key: %w", &frameworkEmbedError{cause: err})
 	}
-	engine, err := serve.Open(ctx, pool, query, serve.Options{CursorKey: key, ParserTable: table})
+	engine, err := serve.Open(ctx, pool, query, serve.Options{CursorKey: key, ParserTable: table, Pair: serve.PinWriter(registry)})
 	if err != nil {
 		pool.Close()
 		return nil, nil, fmt.Errorf("open calibration engine: %w", &frameworkEmbedError{cause: err})

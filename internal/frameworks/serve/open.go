@@ -19,14 +19,14 @@ func Open(ctx context.Context, db *pgxpool.Pool, embedder retrieval.Embedder, op
 }
 
 func openWithPartitionLimit(ctx context.Context, db *pgxpool.Pool, embedder retrieval.Embedder, options Options, limit int64) (*Engine, error) {
-	if options.ParserTable == nil || db == nil || embedder == nil || len(options.CursorKey) < 32 || limit <= 0 || limit > partitionMemoryLimit {
+	if options.Pair.registry == nil || options.ParserTable == nil || db == nil || embedder == nil || len(options.CursorKey) < 32 || limit <= 0 || limit > partitionMemoryLimit {
 		return nil, ErrUnavailable
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	e := &Engine{db: db, embedder: embedder, key: append([]byte(nil), options.CursorKey...), partitionLimit: limit}
-	row, err := releaserow.Read(ctx, db, options.ParserTable, releaserow.Recipes)
-	if err != nil {
+	row, err := releaserow.ReadListed(ctx, db, options.ParserTable, releaserow.Recipes, options.Pair.registry)
+	if err != nil || !options.Pair.accepts(row.Pair()) {
 		return nil, ErrUnavailable
 	}
 	if schema.CheckSchema(ctx, db, row.SchemaVersion) != nil {
