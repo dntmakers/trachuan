@@ -8,8 +8,9 @@ For each bound edition apply the ordered field list in its profile. Match the
 whole trimmed line including the colon in the measured field-label band and
 style, outside code, tables and list continuations. A page break leaves the
 field open. A new verified heading or the summary opener closes the node. Each
-present label occurs once and has a nonempty value. Reject missing required
-labels, empty values, reordering and unexplained labels.
+present label occurs once and has a nonempty value. Reject empty values,
+reordering and unexplained labels. Reject a missing required label unless the
+edition's [field-presence pin](#field-presence-pin) covers it.
 
 | Label                     | GCP v5.0.1 | AWS v7.1.0 |
 | ------------------------- | ---------- | ---------- |
@@ -25,7 +26,55 @@ labels, empty values, reordering and unexplained labels.
 | `CIS Controls:`           | Required   | Required   |
 
 See [Azure field order](frameworks-cis-azure.md#field-order) for one verified
-omission.
+omission and [Azure Database](frameworks-cis-azure-database.md#field-omission)
+for another. Both keep their own rules.
+
+### Field-presence pin
+
+Use this [pin](frameworks-cis-profile-pins.md) for an edition in which at least
+one recommendation omits a label that the shared list requires. AWS Compute
+v2.0.1, AWS Database v2.1.1 and AWS Storage v1.0.1 each have their own pin. Do
+not make the labels optional: a label lost by the reader would then pass as an
+omission. Do not list the omissions in a design note: a hash covers every node,
+and a list covers only the entries someone wrote down.
+
+The pin is one lower-case SHA-256. Hash the emitted nodes in ordinal order,
+without separators. Encode each node as two unsigned big-endian 32-bit integers:
+its zero-based ordinal, then its field mask. Bit `i` of the mask, counted from
+the least significant, is set when the label at zero-based position `i` of the
+ordered list above is present, so `Profile Applicability:` is bit 0 and
+`CIS Controls:` is bit 9. All other bits are zero. A section has mask 0. The
+hash holds no label, citation, title, page or text. Someone who already knows an
+edition's structure could test a complete guess against it, as with the
+[literal inventory](frameworks-cis-grids.md#structural-inventory).
+
+With a pin:
+
+1. Accept a recommendation whose labels are a subsequence of the ordered list,
+   each at most once and each with a nonempty value. Require
+   `Profile Applicability:` first, `CIS Controls:` last with its complete table,
+   and at least one label between them.
+2. Record the mask from the labels that own lines. Never infer an omission from
+   an error, an empty value or unowned text.
+3. After the checklist and the main walk agree on every node, compute the hash
+   and compare it with the pin. A difference fails the whole parse with the
+   generic error. Return no node and do not name the recommendation.
+
+The mask also covers the optional labels, so a lost `Impact:` fails too. Without
+a pin the table above applies unchanged. A profile may not combine this pin with
+the Azure Foundations or Azure Database omission. Reject a pin that is not 64
+lower-case hexadecimal characters before reading any page.
+
+Keep the readable list privately as `field-presence.json` with the
+[baseline](frameworks-cis-benchmarks-profile.md#binding-and-measurements): each
+citation, ordinal, present labels and review result. Private acceptance derives
+the hash from that list and requires the same value as the pin. The build never
+reads the list.
+
+Test with invented pages: an accepted omission; the same page without a pin; a
+label removed, added, moved to the adjacent recommendation, repeated, reordered
+or empty; a missing first or last label; an ordinal shift; a pin from another
+edition; a malformed pin; and no publisher text in any error.
 
 Store the original heading without number or assessment suffix in private
 `title_original`. Validate the ordered profile bullets (`Level 1` or `Level 2`)
@@ -36,9 +85,9 @@ status remains `active`.
 
 The UTF-8 `body` template below uses LF. Each placeholder stands for the
 complete value without leading or trailing blank lines. Profiles use one `•`,
-one space and the printed value per line. Omit an absent optional block
-completely. Join consecutive retained blocks with exactly two LF bytes. Each
-label and its value have one intervening LF. No initial or final LF,
+one space and the printed value per line. Omit an absent optional or pinned
+block completely. Join consecutive retained blocks with exactly two LF bytes.
+Each label and its value have one intervening LF. No initial or final LF,
 placeholders or empty fields survive.
 
 ```text
@@ -120,6 +169,10 @@ prompts or the name of the containing field.
 
 Follow the [Controls row rules](frameworks-cis-controls-rows.md) for split
 baselines and IG marks.
+
+Keep a pinned
+[subhead inside a field](frameworks-cis-profile-pins.md#subheads-inside-a-field)
+as its own paragraph.
 
 Join adjacent blocks of different types with two LF bytes. The
 [chunker](frameworks-build.md#steps) splits the resulting body for retrieval

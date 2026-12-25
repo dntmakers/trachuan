@@ -7,12 +7,13 @@ and
 
 ## Page-local row boundaries
 
-Use this scan for GCP Foundation v5.0.1, AWS Foundations v7.1.0 and each edition
-whose profile explicitly selects it for the checklist and Controls tables.
-Starts and wraps share a left edge. Require a complete header on each page.
-Reject rows split across pages. Scan title lines for checklists and Control
-lines for Controls. Measure disjoint wrap and row-start gap bands independently
-for each edition and table.
+Use this scan for GCP Foundation v5.0.1, AWS Foundations v7.1.0, AWS Compute
+v2.0.1, AWS Database v2.1.1, AWS Storage v1.0.1 and each edition whose profile
+explicitly selects it for the checklist and Controls tables. Starts and wraps
+share a left edge. Require a complete header on each page. Reject rows split
+across pages. Scan title lines for checklists and Control lines for Controls.
+Measure disjoint wrap and row-start gap bands independently for each edition and
+table.
 
 The first line starts a row. In one forward pass with one line of lookahead,
 require each vertical gap between successive full boxes to fall in exactly one
@@ -48,6 +49,34 @@ For checklist rows, test equal left edges, wrapped numeric titles, centered IDs,
 marks crossing boundaries, conflicting separators, missing headers, missing
 first IDs, rows split across pages and both edges of each band. Keep the
 inventory checks in the profile and indentation rules for other checklists.
+
+### Separate checklist header bands
+
+Use this [pin](frameworks-cis-profile-pins.md) when a checklist title reaches
+past the left edge of the printed `Yes` header but stays left of the checkbox
+column. AWS Database v2.1.1 needs it. One band per column cannot then hold both
+the header word and the checkbox without overlapping the title band.
+
+The pin is one header band for `Yes` and one for `No`. Set both or neither.
+Without the pin the checkbox bands also hold the header words. With it:
+
+- Use the header bands only for words inside the vertical band of the checklist
+  header. The right header text runs from the left edge of the `Yes` header band
+  to the right edge of the `No` header band; set that right edge to the measured
+  end of the header text, which can pass the word `No`. Reject a header word
+  that fits both the title side and the right side.
+- Use the checkbox bands only for rows. Keep ID, title and both checkbox bands
+  strictly disjoint. Only a header band may overlap the title band.
+- Require each checkbox band inside its header band, and the two header bands
+  disjoint.
+
+Assign every row word to exactly one row band. A title word that reaches a
+checkbox band, or a word between the bands, fails. Keep the header center, row
+partition and mark checks unchanged. Test a title ending inside the `Yes` header
+band, at the title limit and at the next larger value; a checkbox in the header
+band but outside its own; header words outside the header bands; one band set
+alone; header bands that do not contain the checkbox bands; and the same page
+without a pin.
 
 ## Controls alignment
 
@@ -104,9 +133,10 @@ shared alignment check. Measure the limit independently for each edition.
 Preserve the original line once. Never use this limit to join adjacent data
 lines, change a row boundary or relax a cell or header check.
 
-Reject a nonzero single-line limit in GCP, OCI, Azure Compute and Azure Database
-bindings. Test the exact bound and next larger deviation, a displaced word
-within a plausible box, a missing or extra slot, a Version box equally distant
-from two Control lines, an ambiguous split and a crossing row. Reject the same
-over-ordinary-limit geometry in GCP, OCI, Azure Compute and Azure Database, and
-outside the approved Controls data.
+Reject a nonzero single-line limit in GCP, OCI, Azure Compute, Azure Database,
+AWS Compute v2.0.1, AWS Database v2.1.1 and AWS Storage v1.0.1 bindings. Test
+the exact bound and next larger deviation, a displaced word within a plausible
+box, a missing or extra slot, a Version box equally distant from two Control
+lines, an ambiguous split and a crossing row. Reject the same
+over-ordinary-limit geometry in every edition whose binding rejects the limit,
+and outside the approved Controls data.

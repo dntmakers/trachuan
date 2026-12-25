@@ -49,6 +49,10 @@ boxes at, inside and outside each bound. Private acceptance reruns the real
 binding against every page and compares the canonical record hashes. A changed
 band needs a revision and fresh review.
 
+An edition can carry reviewed constants that admit one source shape these rules
+reject. [Profile pins](frameworks-cis-profile-pins.md) owns their common rule,
+the history alignment limit and subheads inside a field.
+
 ## Regions and furniture
 
 On page 1 expect a cover without a page number. On every later page require
@@ -92,6 +96,16 @@ and a title-token comparison.
 [Azure Storage v2.0.1](frameworks-cis-azure-storage.md#heading-ownership) each
 reuse the subhead rule with their own inventory and the title-token comparison.
 Keep the ordinary rules everywhere else.
+
+Compare titles by the title-token setting of the profile. When set, remove the
+citation and the assessment, split both titles at ASCII spaces and line breaks,
+and require the same case-sensitive tokens in the same order for every node.
+Reject any difference, including a hyphen at a wrap; an adjustment needs its own
+reviewed rule. Set it for Azure Compute, Azure Database and Azure Storage, which
+already compare tokens, and for every edition bound after them. Azure AI and ML
+keeps its own title check. GCP, AWS Foundations, OCI and Azure Foundations leave
+the setting off until their next revision. A test over all bindings rejects any
+other binding that leaves it off.
 
 1. For each summary page require the complete header in its measured columns,
    `CIS Benchmark Recommendation` on the left and `Set Correctly` above `Yes`
@@ -177,9 +191,10 @@ before profiling another family.
 Follow
 [private acceptance](frameworks-parsers.md#private-acceptance-before-enabling-a-parser).
 Compare every opening, parent, field boundary, continuation, table and exclusion
-with the rendered source. Verify literal examples line by line. Set
-`expected_controls` only after independent review of all emitted nodes,
-including sections. Never derive it at build time. Save the ordered pre-title
-baseline privately and repeat on parser or extractor changes. Verify `pdf_text`
-and `text_complete` for the selected source and one reviewed paraphrase per
-node. Use invented fixtures in Git.
+with the rendered source. Verify literal examples line by line. Complete the
+independent rendered review of every [pin](frameworks-cis-profile-pins.md) and
+exclusion before the binding merges. Set `expected_controls` only after
+independent review of all emitted nodes, including sections. Never derive it at
+build time. Save the ordered pre-title baseline privately and repeat on parser
+or extractor changes. Verify `pdf_text` and `text_complete` for the selected
+source and one reviewed paraphrase per node. Use invented fixtures in Git.
