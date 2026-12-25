@@ -62,7 +62,7 @@ jobs:
                 apps/agenteval/*|.github/workflows/*) agenteval=true ;;
               esac
               case "$path" in
-                apps/queryembed/*|internal/embedding/*|go.mod|go.sum|Makefile|scripts/queryembed-native.sh|.github/workflows/ci.yml) queryembed=true ;;
+                apps/queryembed/*|internal/embedding/*|internal/exactjson/*|internal/jsonstrict/*|deploy/images/healthcheck/*|go.mod|go.sum|Makefile|scripts/queryembed-native.sh|.github/workflows/ci.yml) queryembed=true ;;
               esac
               case "$path" in
                 apps/web/*|packages/schema/*|.tool-versions|.github/workflows/ci.yml) web=true ;;
@@ -187,6 +187,10 @@ jobs:
       - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/host -p '*_test.py'
       - run: docker run --rm -v "$PWD":/src:ro -w /src -e PYTHONDONTWRITEBYTECODE=1 docker.io/library/oraclelinux:9@sha256:7a825962bb3cd979816008f4fc21629bac78f489ac92786a2aa40d571b411383 python3 -m unittest discover -s deploy/host -p '*_test.py'
         timeout-minutes: 10
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
       - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/images -p '*_test.py'
       - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/github -p '*_test.py'
       - run: bash deploy/github/actionlint.sh
