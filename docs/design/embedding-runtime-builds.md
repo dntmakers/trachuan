@@ -104,7 +104,9 @@ both versions from `writer_pair` in the same reviewed checkout and has no pair
 argument. `make queryembed-run` follows the service pair and may not stand in
 for it.
 
-- **Query.** Set `GOTOOLCHAIN=go<version>` for that process only.
+- **Query.** Set `GOTOOLCHAIN=go<version>` for that process only, with a private
+  `GOTMPDIR` that the script deletes after stopping both services, so `go run`
+  leaves no build directory.
 - **Document.** Require the absolute path of a Python interpreter and run
   `uv run --no-python-downloads --python <path> --frozen --group document` with
   a separate
@@ -119,10 +121,25 @@ for it.
   from both, recompute each hash and require the complete reports to equal the
   writer pair's. The interpreter path, its name, `--version` output and
   `GOTOOLCHAIN` prove nothing.
+- **Owner.** A report counts only if every process listening on its port belongs
+  to the process group that the script started for that service. The script
+  needs `lsof` and `ps` for this and refuses to start without them; a failing or
+  stalled tool is a refusal.
+- **Environment.** Each service gets the operator's environment without the
+  variables that can change its code, packages, interpreter or toolchain:
+  `UV_*`, `PYTHON*`, `PYTORCH_*`, `GO*`, `CGO_*`, `PKG_CONFIG*`, `DYLD_*`,
+  `LD_*`, the virtual environment and Conda markers, the C compiler selectors
+  and header and library paths. Cache, index, TLS, timeout and Go module proxy
+  settings from [uv](https://docs.astral.sh/uv/reference/environment/) and
+  [Go](https://pkg.go.dev/cmd/go#hdr-Environment_variables) stay, as do proxy
+  variables. The query service builds with `GOENV=off`, `GOWORK=off`,
+  `CGO_ENABLED=1` and `CGO_LDFLAGS` naming only the checkout's native libraries,
+  so settings saved with `go env -w` do not apply.
 
 The script refuses a missing or relative path, a path that is not an executable
-file, a port that already answers, an unavailable Go version, a service that
-does not become ready and any difference in either report. On a refusal it stops
-both services it started, exits nonzero and starts no build step. It never falls
-back to `.python-version`, another interpreter, another Go version or a download
-of Python. Advance both writer selections together.
+file, a Python without `os.waitid` (older than 3.13 on macOS), a port that
+already answers, an unavailable Go version, a service that does not become ready
+and any difference in either report. On a refusal it stops both services it
+started, exits nonzero and starts no build step. It never falls back to
+`.python-version`, another interpreter, another Go version or a download of
+Python. Advance both writer selections together.

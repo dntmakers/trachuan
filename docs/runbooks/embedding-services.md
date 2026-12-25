@@ -1,8 +1,8 @@
 # Embedding services on the MacBook
 
 Start the query and document embedders for [corpus runs](corpus-local.md) and
-frameworks builds. Each runs in its own terminal and uses the model bundle in
-`EMBEDDER_MODEL_DIR`.
+frameworks builds. Both use the model bundle in `EMBEDDER_MODEL_DIR`. For
+development, run each `make` target below in its own terminal.
 
 ## Query embedder
 
@@ -27,10 +27,23 @@ make queryembed-native
 make writer-services-run DOCEMBED_PYTHON="$(pyenv root)/versions/3.14.10/bin/python"
 ```
 
-Build only after the script prints `proven:`. It keeps running; Ctrl-C stops
-both services. A `refused:` line names the reason and leaves neither service
-running. Do not end the script with `kill -9`, which leaves the services
-running.
+Build only after the script prints `proven:`. It keeps running in that terminal;
+Ctrl-C stops both services. A `refused:` line names the reason and leaves
+neither service running. A first run may download Python packages, Go modules
+and the writer pair's Go toolchain, and the 900 second limit to become ready
+includes that time.
+
+Do not end the script with `kill -9`, which leaves the services and a
+`trachuan-writer-*` build directory in `$TMPDIR`. To recover, find the services,
+including one that is still loading and does not listen yet:
+
+```sh
+ps -axo pid,pgid,command | grep -E 'trachuan_docembed|queryembed'
+lsof -nP -iTCP:8091 -iTCP:8092 -sTCP:LISTEN
+```
+
+Check that each process is yours, stop its whole group with
+`kill -TERM -- -<pgid>`, then delete the build directory.
 
 ## Model bundle
 

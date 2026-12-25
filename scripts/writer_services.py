@@ -4,10 +4,12 @@ import http.client
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -23,12 +25,20 @@ PORTS = {"query": 8091, "document": 8092}
 READY_SECONDS = 900
 STOP_SECONDS = 15
 REQUEST_SECONDS = 5
+TOOL_SECONDS = 10
 POLL_SECONDS = 0.05
 BODY_LIMIT = 64 * 1024
 SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
 LIBRARIES = {("Darwin", "arm64"): ("darwin-arm64", "libonnxruntime.dylib"),
              ("Linux", "arm64"): ("linux-arm64", "libonnxruntime.so"),
              ("Linux", "aarch64"): ("linux-arm64", "libonnxruntime.so")}
+FILTERED = ("UV_", "PYTHON", "PYTORCH_", "GO", "CGO_", "PKG_CONFIG", "DYLD_", "LD_")
+DROPPED = {"VIRTUAL_ENV", "CONDA_PREFIX", "CONDA_DEFAULT_ENV", "__PYVENV_LAUNCHER__", "CC", "CXX", "AR",
+           "LIBRARY_PATH", "CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH"}
+KEPT = {"UV_CACHE_DIR", "UV_DEFAULT_INDEX", "UV_INDEX", "UV_INDEX_URL", "UV_EXTRA_INDEX_URL", "UV_KEYRING_PROVIDER",
+        "UV_SYSTEM_CERTS", "UV_TLS_CA_STORE", "UV_HTTP_TIMEOUT", "GOCACHE", "GOMODCACHE", "GOPATH", "GOPROXY",
+        "GONOPROXY", "GOPRIVATE", "GOSUMDB", "GONOSUMDB", "GOAUTH"}
+INDEX_CREDENTIAL = re.compile(r"UV_INDEX_[A-Z0-9_]+_(USERNAME|PASSWORD)")
 
 
 class Refusal(Exception):
@@ -81,6 +91,23 @@ def environment_directory(root, python):
     return Path.home() / ".local/share/trachuan/docembed" / checkout / ("python-" + python)
 
 
+def child_environment(parent, own):
+    environment = {}
+    for name, value in parent.items():
+        dropped = name in DROPPED or name.startswith(FILTERED)
+        if not dropped or name in KEPT or INDEX_CREDENTIAL.fullmatch(name):
+            environment[name] = value
+    return {**environment, **own}
+
+
+def require_host():
+    if not hasattr(os, "waitid"):
+        raise Refusal("this Python needs os.waitid; on macOS use Python 3.13 or newer")
+    for tool in ("lsof", "ps"):
+        if not shutil.which(tool):
+            raise Refusal(tool + " is not on PATH")
+
+
 def interpreter(path):
     if not os.path.isabs(path) or not os.path.isfile(path) or not os.access(path, os.X_OK):
         raise Refusal("--python must be the absolute path of an executable file")
@@ -98,7 +125,8 @@ class Service:
     def start(self):
         try:
             self.process = subprocess.Popen(self.command, cwd=self.directory, stdin=subprocess.DEVNULL,
-                                            env={**os.environ, **self.environment}, start_new_session=True)
+                                            env=child_environment(os.environ, self.environment),
+                                            start_new_session=True)
         except OSError:
             raise Refusal("cannot run " + self.command[0]) from None
 
@@ -108,7 +136,7 @@ class Service:
             raise Refusal("the %s service exited (%s, status %d)" % (self.side, self.label, ended.si_status))
 
 
-def services(root, python, model):
+def services(root, python, model, scratch):
     try:
         writer = checkout_registry(root).writer
     except (OSError, RegistryError):
@@ -130,8 +158,8 @@ def services(root, python, model):
         ["go", "run", "-tags", "ort", "./apps/queryembed/cmd/queryembed", "--model-dir", model,
          "--ort-lib", str(native / library), "--listen", "127.0.0.1:%d" % PORTS["query"]],
         root,
-        {"GOTOOLCHAIN": "go" + go_version,
-         "CGO_LDFLAGS": ("-L%s %s" % (native, os.environ.get("CGO_LDFLAGS", ""))).strip()})
+        {"GOTOOLCHAIN": "go" + go_version, "GOENV": "off", "GOWORK": "off", "GOTMPDIR": scratch,
+         "CGO_ENABLED": "1", "CGO_LDFLAGS": "-L%s" % native})
     return [document, query]
 
 
@@ -141,16 +169,44 @@ def port_answers(port):
         return probe.connect_ex(("127.0.0.1", port)) == 0
 
 
-def listing(command):
+def run_tool(command, interrupted):
     try:
-        return subprocess.run(command, capture_output=True, text=True, start_new_session=True).stdout
+        tool = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                start_new_session=True)
     except OSError:
         raise Refusal("cannot run " + command[0]) from None
+    deadline = time.monotonic() + TOOL_SECONDS
+    while True:
+        try:
+            out, error = tool.communicate(timeout=POLL_SECONDS)
+            return tool.returncode, out, error
+        except subprocess.TimeoutExpired:
+            if not interrupted and time.monotonic() < deadline:
+                continue
+        try:
+            os.killpg(tool.pid, signal.SIGKILL)
+        except (PermissionError, ProcessLookupError):
+            pass
+        tool.kill()
+        tool.communicate()
+        if interrupted:
+            raise Stopped(interrupted[0])
+        raise Refusal("%s did not answer within %s seconds" % (command[0], TOOL_SECONDS))
 
 
-def members(group):
-    rows = (line.split() for line in listing(["ps", "-A", "-o", "pid=,pgid=,stat="]).splitlines())
+def members(group, interrupted=()):
+    status, out, _ = run_tool(["ps", "-A", "-o", "pid=,pgid=,stat="], interrupted)
+    if status != 0:
+        raise Refusal("ps failed with status %d" % status)
+    rows = (line.split() for line in out.splitlines())
     return {int(pid) for pid, pgid, state in rows if int(pgid) == group and not state.startswith("Z")}
+
+
+def listeners(port, interrupted):
+    status, out, error = run_tool(["lsof", "-w", "-nP", "-iTCP:%d" % port, "-sTCP:LISTEN", "-t"], interrupted)
+    if status != 0 and (status != 1 or out or error):
+        raise Refusal("lsof failed with status %d" % status)
+    return {int(pid) for pid in out.split()}
 
 
 def fetch(port):
@@ -164,12 +220,12 @@ def fetch(port):
         return None, b""
 
 
-def prove(service):
+def prove(service, interrupted):
     status, body = fetch(service.port)
     if status is None:
         return
-    listeners = {int(pid) for pid in listing(["lsof", "-nP", "-iTCP:%d" % service.port, "-sTCP:LISTEN", "-t"]).split()}
-    if not listeners or not listeners <= members(service.process.pid):
+    found = listeners(service.port, interrupted)
+    if not found or not found <= members(service.process.pid, interrupted):
         service.require_running()
         raise Refusal("another process answers on port %d" % service.port)
     if status != 200:
@@ -193,11 +249,15 @@ def stop(started):
         for service in running:
             signal_group(service, signal.SIGTERM)
         deadline = time.monotonic() + STOP_SECONDS
-        while time.monotonic() < deadline and any(members(service.process.pid) for service in running):
-            time.sleep(POLL_SECONDS)
+        try:
+            while time.monotonic() < deadline and any(members(service.process.pid) for service in running):
+                time.sleep(POLL_SECONDS)
+        except Refusal:
+            time.sleep(max(0, deadline - time.monotonic()))
     finally:
         for service in running:
             signal_group(service, signal.SIGKILL)
+            service.process.kill()
             service.process.wait()
 
 
@@ -218,7 +278,7 @@ def supervise(pair, received):
         check()
         for service in pair:
             if not service.proven:
-                prove(service)
+                prove(service, received)
         if time.monotonic() >= deadline:
             for service in pair:
                 if not service.proven:
@@ -232,6 +292,20 @@ def supervise(pair, received):
         time.sleep(POLL_SECONDS)
 
 
+def run(options, received):
+    python = interpreter(options.python)
+    require_host()
+    pair, scratch = [], tempfile.mkdtemp(prefix="trachuan-writer-")
+    try:
+        pair = services(ROOT, python, os.path.abspath(options.model_dir), scratch)
+        supervise(pair, received)
+    finally:
+        try:
+            stop(pair)
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
+
+
 def main(arguments=None):
     parser = argparse.ArgumentParser(
         description="Start and prove both embedding services with the runtimes of the writer pair.")
@@ -241,18 +315,14 @@ def main(arguments=None):
     received = []
     for number in SIGNALS:
         signal.signal(number, lambda got, frame: received.append(got))
-    pair = []
     try:
-        pair = services(ROOT, interpreter(options.python), os.path.abspath(options.model_dir))
-        supervise(pair, received)
+        run(options, received)
     except Refusal as refusal:
         print("refused: %s" % refusal, file=sys.stderr)
         return 1
     except Stopped as stopped:
         print(stopped, file=sys.stderr)
         return stopped.status
-    finally:
-        stop(pair)
 
 
 if __name__ == "__main__":
