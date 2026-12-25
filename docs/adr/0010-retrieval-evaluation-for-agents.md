@@ -60,9 +60,12 @@ choice, and three of them send unaccented queries.
    previous release's: MRR@8 may be below the previous value while it stays
    within a fixed tolerance of the highest value reached under those recipes,
    with recall@20 still strict
-   ([MRR@8 tolerance](../design/evaluation-mrr-tolerance.md)). Development cases
-   about a past period are scored with the agent's period request in a reported
-   cohort that is not gated
+   ([MRR@8 tolerance](../design/evaluation-mrr-tolerance.md)). For this
+   exception, complete dense pairs in one approved
+   [patch class](../design/embedding-runtime-upgrades.md#identity) count as
+   equal dense recipes, and the highest value carries across the patch.
+   Development cases about a past period are scored with the agent's period
+   request in a reported cohort that is not gated
    ([period cases](../design/evaluation-period-cases.md)); a revised development
    fixture is compared over the cases it left unchanged
    ([revisions](../design/evaluation-fixtures.md#revisions)). A change that
@@ -94,8 +97,10 @@ model choice already used. Case authoring stays small enough to repeat as the
 corpus grows. The three unaccented legacy cases are scored as written in legacy
 parity. The index plan takes its chunk, lexical and retrieval recipes from the
 experiments this protocol scores. Gates and targets change only with a History
-line. These metrics measure retrieval and response size, not the quality of an
-agent's final answer or its real token spend.
+line. A patch between pairs admitted to one class does not reset the MRR@8
+high-water mark, so it cannot hide cumulative rank loss. These metrics measure
+retrieval and response size, not the quality of an agent's final answer or its
+real token spend.
 
 Abstention as a target, not a gate, is an accepted trade-off: an agent may
 refuse a flagged response that held the answer, or trust unflagged weak
@@ -268,3 +273,13 @@ accuracy on either cohort.
   the restored text. Fixed-input contract tests cover the route. The 89 existing
   old product cases keep their expectations. Item 4 allows the restoration-only
   recipe change at equal recall and MRR.
+- 2026-12-25: the owner approved this revision together with those to
+  [ADR 0009](0009-dense-embedding-recipe.md#history) and
+  [ADR 0011](0011-embedder-services.md#history). For item 4, carry the MRR@8
+  high-water mark and tolerance eligibility across complete dense pairs in one
+  approved [patch class](../design/embedding-runtime-upgrades.md#identity).
+  Require the
+  [vector proof](../design/embedding-runtime-upgrades.md#proof-before-admission)
+  before admission. Resetting the baseline on a byte-identical patch could hide
+  cumulative rank loss. Keep exact report hashes, strict recall and all other
+  [tolerance conditions](../design/evaluation-mrr-tolerance.md#when-the-tolerance-applies).

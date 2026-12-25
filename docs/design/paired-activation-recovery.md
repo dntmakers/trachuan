@@ -182,10 +182,12 @@ active corpus manifest hashes, with null only for absent frameworks.
 `target_corpora.law` is the forward pair's law descriptor
 `{country,rel,manifest_sha256,artifact_digest}`; its frameworks value is the
 forward frameworks descriptor or null. Unknown fields and kinds fail. An
-existing active kind cannot be removed by authorization. Version 1 authorizes
-images only and is refused whenever changing recipe or corpus identity would be
-needed. The shared `pair_v1` selection gates both publication and acceptance of
-version 2; it does not infer enablement from an authorization's version.
+existing active kind cannot be removed. Version 1 keeps corpora unchanged and
+respects the floor. Under the [patch rule](embedding-recipe-readers.md),
+`manifest.py:rollback` requires equal service pairs or a shared current class.
+The host repeats this and checks every active pair against the target registry
+before shutdown. Only `pair_v1` selection enables version 2 publication and
+acceptance. An authorization's version alone cannot enable it.
 
 For recipe rollback, re-sign the older corpus releases first through their own
 signing workflows. The authorization names those new hashes, with new corpus

@@ -20,7 +20,7 @@ func TestCISBenchmark_Inventory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	nodes, err := cisBenchmarkInventory(checklist, body, cisFixtureDigest, cisExceptions{})
+	nodes, err := cisBenchmarkInventory(checklist, body, cisFixtureDigest, cisExceptions{}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestCISBenchmark_InventoryRejects(t *testing.T) {
 
 func cisWantInvalid(t *testing.T, r []cisChecklistRow, b []cisBodyHeading, sha string, exceptions cisExceptions) {
 	t.Helper()
-	nodes, err := cisBenchmarkInventory(r, b, sha, exceptions)
+	nodes, err := cisBenchmarkInventory(r, b, sha, exceptions, false)
 	if err == nil || nodes != nil || strings.Contains(err.Error(), "Clocks") {
 		t.Fatalf("expected private inventory rejection, got %d nodes, %v", len(nodes), err)
 	}
@@ -127,7 +127,7 @@ func cisTestException(t *testing.T, omission bool) {
 		}
 		return cisExceptions{gaps: []cisEvidence{e}}
 	}
-	got, err := cisBenchmarkInventory(rows, bodies, cisFixtureDigest, exceptions(proof))
+	got, err := cisBenchmarkInventory(rows, bodies, cisFixtureDigest, exceptions(proof), false)
 	if err != nil || len(got) != 4 || got[2].Citation != "1.3" || got[2].Parent != 0 || got[2].Ordinal != 2 || got[3].Citation != "2" || got[3].Ordinal != 3 {
 		t.Errorf("wrong surviving sequence, %d nodes, %v", len(got), err)
 	}
