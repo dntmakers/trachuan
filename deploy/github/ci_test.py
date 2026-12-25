@@ -1,6 +1,98 @@
 import importlib
 from pathlib import Path
+import subprocess
 import unittest
+
+import yaml
+
+
+ROOT = Path(__file__).resolve().parents[2]
+UNITTEST = 'PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/{} -p \'*_test.py\''
+CHECKOUT = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+SETUP_GO = 'actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e'
+OL9 = ('docker run --rm -v "$PWD":/src:ro -w /src -e PYTHONDONTWRITEBYTECODE=1 '
+       'docker.io/library/oraclelinux:9@sha256:7a825962bb3cd979816008f4fc21629bac78f489ac92786a2aa40d571b411383 '
+       'python3 -m unittest discover -s deploy/host -p \'*_test.py\'')
+LEGS = {
+    'host': ['Install PostgreSQL server programs', UNITTEST.format('host'),
+             'bash deploy/host/render-units-test.sh',
+             'python3 deploy/host/check-mounts.py deploy/host/deploy-policy.json'],
+    'ol9': [OL9],
+    'github': [SETUP_GO, UNITTEST.format('images'), UNITTEST.format('github'), 'bash deploy/github/actionlint.sh'],
+}
+
+
+STEP_KEYS = {'if', 'run', 'uses', 'name', 'with', 'timeout-minutes'}
+STEP_SETTINGS = {
+    SETUP_GO: {'with': {'go-version-file': 'go.mod', 'cache': False}},
+    'python3 deploy/host/check-mounts.py deploy/host/deploy-policy.json': {'timeout-minutes': 3},
+}
+
+
+def workflow():
+    return yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())
+
+
+def workflow_jobs():
+    return workflow()['jobs']
+
+
+def step_id(step):
+    if 'uses' in step:
+        return step['uses']
+    if step.get('name') == 'Install PostgreSQL server programs':
+        return step['name']
+    return step['run']
+
+
+class DeployLegsTest(unittest.TestCase):
+    def setUp(self):
+        self.job = workflow_jobs()['deploy']
+        self.guard = 'matrix.leg != \'host\' && matrix.leg != \'ol9\' && matrix.leg != \'github\''
+
+    def test_every_check_runs_in_exactly_one_leg(self):
+        found = {leg: [] for leg in LEGS}
+        shared = []
+        for step in self.job['steps']:
+            condition = step.get('if')
+            if condition == self.guard:
+                continue
+            if condition is None:
+                shared.append(step_id(step))
+                continue
+            owners = [leg for leg in LEGS if condition == f"matrix.leg == '{leg}'"]
+            self.assertEqual(len(owners), 1, condition)
+            found[owners[0]].append(step_id(step))
+        self.assertEqual(shared, [CHECKOUT])
+        self.assertEqual(found, LEGS)
+
+    def test_no_setting_changes_how_the_steps_run(self):
+        self.assertNotIn('defaults', workflow())
+        self.assertNotIn('env', workflow())
+        self.assertEqual(set(self.job), {'needs', 'if', 'runs-on', 'timeout-minutes', 'strategy', 'steps'})
+        self.assertEqual(self.job['needs'], ['preflight'])
+        self.assertEqual(self.job['if'], "needs.preflight.outputs.go == 'true'")
+        self.assertEqual(self.job['runs-on'], 'ubuntu-24.04')
+        for step in self.job['steps']:
+            self.assertLessEqual(set(step), STEP_KEYS)
+            settings = {key: step[key] for key in ('with', 'timeout-minutes') if key in step}
+            self.assertEqual(settings, STEP_SETTINGS.get(step_id(step), {}), step_id(step))
+
+    def test_the_matrix_names_each_leg_once_with_its_own_time_limit(self):
+        self.assertEqual(self.job['strategy'], {'fail-fast': False, 'matrix': {'include': [
+            {'leg': 'host', 'timeout': 20}, {'leg': 'ol9', 'timeout': 18}, {'leg': 'github', 'timeout': 12}]}})
+        self.assertEqual(self.job['timeout-minutes'], '${{ matrix.timeout }}')
+
+    def test_an_unknown_leg_fails(self):
+        first = self.job['steps'][0]
+        self.assertEqual(first['if'], self.guard)
+        self.assertNotEqual(subprocess.run(['bash', '-e', '-c', first['run']], capture_output=True).returncode, 0)
+
+    def test_the_required_check_waits_for_every_leg(self):
+        ci = workflow_jobs()['ci']
+        self.assertIn('deploy', ci['needs'])
+        self.assertEqual(ci['env']['DEPLOY'], '${{ needs.deploy.result }}')
+        self.assertIn('test "$DEPLOY" = success', ci['steps'][0]['run'])
 
 
 class CITest(unittest.TestCase):
