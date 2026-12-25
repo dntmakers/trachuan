@@ -1,10 +1,14 @@
-import hashlib
 import json
 import os
 import pathlib
 import re
 import subprocess
+import sys
 import tempfile
+
+sys.path.append(str(pathlib.Path(__file__).resolve().parents[1] / "github"))
+
+from embedding_registry import checkout_registry
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -18,21 +22,7 @@ def server_go(root):
 
 
 def query_language(root):
-    recipes = root / "internal/embedding/recipes"
-    registry = json.loads((recipes / "compatibility.json").read_text())
-    pairs = [pair for pair in registry["pairs"] if pair["id"] == registry["service_pair"]]
-    if len(pairs) != 1:
-        raise ValueError("registry does not list its service pair exactly once")
-    reports = [json.loads(path.read_text()) for path in sorted(recipes.glob("*.json"))]
-    matches = [report for report in reports if report_hash(report) == pairs[0]["query_hash"]]
-    if len(matches) != 1:
-        raise ValueError("no single query report for the service pair")
-    return matches[0]["language"]
-
-
-def report_hash(report):
-    compact = json.dumps(report, ensure_ascii=False, separators=(",", ":"))
-    return hashlib.sha256(compact.encode()).hexdigest()
+    return checkout_registry(root).service.query.language
 
 
 def check(image, kind):

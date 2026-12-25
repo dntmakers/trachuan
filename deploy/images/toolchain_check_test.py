@@ -57,21 +57,35 @@ class ToolchainCheckTest(unittest.TestCase):
         self.assertEqual(toolchain_check.server_go(ROOT), '1.27.5')
         self.assertEqual(toolchain_check.query_language(ROOT), 'go 1.27.3')
 
-    def test_service_pair_selects_the_query_report(self):
+    def repository(self, **changes):
         root = self.work / 'repository'
         recipes = root / 'internal/embedding/recipes'
+        shutil.rmtree(root, ignore_errors=True)
         shutil.copytree(ROOT / 'internal/embedding/recipes', recipes)
         registry = json.loads((recipes / 'compatibility.json').read_text())
-        registry['service_pair'] = 'python-3-14-11_go-1-27-5'
-        (recipes / 'compatibility.json').write_text(json.dumps(registry))
+        (recipes / 'compatibility.json').write_text(json.dumps({**registry, **changes}))
+        return root
+
+    def test_service_pair_switch_changes_the_expected_language(self):
+        root = self.repository(service_pair='python-3-14-11_go-1-27-5')
         self.assertEqual(toolchain_check.query_language(root), 'go 1.27.5')
-        (recipes / 'vi-v2-query-go-1.27.5.json').unlink()
-        with self.assertRaisesRegex(ValueError, 'query report'):
-            toolchain_check.query_language(root)
-        registry['service_pair'] = 'unlisted'
-        (recipes / 'compatibility.json').write_text(json.dumps(registry))
-        with self.assertRaisesRegex(ValueError, 'service pair'):
-            toolchain_check.query_language(root)
+        with patch.object(toolchain_check, 'ROOT', root):
+            self.check('queryembed', FAKE_DESCRIPTION=description('go 1.27.5'))
+            with self.assertRaisesRegex(ValueError, 'must report'):
+                self.check('queryembed', FAKE_DESCRIPTION=description('go 1.27.3'))
+
+    def test_a_registry_the_reader_refuses_fails_the_image_check(self):
+        for reason, changes in (('version', {'version': 2}), ('unknown_pair', {'writer_pair': 'unlisted'}),
+                                ('fields', {'extra': 1}), ('unused_report', {})):
+            root = self.repository(**changes)
+            if reason == 'unused_report':
+                recipes = root / 'internal/embedding/recipes'
+                report = json.loads((recipes / 'vi-v2-query.json').read_text())
+                (recipes / 'stray.json').write_text(json.dumps({**report, 'language': 'go 1.0.0'}))
+            with self.subTest(reason=reason), patch.object(toolchain_check, 'ROOT', root), \
+                    self.assertRaisesRegex(ValueError, '^' + reason + ':'):
+                self.check('queryembed', FAKE_DESCRIPTION=description('go 1.27.3'))
+        self.assertEqual(self.log.read_text(), '')
 
     def test_queryembed_describes_the_public_manifest_in_the_built_image(self):
         self.check('queryembed', FAKE_DESCRIPTION=description('go 1.27.3'))

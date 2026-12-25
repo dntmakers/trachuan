@@ -69,6 +69,8 @@ for path in json.loads(os.environ['CHANGED_PATHS']): sys.stdout.buffer.write(pat
                 'deploy/images/queryembed.Containerfile': queryembed,
                 'internal/embedding/recipes/compatibility.json': queryembed,
                 'internal/embedding/recipes/vi-v2-query.json': queryembed,
+                'deploy/github/embedding_registry.py': queryembed, 'deploy/github/embedding_pairs.py': queryembed,
+                'deploy/github/embedding_module.py': queryembed, 'deploy/github/manifest.py': neither,
                 'go.mod': both, 'deploy/images/check-image.py': both, 'deploy/images/toolchain_check.py': both,
                 'deploy/images/web.Containerfile': neither, 'internal/embedding/recipe.go': neither,
                 'docs/design/embedding-runtime-builds.md': neither}.items():

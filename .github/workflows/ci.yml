@@ -80,7 +80,7 @@ jobs:
                 deploy/images/server.Containerfile|go.mod|deploy/images/check-image.py|deploy/images/toolchain_check.py) image_server=true ;;
               esac
               case "$path" in
-                deploy/images/queryembed.Containerfile|internal/embedding/recipes/*|go.mod|deploy/images/check-image.py|deploy/images/toolchain_check.py) image_queryembed=true ;;
+                deploy/images/queryembed.Containerfile|internal/embedding/recipes/*|go.mod|deploy/images/check-image.py|deploy/images/toolchain_check.py|deploy/github/embedding_registry.py|deploy/github/embedding_pairs.py|deploy/github/embedding_module.py) image_queryembed=true ;;
               esac
               case "$path" in
                 docs/design/*|docs/runbooks/*) go=true ;;
