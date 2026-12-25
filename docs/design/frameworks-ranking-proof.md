@@ -154,8 +154,12 @@ Never rebuild per edge. Restore and replay signed and recorded 2 separately.
 Apply the
 [resume checks](frameworks-release-row.md#trusting-stored-artifacts-on-resume)
 on each run. Pin the exact step manifests, dump, measured recipe, calibrations,
-report and trial abstention sidecar in `run/manifest.json`. Read historical runs
-only for verification. Never resume one under a different runtime.
+report and trial abstention sidecar in `run/manifest.json`. Its `pairs` field
+holds these pins per pool. Its `gates` field lists each gate with key, pass and
+reason: `pools` and `comparisons` by ordered release pair, `replay` by release
+and by rebuilt pair, `free_only_parity` by pool, `retention` by trial release.
+Read historical runs only for verification. Never resume one under a different
+runtime.
 
 Verify signed report and build hashes, quality, release and dump size and hash
 against the signed manifest. Reuse
@@ -189,14 +193,15 @@ change never excuses vector drift. Rebuild with the frozen `writer_pair`.
 Every dump in a proof, signed, recorded or rebuilt, uses the `writer_pair` of
 the compiled [registry](embedding-recipe-files.md#registry), today the
 reference. `freeze` refuses a run built with any other pair, listed or not, and
-even one in the same class, as an invalid selection (`freeze`). Record that
-pool's recipe 2 run again with the ordinary build under `writer_pair` before
-freezing, from the original trial's snapshot digest, so that only the pair
-changes and no pool is chosen from results. After the writer advances, a proof
-needs an active signed release of the new pair. Use one query endpoint,
-`CORPUS_QUERY_EMBEDDER_URL`, as in build. Require its complete report and hash
-to equal the pair's query. Never relabel vectors or override validation. Refuse
-a missing or different service and one that changes mid-run (`runtime`).
+even one in the same class, as an invalid selection (`freeze`). A restored row
+on another pair is `binding`. Record that pool's recipe 2 run again with the
+ordinary build under `writer_pair` before freezing, from the original trial's
+snapshot digest, so that only the pair changes and no pool is chosen from
+results. After the writer advances, a proof needs an active signed release of
+the new pair. Use one query endpoint, `CORPUS_QUERY_EMBEDDER_URL`, as in build.
+Require its complete report and hash to equal the pair's query. Never relabel
+vectors or override validation. Refuse a missing or different service and one
+that changes mid-run (`runtime`).
 
 [Evaluation](../../apps/corpus/internal/cli/frameworks_evaluate.go) creates a
 [query cache](../../internal/frameworks/evaluate/query_cache.go) per call.

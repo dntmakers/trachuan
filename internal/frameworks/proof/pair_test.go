@@ -82,6 +82,7 @@ func TestProofPair_EveryReaderChecksTheWriterPair(t *testing.T) {
 		"internal/frameworks/proof/policy.go":           {"dense: ProofDumpPair"},
 		"internal/frameworks/proof/query_vectors.go":    {"NewPinnedQueryCache: DecodeProofPair"},
 		"internal/frameworks/proof/run_binding.go":      {"CheckRestoredRelease: Read", "restoredDifference: CheckProofPair"},
+		"internal/frameworks/proof/run_former_pool.go":  {"ReadFormerPool: Read"},
 	}
 	readers := map[string]string{
 		"DecodeDense": "", "DecodeIndex": "", "DecodeDenseRecipe": "", "DecodeProofPair": "", "ProofDumpPair": "", "CheckProofPair": "", "recordedPair": "",
