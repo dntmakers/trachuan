@@ -150,7 +150,11 @@ func (c *PinnedQueryCache) Embed(ctx context.Context, text string) (embedding.Ve
 		current := c.queries[text] == flight
 		c.mu.Unlock()
 		if current {
-			return flight.cache.Embed(ctx, text)
+			vector, err := flight.cache.Embed(ctx, text)
+			if err == nil {
+				observeVector(ctx, text, vector, c.source.recipe)
+			}
+			return vector, err
 		}
 	}
 }

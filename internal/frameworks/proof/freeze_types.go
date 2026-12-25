@@ -35,6 +35,10 @@ type FrozenEvidence struct {
 	Report    *build.EvaluationReport
 	ReportRaw []byte
 	Golden    []byte
+
+	Controls        []build.Control
+	RetrievalRecipe json.RawMessage
+	LexicalRuntime  map[string]string
 }
 
 type FrozenPool struct {

@@ -291,12 +291,20 @@ func signedManifest(t *testing.T, report, identity, dump, buildJSON []byte) rele
 	decoder.UseNumber()
 	var dense map[string]any
 	require.NoError(t, decoder.Decode(&dense))
+	var built struct {
+		RetrievalRecipe json.RawMessage `json:"retrieval_recipe"`
+	}
+	require.NoError(t, json.Unmarshal(buildJSON, &built))
+	decoder = json.NewDecoder(bytes.NewReader(built.RetrievalRecipe))
+	decoder.UseNumber()
+	var retrieval map[string]any
+	require.NoError(t, decoder.Decode(&retrieval))
 	return releaseverify.Manifest{
 		"rel": activeRel, "sequence": json.Number("7"), "build_artifact_sha256": sum(buildJSON),
 		"report":     map[string]any{"sha256": sum(report), "quality_pass": true},
 		"dump":       map[string]any{"object": "frameworks/" + activeRel + "/frameworks.dump", "sha256": sum(dump), "size": json.Number(fmt.Sprint(len(dump)))},
 		"downstream": map[string]any{"version": json.Number("1"), "identity_sha256": sum(identity), "changes_sha256": strings.Repeat("0", 64)},
-		"recipes":    map[string]any{"dense": dense},
+		"recipes":    map[string]any{"dense": dense, "retrieval": retrieval},
 	}
 }
 

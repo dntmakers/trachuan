@@ -12,7 +12,6 @@ import (
 
 	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/downstream"
-	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
 
 type ProofRecordedInfo struct {
@@ -30,6 +29,9 @@ type ProofRecordedInfo struct {
 	Report         EvaluationReport
 	ReportRaw      []byte
 	Golden         []byte
+
+	Controls        []Control
+	RetrievalRecipe json.RawMessage
 }
 
 func ValidateProofActiveRun(rel string, buildBytes, reportBytes, identityBytes, goldenBytes []byte, dumpSHA string, dumpSize int64, signedDense json.RawMessage) error {
@@ -83,6 +85,9 @@ func ReadProofRecordedRun(ctx context.Context, base, rel string, options RunOpti
 		return ProofRecordedInfo{}, proofRecordedFailure(err)
 	}
 	_ = baseDir.Close()
+	if err = checkRecordedPair(manifests["build"]); err != nil {
+		return ProofRecordedInfo{}, err
+	}
 	if options.ParserTable, err = options.proofParserTable(); err != nil {
 		return ProofRecordedInfo{}, proofFailure("binding", err)
 	}
@@ -106,6 +111,10 @@ func ReadProofRecordedRun(ctx context.Context, base, rel string, options RunOpti
 	if err != nil {
 		return ProofRecordedInfo{}, err
 	}
+	retrieval, err := canonicalValue(vb.manifest.RetrievalRecipe)
+	if err != nil {
+		return ProofRecordedInfo{}, proofFailure("binding", err)
+	}
 	golden, err := frozen.read("trachuan/golden.csv", true)
 	if err != nil {
 		return ProofRecordedInfo{}, proofRecordedFailure(err)
@@ -125,6 +134,9 @@ func ReadProofRecordedRun(ctx context.Context, base, rel string, options RunOpti
 		Report:         stored.report,
 		ReportRaw:      stored.raw,
 		Golden:         golden,
+
+		Controls:        stored.data.controls,
+		RetrievalRecipe: retrieval,
 	}, nil
 }
 
@@ -186,14 +198,11 @@ func decodeProofBuild(raw []byte) (buildManifest, json.RawMessage, error) {
 	if err != nil {
 		return buildManifest{}, nil, proofFailure("runtime", err)
 	}
-	if _, err = steprecipe.DecodeDense(dense); err != nil {
-		return buildManifest{}, nil, proofFailure("runtime", err)
-	}
-	canonical, err := exactjson.CanonicalJSON(dense)
+	pair, err := ProofDumpPair(dense)
 	if err != nil {
-		return buildManifest{}, nil, proofFailure("runtime", err)
+		return buildManifest{}, nil, err
 	}
-	return m, canonical, nil
+	return m, pair, nil
 }
 
 func proofRecordedFailure(err error) error {

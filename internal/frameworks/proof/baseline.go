@@ -12,7 +12,6 @@ import (
 	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/downstream"
-	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
@@ -210,7 +209,17 @@ func verifyActiveBaseline(ctx context.Context, work string, env Env, sel stagedA
 	if err != nil {
 		return FrozenActiveBaseline{}, nil, nil, err
 	}
-	evidence[sel.Rel] = FrozenEvidence{Cases: signedRun.Cases, Report: &signedRun.Report, ReportRaw: signedRun.ReportRaw, Golden: signedRun.Golden}
+	signedBuild, err := build.ReadProofSignedBuild(buildBytes, identityBytes)
+	if err != nil {
+		return FrozenActiveBaseline{}, nil, nil, err
+	}
+	if !exactjson.EqualJSON(signed.retrieval, signedBuild.RetrievalRecipe) {
+		return FrozenActiveBaseline{}, nil, nil, fail(CodeBinding, errors.New("active retrieval recipe mismatch"))
+	}
+	evidence[sel.Rel] = FrozenEvidence{
+		Cases: signedRun.Cases, Report: &signedRun.Report, ReportRaw: signedRun.ReportRaw, Golden: signedRun.Golden,
+		Controls: signedBuild.Controls, RetrievalRecipe: signedBuild.RetrievalRecipe, LexicalRuntime: signedBuild.LexicalRuntime,
+	}
 	inputs[manifestKey] = manifestMember
 	inputs[bundleKey] = bundleMember
 	inputs[dumpKey] = dumpMember
@@ -238,6 +247,7 @@ type signedActiveFields struct {
 	buildSHA    string
 	reportSHA   string
 	identitySHA string
+	retrieval   json.RawMessage
 }
 
 func extractSignedActive(m releaseverify.Manifest, sel stagedActive) (signedActiveFields, json.RawMessage, error) {
@@ -290,12 +300,13 @@ func extractSignedActive(m releaseverify.Manifest, sel stagedActive) (signedActi
 	if err != nil {
 		return signedActiveFields{}, nil, fail(CodeRuntime, err)
 	}
-	if _, err = steprecipe.DecodeDense(denseRaw); err != nil {
-		return signedActiveFields{}, nil, fail(CodeRuntime, err)
-	}
-	canonicalDense, err := exactjson.CanonicalJSON(denseRaw)
+	pair, err := build.ProofDumpPair(denseRaw)
 	if err != nil {
-		return signedActiveFields{}, nil, fail(CodeRuntime, err)
+		return signedActiveFields{}, nil, err
+	}
+	retrieval, err := json.Marshal(recipesObj["retrieval"])
+	if err != nil {
+		return signedActiveFields{}, nil, fail(CodeBinding, err)
 	}
 	return signedActiveFields{
 		dumpSHA:     dumpSHA,
@@ -303,7 +314,8 @@ func extractSignedActive(m releaseverify.Manifest, sel stagedActive) (signedActi
 		buildSHA:    buildSHA,
 		reportSHA:   reportSHA,
 		identitySHA: identitySHA,
-	}, canonicalDense, nil
+		retrieval:   retrieval,
+	}, pair, nil
 }
 
 func manifestPositiveInt64(v any) (int64, bool) {

@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"danny.vn/trachuan/internal/frameworks/downstream"
 )
 
 type ProofSignedRun struct {
@@ -17,6 +19,37 @@ type ProofSignedRun struct {
 	Report    EvaluationReport
 	ReportRaw []byte
 	Golden    []byte
+}
+
+type ProofSignedBuild struct {
+	Controls        []Control
+	RetrievalRecipe json.RawMessage
+	LexicalRuntime  map[string]string
+}
+
+func ReadProofSignedBuild(raw, identity []byte) (ProofSignedBuild, error) {
+	manifest, runtime, err := decodeHistoricalBuildManifest(raw)
+	if err != nil {
+		return ProofSignedBuild{}, proofFailure("binding", err)
+	}
+	retrieval, err := canonicalValue(manifest.RetrievalRecipe)
+	if err != nil {
+		return ProofSignedBuild{}, proofFailure("binding", err)
+	}
+	bound, err := downstream.ReadIdentity(bytes.NewReader(identity))
+	if err != nil {
+		return ProofSignedBuild{}, proofFailure("binding", err)
+	}
+	controls := make([]Control, 0, len(bound.Controls))
+	for _, record := range bound.Controls {
+		control := Control{Code: record.ID.Code, Version: record.ID.Version, Citation: record.ID.Citation}
+		if record.Parent != nil {
+			parent := record.Parent.Citation
+			control.Parent = &parent
+		}
+		controls = append(controls, control)
+	}
+	return ProofSignedBuild{Controls: controls, RetrievalRecipe: retrieval, LexicalRuntime: runtime}, nil
 }
 
 func ReadProofSignedCases(golden, raw []byte) (ProofSignedRun, error) {
