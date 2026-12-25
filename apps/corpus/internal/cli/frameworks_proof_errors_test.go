@@ -38,6 +38,13 @@ func TestProofFailures_CodesEveryCause(t *testing.T) {
 		{"operation deadline", t.Context(), context.DeadlineExceeded, proof.CodeRestore},
 		{"tool deadline with cleanup", t.Context(), errors.Join(context.DeadlineExceeded, proofdb.ErrCleanup), proof.CodeCleanup},
 		{"tool deadline with binding", t.Context(), errors.Join(context.DeadlineExceeded, proofdb.ErrBinding), proof.CodeBinding},
+		{"tool deadline with unsafe path", t.Context(), errors.Join(context.DeadlineExceeded, releaseverify.ErrUnsafePath), proof.CodeUnsafePath},
+		{"tool deadline with runtime", t.Context(), errors.Join(proof.ErrProofRuntime, context.DeadlineExceeded), proof.CodeRuntime},
+		{"tool deadline with a wrapped cleanup", t.Context(), errors.Join(context.DeadlineExceeded, proof.WithCode(proof.CodeCleanup, plain)), proof.CodeCleanup},
+		{"uncoded beside build", t.Context(), errors.Join(proof.WithCode(proof.CodeBuild, plain), plain), proof.CodeRestore},
+		{"uncoded beside internal", t.Context(), errors.Join(plain, proof.WithCode(proof.CodeInternal, plain)), proof.CodeRestore},
+		{"uncoded beside a static check", t.Context(), errors.Join(&build.StaticEvaluationError{}, plain), proof.CodeRestore},
+		{"unknown code", t.Context(), proofUnknownCode{}, proof.CodeRestore},
 		{"cancelled run", cancelled, plain, proof.CodeCancelled},
 		{"cancelled run with cleanup", cancelled, proofdb.ErrCleanup, proof.CodeCleanup},
 	} {
@@ -53,6 +60,17 @@ func TestProofFailures_CodesEveryCause(t *testing.T) {
 		})
 	}
 	require.NoError(t, newProofFailures(cancelled, proof.CodeRestore).settle(nil))
+}
+
+type proofUnknownCode struct{}
+
+func (proofUnknownCode) Error() string     { return "invented" }
+func (proofUnknownCode) ProofCode() string { return "invented" }
+
+func TestProofFailures_DeadlineKeepsHiddenSurvivor(t *testing.T) {
+	err := newProofFailures(t.Context(), proof.CodeRestore).settle(errors.Join(context.DeadlineExceeded, proofdb.ErrBinding, proofdb.ErrCleanup))
+	require.Equal(t, proof.CodeBinding, proof.Code(err))
+	require.Equal(t, proof.CodeCleanup, proof.Code(proof.WithCode(proof.CodeRestore, err)))
 }
 
 func TestProofFailures_JoinsConcurrentErrors(t *testing.T) {

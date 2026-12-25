@@ -3,6 +3,7 @@
 package proof
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 
@@ -40,6 +41,8 @@ const (
 	CodeRetention        = "retention"
 )
 
+var errTimedOut = errors.New("operation timed out")
+
 type Failure struct {
 	code  string
 	cause error
@@ -63,30 +66,51 @@ func WithCode(code string, err error) error {
 	return fail(code, err)
 }
 
+func StepFailure(code string, err error) error {
+	if err == nil {
+		return nil
+	}
+	all, own := resolveCode(err, false), resolveCode(err, true)
+	specific := codeRank(own.ranked) < codeRank(CodeBuild)
+	if all == own && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+		if specific {
+			return err
+		}
+		return fail(code, err)
+	}
+	if !specific {
+		return fail(code, errTimedOut)
+	}
+	if own.survivor == "" || own.survivor == own.ranked {
+		return fail(own.ranked, errTimedOut)
+	}
+	return errors.Join(fail(own.ranked, errTimedOut), fail(own.survivor, errTimedOut))
+}
+
 func Code(err error) string {
 	if err == nil {
 		return ""
 	}
-	return allowlistedCode(resolveCode(err).ranked)
+	return allowlistedCode(resolveCode(err, false).ranked)
 }
 
 type resolvedCode struct{ ranked, survivor string }
 
-func resolveCode(err error) resolvedCode {
+func resolveCode(err error, ignoreCancelled bool) resolvedCode {
 	var cause resolvedCode
 	switch e := err.(type) {
 	case interface{ Unwrap() []error }:
 		for _, joined := range e.Unwrap() {
-			next := resolveCode(joined)
+			next := resolveCode(joined, ignoreCancelled)
 			cause.ranked = strongerCode(cause.ranked, next.ranked)
 			cause.survivor = strongerCode(cause.survivor, next.survivor)
 		}
 	case interface{ Unwrap() error }:
 		if wrapped := e.Unwrap(); wrapped != nil {
-			cause = resolveCode(wrapped)
+			cause = resolveCode(wrapped, ignoreCancelled)
 		}
 	}
-	if code := ownCode(err); code != "" {
+	if code := ownCode(err); code != "" && (!ignoreCancelled || code != CodeCancelled) {
 		return cause.wrappedBy(code)
 	}
 	return cause

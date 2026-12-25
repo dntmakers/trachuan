@@ -5,7 +5,6 @@ package proof
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -466,9 +465,12 @@ func TestPoolSnapshot_OrphanOwnerOutsideRoster(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = ReadPoolSnapshot(ctx, db)
-	if !errors.Is(err, PoolMembership) {
-		t.Fatalf("owner outside roster: %v", err)
+	snapshot, err := ReadPoolSnapshot(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ComparePools(snapshot, snapshot, nil); !snapshot.InvalidOwners || got != PoolMembership {
+		t.Fatalf("owner outside roster: %q", got)
 	}
 }
 
@@ -484,9 +486,15 @@ func TestPoolSnapshot_OrphanOwners(t *testing.T) {
 		if _, err := db.Exec(ctx, sql); err != nil {
 			t.Fatal(err)
 		}
-		_, err := ReadPoolSnapshot(ctx, db)
-		if !errors.Is(err, PoolMembership) {
-			t.Fatalf("orphan owner: %v", err)
+		snapshot, err := ReadPoolSnapshot(ctx, db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := ComparePools(snapshot, snapshot, nil); !snapshot.InvalidOwners || got != PoolMembership {
+			t.Fatalf("orphan owner: %q", got)
+		}
+		if len(snapshot.Versions) != 1 || len(snapshot.Controls) != 2 || len(snapshot.Chunks) != 1 {
+			t.Fatal("orphan owner left the snapshot incomplete")
 		}
 	}
 }

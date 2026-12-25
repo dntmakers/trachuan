@@ -169,3 +169,56 @@ func TestWithCode_AllowsOnlyKnownCodes(t *testing.T) {
 	require.Equal(t, CodeInternal, WithCode("invented", cause).Error())
 	require.NoError(t, WithCode(CodeCleanup, nil))
 }
+
+func TestStepFailure_IgnoresContextLeaves(t *testing.T) {
+	plain := errors.New("invented")
+	for _, tc := range []struct {
+		name     string
+		err      error
+		want     string
+		survivor string
+		dropped  bool
+	}{
+		{"deadline alone", context.DeadlineExceeded, CodeRestore, "", true},
+		{"cancellation alone", context.Canceled, CodeRestore, "", true},
+		{"coded cancellation", fail(CodeCancelled, plain), CodeRestore, "", true},
+		{"deadline under runtime", proofRuntimeError{cause: context.DeadlineExceeded}, CodeRuntime, "", true},
+		{"deadline under build", fail(CodeBuild, context.DeadlineExceeded), CodeRestore, "", true},
+		{"deadline beside unsafe path", errors.Join(context.DeadlineExceeded, releaseverify.ErrUnsafePath), CodeUnsafePath, CodeUnsafePath, true},
+		{"deadline beside runtime", errors.Join(ErrProofRuntime, context.DeadlineExceeded), CodeRuntime, "", true},
+		{"deadline beside cleanup", errors.Join(context.DeadlineExceeded, fail(CodeCleanup, plain)), CodeCleanup, CodeCleanup, true},
+		{"deadline beside binding and cleanup", errors.Join(context.DeadlineExceeded, fail(CodeBinding, plain), fail(CodeCleanup, plain)), CodeBinding, CodeCleanup, true},
+		{"deadline beside binding and unsafe path", errors.Join(context.DeadlineExceeded, fail(CodeBinding, plain), releaseverify.ErrUnsafePath), CodeBinding, CodeUnsafePath, true},
+		{"coded cancellation hidden by binding", errors.Join(fail(CodeBinding, plain), fail(CodeCancelled, plain)), CodeBinding, "", true},
+		{"deadline under a wrapped join", fail(CodeIO, errors.Join(context.DeadlineExceeded, releaseverify.ErrUnsafePath)), CodeUnsafePath, CodeUnsafePath, true},
+		{"uncoded", plain, CodeRestore, "", false},
+		{"uncoded beside build", errors.Join(fail(CodeBuild, plain), plain), CodeRestore, "", false},
+		{"uncoded beside internal", errors.Join(plain, fail(CodeInternal, plain)), CodeRestore, "", false},
+		{"unknown code", unknownCode{}, CodeRestore, "", false},
+		{"evidence", fail(CodeEvidence, plain), CodeEvidence, "", false},
+		{"gate code", errors.Join(PoolVector, plain), CodeVector, "", false},
+		{"binding and cleanup", errors.Join(fail(CodeBinding, plain), fail(CodeCleanup, plain)), CodeBinding, CodeCleanup, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := StepFailure(CodeRestore, tc.err)
+			require.Equal(t, tc.want, Code(got))
+			outer := CodeInputChanged
+			if tc.survivor != "" {
+				outer = tc.survivor
+			}
+			require.Equal(t, outer, Code(fail(CodeInputChanged, got)))
+			if tc.dropped {
+				require.NotErrorIs(t, got, context.DeadlineExceeded)
+				require.NotErrorIs(t, got, context.Canceled)
+				return
+			}
+			require.ErrorIs(t, got, tc.err)
+		})
+	}
+	require.NoError(t, StepFailure(CodeRestore, nil))
+}
+
+type unknownCode struct{}
+
+func (unknownCode) Error() string     { return "invented" }
+func (unknownCode) ProofCode() string { return "invented" }

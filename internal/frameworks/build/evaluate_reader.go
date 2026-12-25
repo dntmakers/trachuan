@@ -25,64 +25,79 @@ func compareRelease(frozen *snapshotParseInputs, prev previousReport, report *Ev
 	return &evidence
 }
 
+type storedEvaluation struct {
+	build   validatedBuild
+	data    databaseInputs
+	report  EvaluationReport
+	raw     []byte
+	sidecar []byte
+}
+
 func validateStoredEvaluation(ctx context.Context, base, rel string, frozen *snapshotParseInputs) error {
+	_, err := readStoredEvaluation(ctx, base, rel, frozen)
+	return err
+}
+
+func readStoredEvaluation(ctx context.Context, base, rel string, frozen *snapshotParseInputs) (storedEvaluation, error) {
 	state := frozen.artifactState()
 	expected, err := storedBuildRecipe(base, frozen)
 	if err != nil {
-		return err
+		return storedEvaluation{}, err
 	}
 	vb, err := validatedBuildManifest(base, frozen, expected)
 	if err != nil {
-		return err
+		return storedEvaluation{}, err
 	}
 	data, err := readDatabaseInputsContext(ctx, base, frozen, expected)
 	if err != nil {
-		return err
+		return storedEvaluation{}, err
 	}
 	raw, err := state.read(base, "evaluate", "report.json")
 	if err != nil {
-		return err
+		return storedEvaluation{}, err
 	}
 	var report EvaluationReport
 	if json.Unmarshal(raw, &report) != nil || !exactjson.MatchesJSON(raw, report) {
-		return fmt.Errorf("evaluation report mismatch")
+		return storedEvaluation{}, fmt.Errorf("evaluation report mismatch")
 	}
 	if err = bindReport(frozen, report, rel, vb, data); err != nil {
-		return err
+		return storedEvaluation{}, err
 	}
 	for _, name := range []string{downstreamIdentityOutput, downstreamChangesOutput} {
 		a, hashErr := state.hash(base, "build", name)
 		if hashErr != nil {
-			return hashErr
+			return storedEvaluation{}, hashErr
 		}
 		b, hashErr := state.hash(base, "evaluate", name)
 		if hashErr != nil || a != b {
-			return fmt.Errorf("evaluation downstream artifact mismatch")
+			return storedEvaluation{}, fmt.Errorf("evaluation downstream artifact mismatch")
 		}
 	}
 	reference, prev, err := readPreviousReportFrozen(frozen, rel)
 	if err != nil {
-		return err
+		return storedEvaluation{}, err
 	}
 	if !reflect.DeepEqual(reference, report.Previous) {
-		return fmt.Errorf("evaluation previous report mismatch")
+		return storedEvaluation{}, fmt.Errorf("evaluation previous report mismatch")
 	}
 	four := expected.Version == 4
 	stored := report.PreviousDiff
 	evidence := compareRelease(frozen, prev, &report, data.cases, four)
+	var sidecar []byte
 	if four {
-		sidecar, readErr := state.read(base, "evaluate", pairedAbstentionOutput)
+		var readErr error
+		sidecar, readErr = state.read(base, "evaluate", pairedAbstentionOutput)
 		if readErr != nil || !exactjson.MatchesJSON(sidecar, evidence) {
-			return fmt.Errorf("evaluation comparison mismatch")
+			return storedEvaluation{}, fmt.Errorf("evaluation comparison mismatch")
 		}
 	}
 	if !reflect.DeepEqual(stored, report.PreviousDiff) {
-		return fmt.Errorf("evaluation comparison mismatch")
+		return storedEvaluation{}, fmt.Errorf("evaluation comparison mismatch")
 	}
 	if report.QualityPass != qualityPass(report) {
-		return fmt.Errorf("evaluation verdict mismatch")
+		return storedEvaluation{}, fmt.Errorf("evaluation verdict mismatch")
 	}
-	return nil
+	return storedEvaluation{build: vb, data: data, report: report, raw: raw, sidecar: sidecar}, nil
 }
 
 func bindReport(frozen *snapshotParseInputs, r EvaluationReport, rel string, vb validatedBuild, data databaseInputs) error {

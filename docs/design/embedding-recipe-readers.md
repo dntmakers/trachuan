@@ -9,7 +9,8 @@ update or preserve.
 
 Use the
 [versioned files](embedding-recipe-files.md#verification-and-distribution) and
-one decision function per language, shared by all callers. Build immutable
+one decision function per language, shared by all callers through its
+[two entry points](embedding-registry-rules.md#decisions). Build immutable
 indexes once per process. Reject invalid registry data at load time. No database
 lookup, network request or registry scan per search.
 
@@ -69,12 +70,14 @@ open journals or a failed switch.
   selects the image pin. Both capture the validated live hash in
   `ServingIdentity.QueryHash` for `readiness.go:ServingReadiness`. Keep
   database, OID, release and lease generation checks.
-- Under `internal/retrieval`, `engine.go:openEngine`,
-  `release.go:DecodeDenseRecipe`, `validateLawDenseRecipe`,
-  `validateDenseRecipe` and `shared.go:ValidateDenseRecipe` apply the decision
-  above. Make serving and release smoke opt in explicitly. Keep `OpenDraft`,
-  evaluation and other callers exact by default. Preserve the stored release in
-  `Engine.Release`. `prepare.go:prepare`, `collect.go:collectWithCandidates` and
+- Under `internal/retrieval`, `release.go:validateDenseRecipe` applies the
+  decision above. `engine.go:openEngine` calls it for law and
+  `shared.go:ValidateDenseRecipe` for frameworks. Today it requires the stored
+  query to equal the running one. `release.go:DecodeDenseRecipe` stays
+  structural and accepts well-formed future pairs. Make serving and release
+  smoke opt in explicitly. Keep `OpenDraft`, evaluation and other callers exact
+  by default. Preserve the stored release in `Engine.Release`.
+  `prepare.go:prepare`, `collect.go:collectWithCandidates` and
   `candidate_cache.go:candidateKey` use the live recipe for vectors, diagnostics
   and cache keys. So do
   `apps/server/internal/app/embedder.go:cachedQuery.Recipe` and
@@ -83,12 +86,18 @@ open journals or a failed switch.
   `Resolver.openFrameworks` and frameworks smoke explicitly pass a serving
   option to accept class members. Calibration, evaluation and builds never pass
   it. `openWithPartitionLimit` applies the selected rule to both columns.
-  `embed_step.go:decodeEmbedStep` still checks the sealed embed step against the
-  stored document hash. Keep a separate live recipe for `search.go:embed`,
-  `validateVector` and `identity.go:QueryRecipeHash`. Never replace `e.dense`
-  for calibration.
-- Under `apps/server/internal/releasecheck`,
-  `database.go:validTargetDenseRecipe` applies the pair rule. `checkDatabase`
+  `internal/frameworks/releaserow/read.go:Read`, which `Open` calls, checks the
+  sealed embed step against the row's own stored document report. Today
+  `steprecipe/steps.go:DecodeStep` compares the step with the compiled `Embed`
+  and `steprecipe/index.go:DecodeDense` compares the row with the compiled
+  `Dense`. With several listed pairs `Read` must bind the two: both hashes in
+  the step must derive from that document report. A step and row that name
+  different documents fail `Read`, and `Open` returns `ErrUnavailable`, even
+  when both pairs are listed or share a class. Keep a separate live recipe for
+  `search.go:embed`, `validateVector` and `identity.go:QueryRecipeHash`. Never
+  replace `e.dense` for calibration.
+- Under `apps/server/internal/releasecheck`, `database.go:checkDatabase` applies
+  the pair rule in place of its comparison with the compiled query hash. It
   binds `embedding.Query` to the image query pin and explicitly passes the
   serving option to `retrieval.Open` for both legacy and supported smoke.
   `frameworks.go:checkFrameworksDatabaseWith` does the same for `serve.Open`.
@@ -174,8 +183,8 @@ class in the target registry. Never use a removed relation.
   retained target and stored floor, repeats the service comparison and checks
   every active pair against the **target** registry before consuming authority
   or stopping services. Keep the signed bridge as the pre-A rollback target.
-  Without a registry, require a reviewed exact reference mapping by verified
-  image manifest digest in both readers or refuse the target.
+  Without a registry in its verified bundle, a target needs an entry in the
+  [rollback pairs](embedding-rollback-pairs.md) or both readers refuse it.
 - Proposed `deploy_pair.py:PairActivator.preflight` runs the same check before
   shutdown for rollback and every unchanged kind. A forward incompatible pair
   uses its separately authorized replacement releases under
@@ -189,25 +198,11 @@ class in the target registry. Never use a removed relation.
 `internal/embedding/recipe.go:DocumentRecipe1` and `QueryRecipe1` currently
 supply both roles. Split their callers explicitly. Builders, workers,
 calibration, evaluation and fresh signers select `writer_pair` even while the
-serving image uses a newer `service_pair`. Writer scripts resolve both
-`language` versions from `writer_pair` in the same reviewed checkout. No
-separate writer source revision is needed. Both builds use identical inference
-source, model files and locked dependencies. Only runtime selection differs.
-
-- Until the writer advances, `go.mod` keeps `go 1.27.3` as the minimum and
-  `toolchain go1.27.5` as the
-  [suggested toolchain](https://go.dev/doc/toolchain). Images, CI and default
-  builds select Go 1.27.5 explicitly. Update the `Makefile` and
-  `.github/workflows/ci.yml` selectors to read the toolchain instead of deriving
-  the service pin from the minimum. Only writer query builds set
-  `GOTOOLCHAIN=go1.27.3` per process. Verify both versions build the same
-  source. Raise the minimum to 1.27.5 with the writer change.
-- For document writes select `uv run --python 3.14.10 --frozen --group document`
-  with a separate
-  [UV_PROJECT_ENVIRONMENT](https://docs.astral.sh/uv/concepts/projects/config/#project-environment-path)
-  per checkout and exact Python version. Keep Python 3.14.11 as the default.
-  Advance both writer selections together. Verify the actual service reports and
-  refuse missing versions or mismatches. Never fall back to local defaults.
+serving image uses a newer `service_pair`. No separate writer source revision is
+needed. Both builds use identical inference source, model files and locked
+dependencies. Only runtime selection differs.
+[Runtime builds](embedding-runtime-builds.md) owns the toolchain of each image,
+CI job and build, the writer script and the pair a local trial uses.
 
 A patch deploy consumes no build artifacts beyond those already active. During
 subsequent production builds, keep all provenance and cache keys exact. A new
@@ -224,14 +219,15 @@ leaves the document cache intact.
   `stage/build/chunks.go:loadChunks` and `reconcile.go:reconcileInventory` check
   original input and row identity. Start a new run on a frozen recipe mismatch.
   Never relabel a cache hit.
-- `stage/build/process.go:Process` and `recipe.go:recipeForSchemaPair` write the
-  exact new document and query hashes.
-  `recipe_compatibility.go:matchRecordRecipeDense` enumerates only permitted
-  schema, validity, retrieval, classification and exact pair combinations.
-  Preserve the historical contract list separately from class membership.
-  Require exactly one build hash match and an exact `denseMatchesPair`. Only the
-  original schema 8 combination may omit dense.
-  `record.go:verifyBuildArtifactContext`,
+- `stage/build/process.go:Process` and `recipe.go:recipeForSchemaInputs` write
+  the exact new document and query hashes. `recipeForSchemaInputs` takes the
+  pair as an input instead of the compiled reports.
+  `recipe_compatibility.go:matchRecordRecipe` enumerates only permitted schema,
+  validity, retrieval, classification and exact pair combinations. Preserve the
+  historical contract list separately from class membership. Require exactly one
+  build hash match, and require the stored dense object to equal the pair of
+  that match in both reports and both hashes. Only the original schema 8
+  combination may omit dense. `record.go:verifyBuildArtifactContext`,
   `validate_database.go:matchReleaseRecord` and
   `cli/release_row.go:releaseRecipeHashInputs` retain exact recorded bytes.
 - `worker/index.go:indexDeps`, `stage/build/calibration.go:calibrate` and

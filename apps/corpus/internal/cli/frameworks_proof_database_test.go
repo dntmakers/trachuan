@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"testing"
 
+	"danny.vn/trachuan/apps/corpus/internal/proofdb"
 	lawbuild "danny.vn/trachuan/apps/corpus/internal/stage/build"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/parse"
@@ -43,6 +44,23 @@ func TestProofDatabase_UnknownConnectionIsBinding(t *testing.T) {
 	require.Nil(t, engine)
 	require.Nil(t, closeEngine)
 	require.Equal(t, proof.CodeBinding, proof.Code(err))
+}
+
+func TestProofDatabase_OpenCalibrationRecordsItsFailure(t *testing.T) {
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	for name, ctx := range map[string]context.Context{"live": t.Context(), "cancelled": cancelled} {
+		t.Run(name, func(t *testing.T) {
+			database, conn := proofOfflineDatabase(t), new(pgx.Conn)
+			failures := newProofFailures(ctx, proof.CodeBuild)
+			database.connections[conn] = proofConnection{resources: &proofdb.Resources{}, failures: failures}
+			engine, closeEngine, err := database.OpenCalibration(ctx, conn)
+			require.Nil(t, engine)
+			require.Nil(t, closeEngine)
+			require.Equal(t, proof.CodeCleanup, proof.Code(err))
+			require.Equal(t, proof.CodeCleanup, proof.Code(failures.settle(nil)))
+		})
+	}
 }
 
 func TestProofDatabase_RefusesUnboundRequests(t *testing.T) {

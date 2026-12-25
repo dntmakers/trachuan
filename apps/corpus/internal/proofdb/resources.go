@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	stagebuild "danny.vn/trachuan/apps/corpus/internal/stage/build"
@@ -61,9 +62,14 @@ func (r *Resources) OpenPoolWith(ctx context.Context, settings PoolSettings) (*p
 	if settings.MaxConns != 0 {
 		cfg.MaxConns = settings.MaxConns
 	}
+	var refused atomic.Bool
 	cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
 		if verifyErr := stagebuild.VerifyTemporaryConnection(ctx, conn, r.entry.Name, r.entry.Marker, r.entry.Cluster); verifyErr != nil {
-			return ErrCleanup
+			failure := resourceFailure(ctx, verifyErr)
+			if errors.Is(failure, ErrCleanup) {
+				refused.Store(true)
+			}
+			return failure
 		}
 		return nil
 	}
@@ -73,7 +79,10 @@ func (r *Resources) OpenPoolWith(ctx context.Context, settings PoolSettings) (*p
 	}
 	if err = pool.Ping(ctx); err != nil {
 		pool.Close()
-		return nil, ErrCleanup
+		if refused.Load() {
+			return nil, ErrCleanup
+		}
+		return nil, resourceFailure(ctx, err)
 	}
 	if err = r.Register(func() error { pool.Close(); return nil }); err != nil {
 		pool.Close()
@@ -92,10 +101,7 @@ func (r *Resources) WithTool(ctx context.Context, run func(context.Context, stag
 	r.mu.Unlock()
 	defer r.active.Done()
 	if err := stagebuild.VerifyTemporaryDatabase(ctx, r.cfg, r.entry.Name, r.entry.Marker, r.entry.Cluster); err != nil {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return ctxErr
-		}
-		return ErrCleanup
+		return resourceFailure(ctx, err)
 	}
 	defer func() {
 		checkCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
@@ -137,4 +143,11 @@ func closeResource(close func() error) (result error) {
 		}
 	}()
 	return close()
+}
+
+func resourceFailure(ctx context.Context, err error) error {
+	if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
+		return ctxErr
+	}
+	return ErrCleanup
 }

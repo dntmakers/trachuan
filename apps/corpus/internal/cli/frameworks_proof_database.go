@@ -107,13 +107,17 @@ func (d *proofDatabase) Evaluate(ctx context.Context, req build.EvaluationReques
 }
 
 func (d *proofDatabase) OpenCalibration(ctx context.Context, conn *pgx.Conn) (build.CalibrationEngine, func(), error) {
-	key, err := proofRandom(32)
+	known, err := d.connection(conn)
 	if err != nil {
 		return nil, nil, err
 	}
+	key, err := proofRandom(32)
+	if err != nil {
+		return nil, nil, known.failures.record(known.failures.code, err)
+	}
 	engine, closeEngine, err := d.openEngine(ctx, conn, key, 1)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, known.failures.record(known.failures.code, err)
 	}
 	return evaluate.WithFailureCauses(engine), closeEngine, nil
 }
@@ -180,18 +184,23 @@ func (d *proofDatabase) withConnection(ctx context.Context, rel, attempt string,
 	})
 }
 
-func (d *proofDatabase) openEngine(ctx context.Context, conn *pgx.Conn, key []byte, maxConns int) (*serve.Engine, func(), error) {
+func (d *proofDatabase) connection(conn *pgx.Conn) (proofConnection, error) {
 	d.mu.Lock()
+	defer d.mu.Unlock()
 	known, ok := d.connections[conn]
-	d.mu.Unlock()
 	if !ok {
-		return nil, nil, proofdb.ErrBinding
+		return proofConnection{}, proofdb.ErrBinding
+	}
+	return known, nil
+}
+
+func (d *proofDatabase) openEngine(ctx context.Context, conn *pgx.Conn, key []byte, maxConns int) (*serve.Engine, func(), error) {
+	known, err := d.connection(conn)
+	if err != nil {
+		return nil, nil, err
 	}
 	pool, err := known.resources.OpenPoolWith(ctx, proofdb.PoolSettings{MaxConns: int32(maxConns), Tracer: proofTracer{failures: known.failures}})
 	if err != nil {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, nil, ctxErr
-		}
 		return nil, nil, err
 	}
 	engine, err := serve.Open(ctx, pool, proofQueryEmbedder{source: d.query, failures: known.failures}, serve.Options{CursorKey: key, ParserTable: d.table})
