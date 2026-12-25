@@ -46,9 +46,10 @@ a literal that differs from the selected pair's report.
 - `images.yml` runs the script before pushing, so a difference or a missing
   report means nothing is pushed or signed. `ci.yml` builds the affected image
   and runs the script when `queryembed.Containerfile`, `server.Containerfile`,
-  `go.mod`, the registry, its reader or the script changes, and on every push to
-  `main`, so an error appears before the tag. The host still checks the complete
-  live report after start.
+  `go.mod`, the registry, its reader, the script, the public test manifest, the
+  native build script or `ci.yml` itself changes, and on every push to `main`,
+  so an error appears before the tag. The host still checks the complete live
+  report after start.
 
 In the [bridge](embedding-runtime-upgrades.md#release-order) the service pair is
 the reference, so queryembed stays on Go 1.27.3 while the server is built with

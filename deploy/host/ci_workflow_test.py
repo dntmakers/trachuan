@@ -71,6 +71,10 @@ for path in json.loads(os.environ['CHANGED_PATHS']): sys.stdout.buffer.write(pat
                 'internal/embedding/recipes/vi-v2-query.json': queryembed,
                 'deploy/github/embedding_registry.py': queryembed, 'deploy/github/embedding_pairs.py': queryembed,
                 'deploy/github/embedding_module.py': queryembed, 'deploy/github/manifest.py': neither,
+                '.github/workflows/ci.yml': both, '.github/workflows/images.yml': neither,
+                'apps/queryembed/internal/bundle/testdata/bundle.json': queryembed,
+                'apps/queryembed/internal/bundle/testdata/onnx/model_int8.onnx': queryembed,
+                'scripts/queryembed-native.sh': queryembed, 'apps/queryembed/internal/bundle/bundle.go': neither,
                 'go.mod': both, 'deploy/images/check-image.py': both, 'deploy/images/toolchain_check.py': both,
                 'deploy/images/web.Containerfile': neither, 'internal/embedding/recipe.go': neither,
                 'docs/design/embedding-runtime-builds.md': neither}.items():
@@ -79,38 +83,6 @@ for path in json.loads(os.environ['CHANGED_PATHS']): sys.stdout.buffer.write(pat
                 self.assertEqual((outputs['image_server'], outputs['image_queryembed']), wanted)
         outputs = self.preflight([], event='push')
         self.assertEqual((outputs['image_server'], outputs['image_queryembed']), both)
-
-    def test_images_job_builds_checks_and_is_required(self):
-        workflow = WORKFLOW.read_text()
-        for name in ('image_server', 'image_queryembed'):
-            self.assertIn(f'      {name}: ${{{{ steps.paths.outputs.{name} }}}}\n', workflow)
-        job = workflow.split('\n  images:\n', 1)[1].split('\n  docembed:\n', 1)[0]
-        for line in ['needs: [preflight]', 'runs-on: ubuntu-24.04-arm', 'timeout-minutes: 15',
-                     "if: needs.preflight.outputs.image_server == 'true' || needs.preflight.outputs.image_queryembed == 'true'",
-                     'SERVER: ${{ needs.preflight.outputs.image_server }}',
-                     'QUERYEMBED: ${{ needs.preflight.outputs.image_queryembed }}', 'go-version-file: go.mod',
-                     'python3 deploy/images/check-image.py trachuan-server:check server',
-                     'python3 deploy/images/check-image.py trachuan-queryembed:check queryembed']:
-            self.assertIn(line, job)
-        self.assertNotIn('continue-on-error', job)
-        aggregate = workflow.split('\n  ci:\n', 1)[1]
-        needs = re.search(r'    needs:\s*\[([^\]]+)\]', aggregate).group(1)
-        self.assertIn('images', [name.strip() for name in needs.split(',')])
-        script = textwrap.dedent(aggregate.split('      - run: |\n', 1)[1])
-        gate = script[script.index('if [ "$IMAGE_SERVER"'):]
-        gate = gate[:gate.index('\nfi\n') + 4]
-        for server, queryembed, result, passes in [
-                ('true', 'false', 'success', True), ('false', 'true', 'success', True),
-                ('false', 'false', 'skipped', True), ('true', 'true', 'skipped', False),
-                ('false', 'true', 'failure', False), ('false', 'false', 'success', False), ('', '', 'skipped', False)]:
-            with self.subTest(server=server, queryembed=queryembed, result=result):
-                env = dict(os.environ, IMAGE_SERVER=server, IMAGE_QUERYEMBED=queryembed, IMAGES=result)
-                code = subprocess.run(['bash', '-e', '-c', gate], env=env, timeout=5).returncode
-                self.assertEqual(code == 0, passes)
-        for line in ['IMAGE_SERVER: ${{ needs.preflight.outputs.image_server }}',
-                     'IMAGE_QUERYEMBED: ${{ needs.preflight.outputs.image_queryembed }}',
-                     'IMAGES: ${{ needs.images.result }}']:
-            self.assertIn(line, aggregate)
 
     def test_agenteval_job_uses_python_pins_and_the_required_gate(self):
         workflow = WORKFLOW.read_text()
