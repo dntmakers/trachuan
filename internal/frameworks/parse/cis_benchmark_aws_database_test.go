@@ -63,9 +63,14 @@ func TestCISBenchmark_AWSDatabaseProfile(t *testing.T) {
 	if p.gridSHA != "0e3db98dce54df7c5d8c00a7f4f4f9e377cbca803a40c60b5ba7e8757c71d2c8" || f.fieldSHA != "a59ae6f3a2e633ec8ce75e205fe837d38769d59986178b43fb4a1df33d9ea165" {
 		t.Error("wrong structural inventory")
 	}
+	r := p.regions
+	if (cisRegions{pages: r.pages, contents: r.contents, overview: r.overview, intro: r.intro, main: r.main, summary: r.summary, appendices: r.appendices, history: r.history}) != cisAWSDatabaseRegions() {
+		t.Error("wrong region boundaries")
+	}
 	if err := p.geometry.validate(&p.main, &p.text, &p.summary, &p.regions); err != nil {
 		t.Fatal(err)
 	}
+	bound := 0
 	for _, spec := range cisKnownBenchmarks() {
 		if spec.id != want.id && spec.sha != want.sha && spec.code != want.code {
 			if cisBenchmarkProfileMatches(spec.sha, p) {
@@ -76,6 +81,10 @@ func TestCISBenchmark_AWSDatabaseProfile(t *testing.T) {
 		if spec.id != want.id || spec.sha != want.sha || spec.code != want.code || spec.version != want.version || spec.revision != want.revision {
 			t.Errorf("wrong binding %s %s", spec.id, spec.revision)
 		}
+		bound++
+	}
+	if bound != 1 || !cisBenchmarkProfileMatches(sha, p) {
+		t.Error("edition is not bound once")
 	}
 	if cisBenchmarkProfileMatches(cisFixtureDigest, p) {
 		t.Error("profile accepted under an unlisted digest")

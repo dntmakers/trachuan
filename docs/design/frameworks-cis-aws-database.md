@@ -23,8 +23,8 @@ footer. Outside the footer every word box after the cover lies in x [72.024,
 540.220003] and y [54.06, 748.296].
 
 Every numbered heading opens a page, in the common first block. No section opens
-midpage and no unnumbered subhead occurs. The first heading top is 103.2962 and
-later tops fall in [54.3738, 54.6762]. Heading lines use exactly
+midpage and no unnumbered line has a heading height. The first heading top is
+103.2962 and later tops fall in [54.3738, 54.6762]. Heading lines use exactly
 15.654600000000002, [17.763479999999994, 17.76348000000001] and [17.7954,
 17.795400000000008]. A title wrap starts at most 3.2565199999999948 below the
 previous line. Set the title-token comparison: checklist and body titles have
@@ -45,11 +45,6 @@ The field-presence hash covers every node, so this note does not say which
 recommendation or label it concerns. The readable list stays in the private
 `field-presence.json`. The edition needs no subhead pin.
 
-The hash, the header bands and the history limit are provisional until an
-independent reviewer completes the
-[rendered review](frameworks-cis-profile-pins.md#review-and-change). A rejected
-entry blocks the binding.
-
 ## Text and literals
 
 Proportional text heights lie in [10.034999999999968, 14.652000000000044]. The
@@ -57,6 +52,18 @@ label height uses the same band, because a list marker and its text differ in
 height on one line; the exact label widths and left edge 72.024 decide a label.
 The paragraph gap is 4.163999999999987, the largest gap inside one block; every
 gap near it is a line wrap.
+
+Some fields hold a bold line that stands alone without a number. It has the
+height of body text and labels, 13.38, so it is prose and not a
+[subhead](frameworks-cis-profile-pins.md#subheads-inside-a-field). The word
+boxes carry no font weight. Such a line keeps its place and its own line in the
+field.
+
+Where the reader puts the wrapped lines of one paragraph in two blocks, the
+shared
+[paragraph rule](frameworks-cis-benchmarks-fields.md#prose-commands-and-tables)
+starts a new paragraph at the second block. The body then differs from the page
+by one paragraph break; no text is lost or reordered.
 
 Small literals have heights in [9.188999999999965, 9.189000000000078] and a
 5.4-point pitch. They use origins 1 and 2 of the shared grid:

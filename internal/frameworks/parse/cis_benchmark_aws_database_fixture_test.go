@@ -125,9 +125,16 @@ func (p *cisAWSDatabasePage) history() {
 	p.lines = append(p.lines, "Date Version Description", "", "Noon  Two  First wrapped", "           second line")
 }
 
+func cisAWSDatabaseRegions() cisRegions {
+	return cisRegions{
+		pages: 416, contents: 3, overview: 6, intro: [4]int{10, 11, 14, 15}, main: 16, summary: 390,
+		appendices: [8]int{397, 399, 402, 405, 406, 408, 411, 415}, history: 416,
+	}
+}
+
 func cisAWSDatabaseFixture(omit map[string][]string) cisAWSDatabaseSample {
 	profile := cisAWSDatabase211()
-	r := profile.regions
+	r := cisAWSDatabaseRegions()
 	regions := map[int]string{2: "Terms of Use", r.contents: "Table of Contents", r.overview: "Overview", r.main: "Recommendations", r.summary: "Appendix: Summary Table", r.history: "Appendix: Change History"}
 	appendix := map[int]string{}
 	for i, page := range r.appendices {

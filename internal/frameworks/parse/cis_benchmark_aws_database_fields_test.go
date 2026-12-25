@@ -21,6 +21,7 @@ func TestCISBenchmark_AWSDatabaseFields(t *testing.T) {
 		{"no pin", "", "unexpected benchmark field", short, false},
 		{"pin of the edition", cisAWSDatabase211().text.fieldSHA, cisFieldPinError, short, false},
 		{"label present again", pin, cisFieldPinError, nil, false},
+		{"pin without an omission", cisAWSDatabasePin(cisAWSDatabaseAll, cisAWSDatabaseAll, cisAWSDatabaseAll), cisFieldPinError, nil, false},
 		{"another label lost", pin, cisFieldPinError, map[string][]string{"2.3": {"References:", "Remediation:"}}, false},
 		{"optional label lost", pin, cisFieldPinError, map[string][]string{"2.3": {"References:", "Default Value:"}}, false},
 		{"omission in the previous node", pin, cisFieldPinError, map[string][]string{"2.2": {"References:"}}, false},
