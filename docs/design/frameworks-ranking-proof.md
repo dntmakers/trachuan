@@ -34,19 +34,8 @@ Never copy publisher text or questions into proof results. Apply the
 [private dispatch rules](frameworks-ranking-proof-cases.md#command-dispatch)
 before parsing any argument.
 
-Every command maps failures to fixed codes before formatting or logging. Discard
-raw causes, including
-[case errors](../../internal/frameworks/evaluate/types.go), panic details and
-subprocess output. Write only an allowlisted verb (or `unknown`) and code to
-[private diagnostics](frameworks-ocr-output.md#shared-output) after checking the
-work root. Otherwise discard them. Use `usage`, `unsafe_path`, `locked`,
-`input_changed`, `binding`, `runtime`, `restore`, `cleanup`, `io`, `cancelled`
-or `internal` throughout, `snapshot` for capture, `freeze` for invalid
-selections, `build` for step failure, `evidence` for incomplete records and the
-gate codes below and in [case checks](frameworks-ranking-proof-cases.md).
-Unknown failures use `internal`. When causes are joined, `binding` wins, then
-`cleanup`, then `cancelled`, then `unsafe_path`. Use `build` only when no cause
-has its own code.
+Every command reports failures only as fixed codes, as
+[failure codes](frameworks-ranking-proof-failures.md) says.
 
 ## Proof records
 
@@ -179,7 +168,9 @@ Create, track and drop proof databases as
 [proof databases](frameworks-ranking-proof-cases.md#proof-databases) says.
 Compare [the restored row](frameworks-release-row.md#one-release-row-reader),
 schema, counts, recipes and regenerated identity against the signed projection
-or the validated local build. Fail `binding`, `restore` or `cleanup` on error.
+or the validated local build. Fail `binding`, `restore` or `cleanup` on error. A
+failed query or mutation in a restored copy is `restore`, never a case outcome
+or an invariant failure.
 
 Write `run/pools.jsonl` per release with bindings, membership, runtime deltas
 and ordered hashes by stable key. Compare signed to base, recorded to rebuilt,

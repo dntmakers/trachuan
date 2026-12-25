@@ -118,6 +118,10 @@ func acquireProofLock(proofDir *os.File) (int, error) {
 func openProofLock(proofDir *os.File, create int) (_ int, result error) {
 	fd, err := unix.Openat(int(proofDir.Fd()), ".lock", create|unix.O_RDWR|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0600)
 	if err != nil {
+		var named unix.Stat_t
+		if unix.Fstatat(int(proofDir.Fd()), ".lock", &named, unix.AT_SYMLINK_NOFOLLOW) == nil && uint32(named.Mode)&unix.S_IFMT != unix.S_IFREG {
+			return -1, releaseverify.ErrUnsafePath
+		}
 		return -1, fmt.Errorf("open proof lock: %w", err)
 	}
 	defer func() {
@@ -136,8 +140,11 @@ func openProofLock(proofDir *os.File, create int) (_ int, result error) {
 		return -1, errors.Join(validationErr, closeErr)
 	}
 	var st unix.Stat_t
-	if err = unix.Fstat(fd, &st); err != nil || st.Nlink != 1 {
-		return -1, fmt.Errorf("invalid proof lock")
+	if err = unix.Fstat(fd, &st); err != nil {
+		return -1, fmt.Errorf("inspect proof lock: %w", err)
+	}
+	if st.Nlink != 1 {
+		return -1, releaseverify.ErrUnsafePath
 	}
 	return fd, nil
 }

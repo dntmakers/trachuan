@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/unix"
 )
 
 func TestOpenFrozenLocked_MatchesOpenFrozenAndLeavesLocksToCaller(t *testing.T) {
@@ -77,6 +78,57 @@ func TestOpenFrozenLocked_RefusesLocksOfAnotherProof(t *testing.T) {
 		require.NoError(t, os.Remove(path))
 		require.NoError(t, os.WriteFile(path, nil, 0o600))
 		check(t, locks)
+	})
+}
+
+func TestOpenFrozenLocked_ChecksTheHeldLockFile(t *testing.T) {
+	f := newFreezeFixture(t)
+	f.freeze(t)
+	path := filepath.Join(f.work, "proof", testID, ".lock")
+	alias := filepath.Join(f.root, "invented-lock")
+	for _, tc := range []struct {
+		name            string
+		change, restore func(*testing.T, *Locks)
+		want            string
+	}{
+		{"mode", func(t *testing.T, _ *Locks) { require.NoError(t, os.Chmod(path, 0o644)) }, func(t *testing.T, _ *Locks) { require.NoError(t, os.Chmod(path, 0o600)) }, CodeUnsafePath},
+		{"second link", func(t *testing.T, _ *Locks) { require.NoError(t, os.Link(path, alias)) }, func(t *testing.T, _ *Locks) { require.NoError(t, os.Remove(alias)) }, CodeUnsafePath},
+		{"symlink", func(t *testing.T, _ *Locks) {
+			require.NoError(t, os.Rename(path, alias))
+			require.NoError(t, os.Symlink(alias, path))
+		}, func(t *testing.T, _ *Locks) { require.NoError(t, os.Rename(alias, path)) }, CodeUnsafePath},
+		{"directory", func(t *testing.T, _ *Locks) {
+			require.NoError(t, os.Rename(path, alias))
+			require.NoError(t, os.Mkdir(path, 0o700))
+		}, func(t *testing.T, _ *Locks) {
+			require.NoError(t, os.Remove(path))
+			require.NoError(t, os.Rename(alias, path))
+		}, CodeUnsafePath},
+		{"held elsewhere", func(t *testing.T, locks *Locks) {
+			other, err := os.OpenFile(path, os.O_RDWR, 0)
+			require.NoError(t, err)
+			locks.files = append([]*os.File{other}, locks.files...)
+		}, func(*testing.T, *Locks) {}, CodeLocked},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			locks, err := LockProof(f.work, testID)
+			require.NoError(t, err)
+			defer locks.Close()
+			tc.change(t, locks)
+			_, err = OpenFrozenLocked(t.Context(), f.env, VerifyOptions{SnapshotOnly: true}, locks)
+			tc.restore(t, locks)
+			require.Equal(t, tc.want, Code(err))
+		})
+	}
+	t.Run("released descriptor is locked again", func(t *testing.T) {
+		locks, err := LockProof(f.work, testID)
+		require.NoError(t, err)
+		defer locks.Close()
+		require.NoError(t, unix.Flock(int(locks.ProofLock().Fd()), unix.LOCK_UN))
+		_, err = OpenFrozenLocked(t.Context(), f.env, VerifyOptions{SnapshotOnly: true}, locks)
+		require.NoError(t, err)
+		_, err = LockProof(f.work, testID)
+		require.Equal(t, CodeLocked, Code(err))
 	})
 }
 

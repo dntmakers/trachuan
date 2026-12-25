@@ -6,50 +6,128 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"danny.vn/trachuan/internal/releaseverify"
 	"github.com/stretchr/testify/require"
 )
 
-func TestCode_JoinedCausesFollowPrecedence(t *testing.T) {
-	plain := errors.New("invented")
-	for _, tc := range []struct {
-		name string
-		err  error
-		want string
-	}{
-		{"binding over cleanup and cancelled", errors.Join(context.Canceled, fail(CodeCleanup, plain), fail(CodeBinding, plain)), CodeBinding},
-		{"cleanup over cancelled", errors.Join(context.Canceled, fail(CodeCleanup, plain)), CodeCleanup},
-		{"cleanup over restore", errors.Join(fail(CodeRestore, plain), fail(CodeCleanup, plain)), CodeCleanup},
-		{"cancelled over runtime", errors.Join(fail(CodeRuntime, plain), context.DeadlineExceeded), CodeCancelled},
-		{"unsafe path over io", errors.Join(fail(CodeIO, plain), releaseverify.ErrUnsafePath), CodeUnsafePath},
-		{"first of the rest", errors.Join(plain, fail(CodeRestore, plain), fail(CodeRuntime, plain)), CodeRestore},
-		{"build after any other", errors.Join(fail(CodeBuild, plain), fail(CodeRestore, plain)), CodeRestore},
-		{"nested join", fmt.Errorf("invented: %w", errors.Join(fail(CodeRestore, plain), fmt.Errorf("invented: %w", errors.Join(plain, fail(CodeBinding, plain))))), CodeBinding},
-		{"no code", errors.Join(plain, plain), CodeInternal},
-		{"nil", nil, ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) { require.Equal(t, tc.want, Code(tc.err)) })
+func codeRanks() [][]string {
+	return [][]string{
+		{CodeBinding},
+		{CodeCleanup},
+		{CodeCancelled},
+		{CodeUnsafePath},
+		{CodeUsage, CodeLocked, CodeInputChanged, CodeRuntime, CodeRestore, CodeIO, CodeFreeze, CodeEvidence},
+		{CodeMembership, CodeControl, CodeChunk, CodeVector, CodeReplayMismatch, CodeFreeOnlyParity},
+		{CodeBuild},
+		{CodeInternal},
+		{""},
 	}
 }
 
-func TestCode_WrapperReclassifiesItsCause(t *testing.T) {
+func rankOf(code string) int {
+	return slices.IndexFunc(codeRanks(), func(rank []string) bool { return slices.Contains(rank, code) })
+}
+
+func survives(code string) bool {
+	return code == CodeCleanup || code == CodeCancelled || code == CodeUnsafePath
+}
+
+func joinedCode(codes ...string) string {
+	best := ""
+	for _, code := range codes {
+		if rankOf(code) < rankOf(best) {
+			best = code
+		}
+	}
+	return best
+}
+
+func wrappedCode(outer string, causes ...string) string {
+	kept := []string{}
+	for _, code := range append([]string{outer}, causes...) {
+		if survives(code) {
+			kept = append(kept, code)
+		}
+	}
+	cause := joinedCode(causes...)
+	switch {
+	case (outer == CodeBuild || outer == CodeInternal) && rankOf(cause) < rankOf(CodeBuild):
+		return cause
+	case len(kept) > 0:
+		return joinedCode(kept...)
+	}
+	return outer
+}
+
+func codedCause(code string) error {
+	switch code {
+	case "":
+		return errors.New("invented")
+	case CodeCancelled:
+		return context.Canceled
+	case CodeUnsafePath:
+		return releaseverify.ErrUnsafePath
+	case CodeMembership, CodeControl, CodeChunk, CodeVector:
+		return PoolCode(code)
+	}
+	return fail(code, errors.New("invented"))
+}
+
+func TestCode_EveryOrderedPairFollowsTheRule(t *testing.T) {
+	all := slices.Concat(codeRanks()...)
+	require.Len(t, all, 21)
+	for _, first := range all {
+		for _, second := range all {
+			joined := errors.Join(codedCause(first), codedCause(second))
+			require.Equal(t, allowlistedCode(joinedCode(first, second)), Code(joined), "join %q %q", first, second)
+			if first == "" {
+				require.Equal(t, allowlistedCode(second), Code(fmt.Errorf("invented: %w", codedCause(second))), "wrap %q", second)
+				continue
+			}
+			require.Equal(t, wrappedCode(first, second), Code(fail(first, fmt.Errorf("invented: %w", codedCause(second)))), "%q over %q", first, second)
+		}
+	}
+}
+
+func TestCode_JoinInsideWrapperInsideJoin(t *testing.T) {
+	classes := []string{CodeBinding, CodeCleanup, CodeCancelled, CodeUnsafePath, CodeRestore, CodeInputChanged, CodeVector, CodeBuild, CodeInternal, ""}
+	for _, outer := range classes[:9] {
+		for _, first := range classes {
+			for _, second := range classes {
+				wrapped := fail(outer, fmt.Errorf("invented: %w", errors.Join(codedCause(first), codedCause(second))))
+				inner := wrappedCode(outer, first, second)
+				require.Equal(t, inner, Code(wrapped), "%q over %q %q", outer, first, second)
+				for _, beside := range classes {
+					joined := errors.Join(codedCause(beside), wrapped)
+					require.Equal(t, joinedCode(beside, inner), Code(joined), "%q beside %q over %q %q", beside, outer, first, second)
+				}
+			}
+		}
+	}
+}
+
+func TestCode_SurvivorOutlivesAStrongerJoin(t *testing.T) {
 	plain := errors.New("invented")
 	for _, tc := range []struct {
 		name string
 		err  error
 		want string
 	}{
-		{"input changed masks binding", fail(CodeInputChanged, fail(CodeBinding, plain)), CodeInputChanged},
-		{"input changed masks joined binding", fail(CodeInputChanged, errors.Join(plain, fail(CodeBinding, plain))), CodeInputChanged},
-		{"cleanup is never masked", fail(CodeInputChanged, fail(CodeCleanup, plain)), CodeCleanup},
-		{"cleanup keeps over cancelled cause", fail(CodeCleanup, context.Canceled), CodeCleanup},
-		{"cancelled is never masked", fail(CodeBinding, context.Canceled), CodeCancelled},
-		{"unsafe path is never masked", fail(CodeFreeze, releaseverify.ErrUnsafePath), CodeUnsafePath},
-		{"build yields to restore", fail(CodeBuild, fmt.Errorf("invented: %w", fail(CodeRestore, plain))), CodeRestore},
-		{"build yields to binding", fail(CodeBuild, fail(CodeBinding, plain)), CodeBinding},
-		{"build alone", fail(CodeBuild, plain), CodeBuild},
+		{"binding hides cleanup in a join", errors.Join(fail(CodeBinding, plain), fail(CodeCleanup, plain)), CodeBinding},
+		{"a wrapper brings cleanup back", fail(CodeInputChanged, errors.Join(fail(CodeBinding, plain), fail(CodeCleanup, plain))), CodeCleanup},
+		{"through build", fail(CodeInputChanged, fail(CodeBuild, errors.Join(fail(CodeBinding, plain), context.Canceled))), CodeCancelled},
+		{"through an outer join", fail(CodeFreeze, errors.Join(plain, fail(CodeBuild, errors.Join(fail(CodeBinding, plain), releaseverify.ErrUnsafePath)))), CodeUnsafePath},
+		{"drift of binding and cleanup", drift(errors.Join(fail(CodeBinding, plain), fail(CodeCleanup, plain))), CodeCleanup},
+		{"drift of binding and cancelled", drift(errors.Join(fail(CodeBinding, plain), context.Canceled)), CodeCancelled},
+		{"drift of binding", drift(fail(CodeBinding, plain)), CodeInputChanged},
+		{"internal beside runtime", errors.Join(fail(CodeInternal, plain), ErrProofRuntime), CodeRuntime},
+		{"pool code beside restore", errors.Join(PoolVector, fail(CodeRestore, plain)), CodeRestore},
+		{"evidence beside pool code", errors.Join(PoolVector, ErrVectorEvidence), CodeEvidence},
+		{"no code", errors.Join(plain, plain), CodeInternal},
+		{"nil", nil, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) { require.Equal(t, tc.want, Code(tc.err)) })
 	}

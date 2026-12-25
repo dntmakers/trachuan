@@ -159,6 +159,22 @@ func TestProofRun_RequiresSnapshotOnlyRelease(t *testing.T) {
 	})
 }
 
+func TestProofRun_SymlinkEntryIsUnsafe(t *testing.T) {
+	for _, entry := range []string{".lock", runModeFile, "snapshot", "parse", "invented"} {
+		t.Run(entry, func(t *testing.T) {
+			work, options := proofRunFixture(t, false)
+			path, moved := filepath.Join(work, proofRunRel, entry), filepath.Join(work, "moved")
+			lock := holdRelease(t, work, proofRunRel)
+			if _, err := os.Lstat(path); err == nil {
+				require.NoError(t, os.Rename(path, moved))
+			}
+			require.NoError(t, os.Symlink(moved, path))
+			err := ProofRun(t.Context(), proofRunRel, lock, fakeEmbedder{}, fakeDatabase{}, options, unusedOpener)
+			require.Equal(t, "unsafe_path", ProofFailureCode(err))
+		})
+	}
+}
+
 func TestProofRun_ModeMustMatchSnapshot(t *testing.T) {
 	work, options := proofRunFixture(t, true)
 	lock := holdRelease(t, work, proofRunRel)

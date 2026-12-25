@@ -103,13 +103,19 @@ func (l *Locks) verifyProof(work, id string) error {
 	if err = unix.Fstatat(int(dir.Fd()), ".lock", &named, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		return fail(CodeInternal, err)
 	}
+	if uint32(named.Mode)&unix.S_IFMT != unix.S_IFREG {
+		return fail(CodeUnsafePath, invalid)
+	}
 	if err = unix.Fstat(int(l.files[0].Fd()), &held); err != nil {
 		return fail(CodeInternal, err)
 	}
 	if named.Dev != held.Dev || named.Ino != held.Ino {
 		return fail(CodeInternal, invalid)
 	}
-	return nil
+	if err = validatePrivateRegular(l.files[0]); err != nil {
+		return err
+	}
+	return flock(l.files[0])
 }
 
 func (l *Locks) Held(rel string) bool { return l != nil && l.held[rel] != nil }

@@ -60,31 +60,57 @@ func Code(err error) string {
 	if err == nil {
 		return ""
 	}
-	return allowlistedCode(resolveCode(err))
+	return allowlistedCode(resolveCode(err).ranked)
 }
 
-func resolveCode(err error) string {
-	inner := ""
+type resolvedCode struct{ ranked, survivor string }
+
+func resolveCode(err error) resolvedCode {
+	var cause resolvedCode
 	switch e := err.(type) {
 	case interface{ Unwrap() []error }:
-		for _, cause := range e.Unwrap() {
-			inner = strongerCode(inner, resolveCode(cause))
+		for _, joined := range e.Unwrap() {
+			next := resolveCode(joined)
+			cause.ranked = strongerCode(cause.ranked, next.ranked)
+			cause.survivor = strongerCode(cause.survivor, next.survivor)
 		}
 	case interface{ Unwrap() error }:
-		if cause := e.Unwrap(); cause != nil {
-			inner = resolveCode(cause)
+		if wrapped := e.Unwrap(); wrapped != nil {
+			cause = resolveCode(wrapped)
 		}
 	}
+	if code := ownCode(err); code != "" {
+		return cause.wrappedBy(code)
+	}
+	return cause
+}
+
+func ownCode(err error) string {
 	if coded, ok := err.(build.ProofCoded); ok {
 		if code := coded.ProofCode(); allowlistedCode(code) == code {
-			return reclassifiedCode(code, inner)
+			return code
 		}
 	}
-	switch code := build.ProofFailureCode(withoutCause{err}); code {
-	case CodeCancelled, CodeUnsafePath:
-		return strongerCode(code, inner)
+	if code := build.ProofFailureCode(withoutCause{err}); code == CodeCancelled || code == CodeUnsafePath {
+		return code
 	}
-	return inner
+	return ""
+}
+
+func (c resolvedCode) wrappedBy(code string) resolvedCode {
+	switch code {
+	case CodeCleanup, CodeCancelled, CodeUnsafePath:
+		c.survivor = strongerCode(c.survivor, code)
+	case CodeBuild, CodeInternal:
+		if codeRank(c.ranked) < codeRank(CodeBuild) {
+			return c
+		}
+	}
+	c.ranked = code
+	if c.survivor != "" {
+		c.ranked = c.survivor
+	}
+	return c
 }
 
 type withoutCause struct{ err error }
@@ -115,24 +141,16 @@ func codeRank(code string) int {
 		return 2
 	case CodeUnsafePath:
 		return 3
-	case CodeBuild:
+	case CodeMembership, CodeControl, CodeChunk, CodeVector, CodeReplayMismatch, CodeFreeOnlyParity:
 		return 5
-	case "":
+	case CodeBuild:
 		return 6
+	case CodeInternal:
+		return 7
+	case "":
+		return 8
 	}
 	return 4
-}
-
-func reclassifiedCode(code, cause string) string {
-	switch {
-	case code == CodeCleanup:
-		return code
-	case cause == CodeCleanup, cause == CodeCancelled, cause == CodeUnsafePath:
-		return cause
-	case code == CodeBuild && cause != "":
-		return cause
-	}
-	return code
 }
 
 func allowlistedCode(code string) string {

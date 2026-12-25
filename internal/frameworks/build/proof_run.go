@@ -78,6 +78,9 @@ func (o RunOptions) requireSnapshotOnly(rel string) error {
 	}
 	present := map[string]bool{}
 	for _, entry := range entries {
+		if entry.Type()&os.ModeSymlink != 0 {
+			return unsafePathError{errors.New("release entry is a symbolic link")}
+		}
 		present[entry.Name()] = true
 	}
 	if len(entries) != 3 || !present[".lock"] || !present[runModeFile] || !present["snapshot"] {

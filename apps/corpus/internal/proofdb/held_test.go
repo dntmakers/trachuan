@@ -12,6 +12,7 @@ import (
 	stagebuild "danny.vn/trachuan/apps/corpus/internal/stage/build"
 	"danny.vn/trachuan/internal/frameworks/proof"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/unix"
 )
 
 const (
@@ -151,6 +152,46 @@ func TestAcquireHeld_FailureLeavesLockWithCaller(t *testing.T) {
 	again, err := proof.LockProof(work, heldID)
 	require.NoError(t, err)
 	again.Close()
+}
+
+func TestAcquire_UnsafeLockFile(t *testing.T) {
+	for _, name := range []string{"symlink", "dangling symlink", "directory", "pipe", "hard link", "mode"} {
+		t.Run(name, func(t *testing.T) {
+			work, cfg := heldWork(t)
+			path, alias := filepath.Join(work, "proof", heldID, ".lock"), filepath.Join(work, "invented")
+			locks := lockHeld(t, work, heldID)
+			switch name {
+			case "symlink":
+				require.NoError(t, os.Rename(path, alias))
+				require.NoError(t, os.Symlink(alias, path))
+			case "dangling symlink":
+				require.NoError(t, os.Remove(path))
+				require.NoError(t, os.Symlink(alias, path))
+			case "directory":
+				require.NoError(t, os.Remove(path))
+				require.NoError(t, os.Mkdir(path, 0700))
+			case "pipe":
+				require.NoError(t, os.Remove(path))
+				require.NoError(t, unix.Mkfifo(path, 0600))
+			case "hard link":
+				require.NoError(t, os.Link(path, alias))
+			case "mode":
+				require.NoError(t, os.Chmod(path, 0644))
+			}
+			for operation, acquire := range map[string]func() (*Session, error){
+				"Acquire":     func() (*Session, error) { return Acquire(t.Context(), work, heldID, cfg) },
+				"AcquireHeld": func() (*Session, error) { return AcquireHeld(t.Context(), work, heldID, cfg, locks.ProofLock()) },
+			} {
+				session, err := acquire()
+				require.Nil(t, session, operation)
+				require.Equal(t, proof.CodeUnsafePath, proof.Code(err), operation)
+			}
+			require.NoDirExists(t, filepath.Join(work, "proof", heldID, "cleanup"))
+			if name == "dangling symlink" {
+				require.NoFileExists(t, alias)
+			}
+		})
+	}
 }
 
 func TestSentinels_CarryProofCodes(t *testing.T) {
