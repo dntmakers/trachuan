@@ -41,6 +41,12 @@ recipe hash; Go is their only value validator, so a released updater never
 refuses a later release because a parser was added. The shared vectors mark
 those mutations as Go-only.
 
+For `dense` and `embed` the two sides differ until the Python readers use the
+[embedding registry](embedding-registry-rules.md): Go accepts any well-formed
+pair at decoding and requires a listed one when it reads the row, while Python
+accepts only the reference pair. Python signs and gates the host, so the
+stricter side decides.
+
 The law embed stage recipe hash has one implementation in
 [`embedding`](../../internal/embedding/stage_recipe.go), used by the law writer
 and the frameworks embed validator.

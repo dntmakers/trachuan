@@ -82,10 +82,11 @@ open journals or a failed switch.
   and cache keys. So do
   `apps/server/internal/app/embedder.go:cachedQuery.Recipe` and
   `apps/server/internal/embedcache/client.go:valid`.
-- `internal/frameworks/serve/open.go:Open` defaults to exact matching.
-  `Resolver.openFrameworks` and frameworks smoke explicitly pass a serving
-  option to accept class members. Calibration, evaluation and builds never pass
-  it. `openWithPartitionLimit` applies the selected rule to both columns.
+- `internal/frameworks/serve/open.go:Open` takes the pinned pair and matches
+  both stored hashes exactly; an unset pair fails. `Resolver.openFrameworks` and
+  frameworks smoke explicitly pass a serving option to accept class members.
+  Calibration, evaluation and builds never pass it. `openWithPartitionLimit`
+  applies the selected rule to both columns.
   `internal/frameworks/releaserow/read.go:Read`, which `Open` calls, checks the
   sealed embed step against the row's own stored document report: `DecodeSteps`
   takes that report, and both hashes in the step must derive from it. A step and
