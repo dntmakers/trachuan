@@ -1,0 +1,4568 @@
+{
+  "version": 1,
+  "files": {
+    "document-reference": "{\"model\":\"example/model\",\"revision\":\"000000000001\",\"resolved_revision\":\"0000000000000000000000000000000000000001\",\"tokenizer_revision\":\"0000000000000000000000000000000000000001\",\"tokenizer_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"weights_sha256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"dimensions\":1024,\"pooling\":\"cls\",\"normalization\":\"l2-float32\",\"input\":\"raw\",\"runtime\":\"document\",\"backend\":\"torch-mps\",\"precision\":\"fp16\",\"token_cap\":2048,\"special_tokens\":true,\"truncation\":false,\"language\":\"python 3.14.10\",\"tokenizer_library\":\"transformers 5.22.2\",\"runtime_library\":\"torch 2.15.0\"}",
+    "document-candidate": "{\"model\":\"example/model\",\"revision\":\"000000000001\",\"resolved_revision\":\"0000000000000000000000000000000000000001\",\"tokenizer_revision\":\"0000000000000000000000000000000000000001\",\"tokenizer_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"weights_sha256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"dimensions\":1024,\"pooling\":\"cls\",\"normalization\":\"l2-float32\",\"input\":\"raw\",\"runtime\":\"document\",\"backend\":\"torch-mps\",\"precision\":\"fp16\",\"token_cap\":2048,\"special_tokens\":true,\"truncation\":false,\"language\":\"python 3.14.11\",\"tokenizer_library\":\"transformers 5.22.2\",\"runtime_library\":\"torch 2.15.0\"}",
+    "document-later": "{\"model\":\"example/model\",\"revision\":\"000000000001\",\"resolved_revision\":\"0000000000000000000000000000000000000001\",\"tokenizer_revision\":\"0000000000000000000000000000000000000001\",\"tokenizer_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"weights_sha256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"dimensions\":1024,\"pooling\":\"cls\",\"normalization\":\"l2-float32\",\"input\":\"raw\",\"runtime\":\"document\",\"backend\":\"torch-mps\",\"precision\":\"fp16\",\"token_cap\":2048,\"special_tokens\":true,\"truncation\":false,\"language\":\"python 3.14.12\",\"tokenizer_library\":\"transformers 5.22.2\",\"runtime_library\":\"torch 2.15.0\"}",
+    "query-reference": "{\"model\":\"example/model\",\"revision\":\"000000000001\",\"resolved_revision\":\"0000000000000000000000000000000000000001\",\"tokenizer_revision\":\"0000000000000000000000000000000000000001\",\"tokenizer_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"weights_sha256\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"dimensions\":1024,\"pooling\":\"cls\",\"normalization\":\"l2-float32\",\"input\":\"raw\",\"runtime\":\"query\",\"backend\":\"onnxruntime-cpu\",\"precision\":\"int8\",\"token_cap\":256,\"special_tokens\":true,\"truncation\":false,\"language\":\"go 1.27.3\",\"tokenizer_library\":\"daulet/tokenizers 1.27.0\",\"runtime_library\":\"onnxruntime 1.31.1\"}",
+    "query-candidate": "{\"model\":\"example/model\",\"revision\":\"000000000001\",\"resolved_revision\":\"0000000000000000000000000000000000000001\",\"tokenizer_revision\":\"0000000000000000000000000000000000000001\",\"tokenizer_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"weights_sha256\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"dimensions\":1024,\"pooling\":\"cls\",\"normalization\":\"l2-float32\",\"input\":\"raw\",\"runtime\":\"query\",\"backend\":\"onnxruntime-cpu\",\"precision\":\"int8\",\"token_cap\":256,\"special_tokens\":true,\"truncation\":false,\"language\":\"go 1.27.5\",\"tokenizer_library\":\"daulet/tokenizers 1.27.0\",\"runtime_library\":\"onnxruntime 1.31.1\"}",
+    "registry-unadmitted": "{\"version\":1,\"revision\":1,\"service_pair\":\"reference\",\"writer_pair\":\"reference\",\"pairs\":[{\"id\":\"reference\",\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\",\"query_hash\":\"a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e\"},{\"id\":\"candidate\",\"document_hash\":\"9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37\",\"query_hash\":\"c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395\"}],\"classes\":[]}",
+    "registry-admitted": "{\"version\":1,\"revision\":2,\"service_pair\":\"candidate\",\"writer_pair\":\"reference\",\"pairs\":[{\"id\":\"reference\",\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\",\"query_hash\":\"a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e\"},{\"id\":\"candidate\",\"document_hash\":\"9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37\",\"query_hash\":\"c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395\"}],\"classes\":[{\"reference\":\"reference\",\"fixture_sha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"members\":[{\"pair\":\"candidate\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]}]}]}",
+    "registry-document-only": "{\"version\":1,\"revision\":2,\"service_pair\":\"candidate\",\"writer_pair\":\"reference\",\"pairs\":[{\"id\":\"reference\",\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\",\"query_hash\":\"a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e\"},{\"id\":\"candidate\",\"document_hash\":\"9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37\",\"query_hash\":\"a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e\"}],\"classes\":[{\"reference\":\"reference\",\"fixture_sha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"members\":[{\"pair\":\"candidate\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"}]}]}]}",
+    "registry-query-only": "{\"version\":1,\"revision\":2,\"service_pair\":\"candidate\",\"writer_pair\":\"reference\",\"pairs\":[{\"id\":\"reference\",\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\",\"query_hash\":\"a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e\"},{\"id\":\"candidate\",\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\",\"query_hash\":\"c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395\"}],\"classes\":[{\"reference\":\"reference\",\"fixture_sha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"members\":[{\"pair\":\"candidate\",\"proofs\":[{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]}]}]}",
+    "registry-three": "{\"version\":1,\"revision\":3,\"service_pair\":\"later\",\"writer_pair\":\"candidate\",\"pairs\":[{\"id\":\"reference\",\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\",\"query_hash\":\"a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e\"},{\"id\":\"candidate\",\"document_hash\":\"9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37\",\"query_hash\":\"c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395\"},{\"id\":\"later\",\"document_hash\":\"4b8f2d62ccaa1e4f15c22187eb8c60855bd1f5ea6f954ee604862a4d2bd6f7ec\",\"query_hash\":\"c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395\"}],\"classes\":[{\"reference\":\"reference\",\"fixture_sha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"members\":[{\"pair\":\"candidate\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]},{\"pair\":\"later\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]}]}]}",
+    "document-next": "{\"model\":\"example/model\",\"revision\":\"000000000001\",\"resolved_revision\":\"0000000000000000000000000000000000000001\",\"tokenizer_revision\":\"0000000000000000000000000000000000000001\",\"tokenizer_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"weights_sha256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"dimensions\":1024,\"pooling\":\"cls\",\"normalization\":\"l2-float32\",\"input\":\"raw\",\"runtime\":\"document\",\"backend\":\"torch-mps\",\"precision\":\"fp16\",\"token_cap\":2048,\"special_tokens\":true,\"truncation\":false,\"language\":\"python 3.15.1\",\"tokenizer_library\":\"transformers 5.22.2\",\"runtime_library\":\"torch 2.15.0\"}",
+    "document-next-patch": "{\"model\":\"example/model\",\"revision\":\"000000000001\",\"resolved_revision\":\"0000000000000000000000000000000000000001\",\"tokenizer_revision\":\"0000000000000000000000000000000000000001\",\"tokenizer_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"weights_sha256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"dimensions\":1024,\"pooling\":\"cls\",\"normalization\":\"l2-float32\",\"input\":\"raw\",\"runtime\":\"document\",\"backend\":\"torch-mps\",\"precision\":\"fp16\",\"token_cap\":2048,\"special_tokens\":true,\"truncation\":false,\"language\":\"python 3.15.2\",\"tokenizer_library\":\"transformers 5.22.2\",\"runtime_library\":\"torch 2.15.0\"}",
+    "query-next": "{\"model\":\"example/model\",\"revision\":\"000000000001\",\"resolved_revision\":\"0000000000000000000000000000000000000001\",\"tokenizer_revision\":\"0000000000000000000000000000000000000001\",\"tokenizer_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"weights_sha256\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"dimensions\":1024,\"pooling\":\"cls\",\"normalization\":\"l2-float32\",\"input\":\"raw\",\"runtime\":\"query\",\"backend\":\"onnxruntime-cpu\",\"precision\":\"int8\",\"token_cap\":256,\"special_tokens\":true,\"truncation\":false,\"language\":\"go 1.28.1\",\"tokenizer_library\":\"daulet/tokenizers 1.27.0\",\"runtime_library\":\"onnxruntime 1.31.1\"}",
+    "query-next-patch": "{\"model\":\"example/model\",\"revision\":\"000000000001\",\"resolved_revision\":\"0000000000000000000000000000000000000001\",\"tokenizer_revision\":\"0000000000000000000000000000000000000001\",\"tokenizer_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"weights_sha256\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"dimensions\":1024,\"pooling\":\"cls\",\"normalization\":\"l2-float32\",\"input\":\"raw\",\"runtime\":\"query\",\"backend\":\"onnxruntime-cpu\",\"precision\":\"int8\",\"token_cap\":256,\"special_tokens\":true,\"truncation\":false,\"language\":\"go 1.28.2\",\"tokenizer_library\":\"daulet/tokenizers 1.27.0\",\"runtime_library\":\"onnxruntime 1.31.1\"}",
+    "registry-two-classes": "{\"version\":1,\"revision\":4,\"service_pair\":\"candidate\",\"writer_pair\":\"next\",\"pairs\":[{\"id\":\"reference\",\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\",\"query_hash\":\"a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e\"},{\"id\":\"candidate\",\"document_hash\":\"9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37\",\"query_hash\":\"c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395\"},{\"id\":\"next\",\"document_hash\":\"48ac441d7d45ca1745dc07893c6bfa09442277bc05ed71c5375d40bd20815b3a\",\"query_hash\":\"3852635e953e8dd5694dec05e9020e005187f248b55b164a54ee16e002b8f411\"},{\"id\":\"next-patch\",\"document_hash\":\"496e2344d8f8bc24a0c871bd5b1206853103409116d25bcbd0dab2ec78f22266\",\"query_hash\":\"a9b5eccd5231b2c53e735590486c6316837a2865a290a059bf740664341639b4\"}],\"classes\":[{\"reference\":\"reference\",\"fixture_sha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"members\":[{\"pair\":\"candidate\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]}]},{\"reference\":\"next\",\"fixture_sha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"members\":[{\"pair\":\"next-patch\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]}]}]}",
+    "registry-unclassed": "{\"version\":1,\"revision\":5,\"service_pair\":\"later\",\"writer_pair\":\"candidate\",\"pairs\":[{\"id\":\"reference\",\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\",\"query_hash\":\"a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e\"},{\"id\":\"candidate\",\"document_hash\":\"9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37\",\"query_hash\":\"c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395\"},{\"id\":\"later\",\"document_hash\":\"4b8f2d62ccaa1e4f15c22187eb8c60855bd1f5ea6f954ee604862a4d2bd6f7ec\",\"query_hash\":\"c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395\"}],\"classes\":[{\"reference\":\"reference\",\"fixture_sha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"members\":[{\"pair\":\"candidate\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]}]}]}"
+  },
+  "registries": {
+    "unadmitted": {
+      "compatibility.json": "registry-unadmitted",
+      "document-reference.json": "document-reference",
+      "document-candidate.json": "document-candidate",
+      "query-reference.json": "query-reference",
+      "query-candidate.json": "query-candidate"
+    },
+    "admitted": {
+      "compatibility.json": "registry-admitted",
+      "document-reference.json": "document-reference",
+      "document-candidate.json": "document-candidate",
+      "query-reference.json": "query-reference",
+      "query-candidate.json": "query-candidate"
+    },
+    "document-only": {
+      "compatibility.json": "registry-document-only",
+      "document-reference.json": "document-reference",
+      "document-candidate.json": "document-candidate",
+      "query-reference.json": "query-reference"
+    },
+    "query-only": {
+      "compatibility.json": "registry-query-only",
+      "document-reference.json": "document-reference",
+      "query-reference.json": "query-reference",
+      "query-candidate.json": "query-candidate"
+    },
+    "two-classes": {
+      "compatibility.json": "registry-two-classes",
+      "document-reference.json": "document-reference",
+      "document-candidate.json": "document-candidate",
+      "query-reference.json": "query-reference",
+      "query-candidate.json": "query-candidate",
+      "document-next.json": "document-next",
+      "document-next-patch.json": "document-next-patch",
+      "query-next.json": "query-next",
+      "query-next-patch.json": "query-next-patch"
+    },
+    "unclassed": {
+      "compatibility.json": "registry-unclassed",
+      "document-reference.json": "document-reference",
+      "document-candidate.json": "document-candidate",
+      "document-later.json": "document-later",
+      "query-reference.json": "query-reference",
+      "query-candidate.json": "query-candidate"
+    },
+    "three": {
+      "compatibility.json": "registry-three",
+      "document-reference.json": "document-reference",
+      "document-candidate.json": "document-candidate",
+      "document-later.json": "document-later",
+      "query-reference.json": "query-reference",
+      "query-candidate.json": "query-candidate"
+    }
+  },
+  "documents": [
+    {
+      "name": "both pairs without a class",
+      "registry": "unadmitted",
+      "valid": true,
+      "service_pair": "reference",
+      "writer_pair": "reference"
+    },
+    {
+      "name": "candidate admitted",
+      "registry": "admitted",
+      "valid": true,
+      "service_pair": "candidate",
+      "writer_pair": "reference"
+    },
+    {
+      "name": "document patch only",
+      "registry": "document-only",
+      "valid": true,
+      "service_pair": "candidate",
+      "writer_pair": "reference"
+    },
+    {
+      "name": "query patch only",
+      "registry": "query-only",
+      "valid": true,
+      "service_pair": "candidate",
+      "writer_pair": "reference"
+    },
+    {
+      "name": "two members of one class",
+      "registry": "three",
+      "valid": true,
+      "service_pair": "later",
+      "writer_pair": "candidate"
+    },
+    {
+      "name": "two disjoint classes",
+      "registry": "two-classes",
+      "valid": true,
+      "service_pair": "candidate",
+      "writer_pair": "next"
+    },
+    {
+      "name": "a class beside an unclassed pair",
+      "registry": "unclassed",
+      "valid": true,
+      "service_pair": "later",
+      "writer_pair": "candidate"
+    },
+    {
+      "name": "proofs in another order",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]",
+          "new": "[{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"},{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"}]"
+        }
+      ],
+      "valid": true,
+      "service_pair": "candidate",
+      "writer_pair": "reference"
+    },
+    {
+      "name": "file at the size limit",
+      "registry": "unadmitted",
+      "pad": {
+        "file": "compatibility.json",
+        "size": 1048576
+      },
+      "valid": true,
+      "service_pair": "reference",
+      "writer_pair": "reference"
+    },
+    {
+      "name": "file over the size limit",
+      "registry": "unadmitted",
+      "pad": {
+        "file": "compatibility.json",
+        "size": 1048577
+      },
+      "valid": false,
+      "reason": "file_size"
+    },
+    {
+      "name": "report over the size limit",
+      "registry": "unadmitted",
+      "pad": {
+        "file": "document-reference.json",
+        "size": 1048577
+      },
+      "valid": false,
+      "reason": "file_size"
+    },
+    {
+      "name": "duplicate root key",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"version\":1",
+          "new": "\"version\":1,\"version\":1"
+        }
+      ],
+      "valid": false,
+      "reason": "json"
+    },
+    {
+      "name": "duplicate pair key",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"id\":\"reference\"",
+          "new": "\"id\":\"reference\",\"id\":\"reference\""
+        }
+      ],
+      "valid": false,
+      "reason": "json"
+    },
+    {
+      "name": "duplicate class key",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"reference\":\"reference\"",
+          "new": "\"reference\":\"reference\",\"reference\":\"reference\""
+        }
+      ],
+      "valid": false,
+      "reason": "json"
+    },
+    {
+      "name": "duplicate member key",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"pair\":\"candidate\"",
+          "new": "\"pair\":\"candidate\",\"pair\":\"candidate\""
+        }
+      ],
+      "valid": false,
+      "reason": "json"
+    },
+    {
+      "name": "duplicate proof key",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"side\":\"document\"",
+          "new": "\"side\":\"document\",\"side\":\"document\""
+        }
+      ],
+      "valid": false,
+      "reason": "json"
+    },
+    {
+      "name": "escaped duplicate key",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"version\":1",
+          "new": "\"version\":1,\"\\u0076ersion\":1"
+        }
+      ],
+      "valid": false,
+      "reason": "json"
+    },
+    {
+      "name": "trailing data",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"classes\":[]}",
+          "new": "\"classes\":[]}{}"
+        }
+      ],
+      "valid": false,
+      "reason": "json"
+    },
+    {
+      "name": "trailing comma",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"classes\":[]}",
+          "new": "\"classes\":[],}"
+        }
+      ],
+      "valid": false,
+      "reason": "json"
+    },
+    {
+      "name": "byte order mark",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "{\"version\"",
+          "new": "\ufeff{\"version\""
+        }
+      ],
+      "valid": false,
+      "reason": "json"
+    },
+    {
+      "name": "not a number constant",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"revision\":1",
+          "new": "\"revision\":NaN"
+        }
+      ],
+      "valid": false,
+      "reason": "json"
+    },
+    {
+      "name": "unpaired surrogate",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"service_pair\":\"reference\"",
+          "new": "\"service_pair\":\"\\ud800\""
+        }
+      ],
+      "valid": false,
+      "reason": "json"
+    },
+    {
+      "name": "65 nested containers",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"classes\":[]",
+          "new": "\"classes\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]"
+        }
+      ],
+      "valid": false,
+      "reason": "type"
+    },
+    {
+      "name": "66 nested containers",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"classes\":[]",
+          "new": "\"classes\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]"
+        }
+      ],
+      "valid": false,
+      "reason": "json"
+    },
+    {
+      "name": "deep nesting",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"classes\":[]",
+          "new": "\"classes\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]"
+        }
+      ],
+      "valid": false,
+      "reason": "json"
+    },
+    {
+      "name": "unclosed deep nesting",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"classes\":[]}",
+          "new": "\"classes\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[["
+        }
+      ],
+      "valid": false,
+      "reason": "json"
+    },
+    {
+      "name": "root is an array",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "{\"version\":1,\"revision\":1,\"service_pair\":\"reference\",\"writer_pair\":\"reference\",\"pairs\":[{\"id\":\"reference\",\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\",\"query_hash\":\"a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e\"},{\"id\":\"candidate\",\"document_hash\":\"9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37\",\"query_hash\":\"c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395\"}],\"classes\":[]}",
+          "new": "[]"
+        }
+      ],
+      "valid": false,
+      "reason": "type"
+    },
+    {
+      "name": "root is null",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "{\"version\":1,\"revision\":1,\"service_pair\":\"reference\",\"writer_pair\":\"reference\",\"pairs\":[{\"id\":\"reference\",\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\",\"query_hash\":\"a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e\"},{\"id\":\"candidate\",\"document_hash\":\"9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37\",\"query_hash\":\"c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395\"}],\"classes\":[]}",
+          "new": "null"
+        }
+      ],
+      "valid": false,
+      "reason": "null"
+    },
+    {
+      "name": "empty file",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "{\"version\":1,\"revision\":1,\"service_pair\":\"reference\",\"writer_pair\":\"reference\",\"pairs\":[{\"id\":\"reference\",\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\",\"query_hash\":\"a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e\"},{\"id\":\"candidate\",\"document_hash\":\"9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37\",\"query_hash\":\"c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395\"}],\"classes\":[]}",
+          "new": ""
+        }
+      ],
+      "valid": false,
+      "reason": "json"
+    },
+    {
+      "name": "aliased key",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"version\"",
+          "new": "\"Version\""
+        }
+      ],
+      "valid": false,
+      "reason": "fields"
+    },
+    {
+      "name": "extra aliased key",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"version\":1",
+          "new": "\"version\":1,\"Version\":1"
+        }
+      ],
+      "valid": false,
+      "reason": "fields"
+    },
+    {
+      "name": "unknown root field",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"version\":1",
+          "new": "\"version\":1,\"note\":\"\""
+        }
+      ],
+      "valid": false,
+      "reason": "fields"
+    },
+    {
+      "name": "unknown pair field",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"id\":\"reference\"",
+          "new": "\"id\":\"reference\",\"note\":\"\""
+        }
+      ],
+      "valid": false,
+      "reason": "fields"
+    },
+    {
+      "name": "unknown class field",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"reference\":\"reference\"",
+          "new": "\"reference\":\"reference\",\"note\":\"\""
+        }
+      ],
+      "valid": false,
+      "reason": "fields"
+    },
+    {
+      "name": "unknown member field",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"pair\":\"candidate\"",
+          "new": "\"pair\":\"candidate\",\"note\":\"\""
+        }
+      ],
+      "valid": false,
+      "reason": "fields"
+    },
+    {
+      "name": "unknown proof field",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"side\":\"document\"",
+          "new": "\"side\":\"document\",\"note\":\"\""
+        }
+      ],
+      "valid": false,
+      "reason": "fields"
+    },
+    {
+      "name": "missing classes",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": ",\"classes\":[]",
+          "new": ""
+        }
+      ],
+      "valid": false,
+      "reason": "fields"
+    },
+    {
+      "name": "missing revision",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"revision\":1,",
+          "new": ""
+        }
+      ],
+      "valid": false,
+      "reason": "fields"
+    },
+    {
+      "name": "missing query hash",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": ",\"query_hash\":\"a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e\"",
+          "new": ""
+        }
+      ],
+      "valid": false,
+      "reason": "fields"
+    },
+    {
+      "name": "missing fixture digest",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"fixture_sha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",",
+          "new": ""
+        }
+      ],
+      "valid": false,
+      "reason": "fields"
+    },
+    {
+      "name": "missing proofs",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": ",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]",
+          "new": ""
+        }
+      ],
+      "valid": false,
+      "reason": "fields"
+    },
+    {
+      "name": "null version",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"version\":1",
+          "new": "\"version\":null"
+        }
+      ],
+      "valid": false,
+      "reason": "null"
+    },
+    {
+      "name": "null revision",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"revision\":1",
+          "new": "\"revision\":null"
+        }
+      ],
+      "valid": false,
+      "reason": "null"
+    },
+    {
+      "name": "null writer",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"writer_pair\":\"reference\"",
+          "new": "\"writer_pair\":null"
+        }
+      ],
+      "valid": false,
+      "reason": "null"
+    },
+    {
+      "name": "null classes",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"classes\":[]",
+          "new": "\"classes\":null"
+        }
+      ],
+      "valid": false,
+      "reason": "null"
+    },
+    {
+      "name": "null class",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"classes\":[]",
+          "new": "\"classes\":[null]"
+        }
+      ],
+      "valid": false,
+      "reason": "null"
+    },
+    {
+      "name": "null pair",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "{\"id\":\"reference\",\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\",\"query_hash\":\"a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e\"}",
+          "new": "null"
+        }
+      ],
+      "valid": false,
+      "reason": "null"
+    },
+    {
+      "name": "null digest",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\"",
+          "new": "\"document_hash\":null"
+        }
+      ],
+      "valid": false,
+      "reason": "null"
+    },
+    {
+      "name": "null members",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"members\":[{\"pair\":\"candidate\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]}]",
+          "new": "\"members\":null"
+        }
+      ],
+      "valid": false,
+      "reason": "null"
+    },
+    {
+      "name": "null proofs",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]",
+          "new": "\"proofs\":null"
+        }
+      ],
+      "valid": false,
+      "reason": "null"
+    },
+    {
+      "name": "null proof digest",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"",
+          "new": "\"sha256\":null"
+        }
+      ],
+      "valid": false,
+      "reason": "null"
+    },
+    {
+      "name": "boolean version",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"version\":1",
+          "new": "\"version\":true"
+        }
+      ],
+      "valid": false,
+      "reason": "integer"
+    },
+    {
+      "name": "text version",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"version\":1",
+          "new": "\"version\":\"1\""
+        }
+      ],
+      "valid": false,
+      "reason": "integer"
+    },
+    {
+      "name": "version with a fraction",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"version\":1",
+          "new": "\"version\":1.0"
+        }
+      ],
+      "valid": false,
+      "reason": "integer"
+    },
+    {
+      "name": "version with an exponent",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"version\":1",
+          "new": "\"version\":1e0"
+        }
+      ],
+      "valid": false,
+      "reason": "integer"
+    },
+    {
+      "name": "fractional revision",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"revision\":1",
+          "new": "\"revision\":1.5"
+        }
+      ],
+      "valid": false,
+      "reason": "integer"
+    },
+    {
+      "name": "revision over 64 bits",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"revision\":1",
+          "new": "\"revision\":9223372036854775808"
+        }
+      ],
+      "valid": false,
+      "reason": "integer"
+    },
+    {
+      "name": "numeric pair ID",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"id\":\"reference\"",
+          "new": "\"id\":1"
+        }
+      ],
+      "valid": false,
+      "reason": "type"
+    },
+    {
+      "name": "pairs as an object",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"pairs\":[{\"id\":\"reference\",\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\",\"query_hash\":\"a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e\"},{\"id\":\"candidate\",\"document_hash\":\"9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37\",\"query_hash\":\"c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395\"}]",
+          "new": "\"pairs\":{}"
+        }
+      ],
+      "valid": false,
+      "reason": "type"
+    },
+    {
+      "name": "unknown version",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"version\":1",
+          "new": "\"version\":2"
+        }
+      ],
+      "valid": false,
+      "reason": "version"
+    },
+    {
+      "name": "zero revision",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"revision\":1",
+          "new": "\"revision\":0"
+        }
+      ],
+      "valid": false,
+      "reason": "revision"
+    },
+    {
+      "name": "negative revision",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"revision\":1",
+          "new": "\"revision\":-1"
+        }
+      ],
+      "valid": false,
+      "reason": "revision"
+    },
+    {
+      "name": "no pairs",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"pairs\":[{\"id\":\"reference\",\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\",\"query_hash\":\"a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e\"},{\"id\":\"candidate\",\"document_hash\":\"9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37\",\"query_hash\":\"c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395\"}]",
+          "new": "\"pairs\":[]"
+        }
+      ],
+      "valid": false,
+      "reason": "no_pairs"
+    },
+    {
+      "name": "empty pair ID",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"id\":\"reference\"",
+          "new": "\"id\":\"\""
+        }
+      ],
+      "valid": false,
+      "reason": "pair_id"
+    },
+    {
+      "name": "spaced pair ID",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"id\":\"reference\"",
+          "new": "\"id\":\"a b\""
+        }
+      ],
+      "valid": false,
+      "reason": "pair_id"
+    },
+    {
+      "name": "path pair ID",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"id\":\"reference\"",
+          "new": "\"id\":\"../reference\""
+        }
+      ],
+      "valid": false,
+      "reason": "pair_id"
+    },
+    {
+      "name": "accented pair ID",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"id\":\"reference\"",
+          "new": "\"id\":\"r\u00e9f\u00e9rence\""
+        }
+      ],
+      "valid": false,
+      "reason": "pair_id"
+    },
+    {
+      "name": "newline pair ID",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"id\":\"reference\"",
+          "new": "\"id\":\"reference\\n\""
+        }
+      ],
+      "valid": false,
+      "reason": "pair_id"
+    },
+    {
+      "name": "repeated pair ID",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"id\":\"candidate\"",
+          "new": "\"id\":\"reference\""
+        }
+      ],
+      "valid": false,
+      "reason": "repeated_pair_id"
+    },
+    {
+      "name": "pair IDs that differ in case",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"id\":\"candidate\"",
+          "new": "\"id\":\"Reference\""
+        }
+      ],
+      "valid": false,
+      "reason": "repeated_pair_id"
+    },
+    {
+      "name": "two IDs for one digest pair",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "{\"id\":\"candidate\",\"document_hash\":\"9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37\",\"query_hash\":\"c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395\"}",
+          "new": "{\"id\":\"candidate\",\"document_hash\":\"9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37\",\"query_hash\":\"c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395\"},{\"id\":\"again\",\"document_hash\":\"9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37\",\"query_hash\":\"c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395\"}"
+        }
+      ],
+      "valid": false,
+      "reason": "repeated_digest_pair"
+    },
+    {
+      "name": "uppercase digest",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\"",
+          "new": "\"document_hash\":\"623C5769BD0D3545D920B764250631AC91DFF22157EDF951337B8A6BBFEBE5EC\""
+        }
+      ],
+      "valid": false,
+      "reason": "digest"
+    },
+    {
+      "name": "short digest",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\"",
+          "new": "\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5e\""
+        }
+      ],
+      "valid": false,
+      "reason": "digest"
+    },
+    {
+      "name": "long digest",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\"",
+          "new": "\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec0\""
+        }
+      ],
+      "valid": false,
+      "reason": "digest"
+    },
+    {
+      "name": "non-hexadecimal digest",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\"",
+          "new": "\"document_hash\":\"g23c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\""
+        }
+      ],
+      "valid": false,
+      "reason": "digest"
+    },
+    {
+      "name": "newline digest",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\"",
+          "new": "\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\\n\""
+        }
+      ],
+      "valid": false,
+      "reason": "digest"
+    },
+    {
+      "name": "empty digest",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\"",
+          "new": "\"document_hash\":\"\""
+        }
+      ],
+      "valid": false,
+      "reason": "digest"
+    },
+    {
+      "name": "unknown service pair",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"service_pair\":\"reference\"",
+          "new": "\"service_pair\":\"other\""
+        }
+      ],
+      "valid": false,
+      "reason": "unknown_pair"
+    },
+    {
+      "name": "unknown writer pair",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"writer_pair\":\"reference\"",
+          "new": "\"writer_pair\":\"other\""
+        }
+      ],
+      "valid": false,
+      "reason": "unknown_pair"
+    },
+    {
+      "name": "service pair in another case",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"service_pair\":\"reference\"",
+          "new": "\"service_pair\":\"REFERENCE\""
+        }
+      ],
+      "valid": false,
+      "reason": "unknown_pair"
+    },
+    {
+      "name": "missing registry",
+      "registry": "unadmitted",
+      "remove": [
+        "compatibility.json"
+      ],
+      "valid": false,
+      "reason": "missing_registry"
+    },
+    {
+      "name": "missing document report",
+      "registry": "unadmitted",
+      "remove": [
+        "document-reference.json"
+      ],
+      "valid": false,
+      "reason": "no_report"
+    },
+    {
+      "name": "missing query report",
+      "registry": "unadmitted",
+      "remove": [
+        "query-candidate.json"
+      ],
+      "valid": false,
+      "reason": "no_report"
+    },
+    {
+      "name": "repeated report",
+      "registry": "unadmitted",
+      "add": {
+        "copy.json": "document-reference"
+      },
+      "valid": false,
+      "reason": "ambiguous_report"
+    },
+    {
+      "name": "repeated report with other spacing",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "{\"model\"",
+          "new": "{ \"model\""
+        }
+      ],
+      "add": {
+        "copy.json": "document-reference"
+      },
+      "valid": false,
+      "reason": "ambiguous_report"
+    },
+    {
+      "name": "unused report",
+      "registry": "unadmitted",
+      "add": {
+        "document-later.json": "document-later"
+      },
+      "valid": false,
+      "reason": "unused_report"
+    },
+    {
+      "name": "file without the JSON extension",
+      "registry": "unadmitted",
+      "add": {
+        "notes.txt": "document-reference"
+      },
+      "valid": false,
+      "reason": "file_name"
+    },
+    {
+      "name": "digests of the wrong side",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "{\"id\":\"reference\",\"document_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\",\"query_hash\":\"a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e\"}",
+          "new": "{\"id\":\"reference\",\"document_hash\":\"a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e\",\"query_hash\":\"623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\"}"
+        }
+      ],
+      "valid": false,
+      "reason": "report_side"
+    },
+    {
+      "name": "query digest as document digest",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "{\"id\":\"candidate\",\"document_hash\":\"9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37\",\"query_hash\":\"c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395\"}",
+          "new": "{\"id\":\"candidate\",\"document_hash\":\"c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395\",\"query_hash\":\"c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395\"}"
+        }
+      ],
+      "remove": [
+        "document-candidate.json"
+      ],
+      "valid": false,
+      "reason": "report_side"
+    },
+    {
+      "name": "duplicate report key",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "\"input\":\"raw\"",
+          "new": "\"input\":\"raw\",\"input\":\"raw\""
+        }
+      ],
+      "valid": false,
+      "reason": "json"
+    },
+    {
+      "name": "unknown report field",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "\"input\":\"raw\"",
+          "new": "\"input\":\"raw\",\"note\":\"\""
+        }
+      ],
+      "valid": false,
+      "reason": "fields"
+    },
+    {
+      "name": "missing report field",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": ",\"truncation\":false",
+          "new": ""
+        }
+      ],
+      "valid": false,
+      "reason": "fields"
+    },
+    {
+      "name": "aliased report field",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "\"model\"",
+          "new": "\"Model\""
+        }
+      ],
+      "valid": false,
+      "reason": "fields"
+    },
+    {
+      "name": "null report field",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "\"truncation\":false",
+          "new": "\"truncation\":null"
+        }
+      ],
+      "valid": false,
+      "reason": "null"
+    },
+    {
+      "name": "boolean report number",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "\"dimensions\":1024",
+          "new": "\"dimensions\":true"
+        }
+      ],
+      "valid": false,
+      "reason": "integer"
+    },
+    {
+      "name": "numeric report boolean",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "\"truncation\":false",
+          "new": "\"truncation\":0"
+        }
+      ],
+      "valid": false,
+      "reason": "type"
+    },
+    {
+      "name": "fractional report number",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "\"dimensions\":1024",
+          "new": "\"dimensions\":1024.0"
+        }
+      ],
+      "valid": false,
+      "reason": "integer"
+    },
+    {
+      "name": "blank model",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "example/model",
+          "new": " "
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "be58aa95af9d2982faaa4362500435b47a3b9b3191b7cce7b9a1436b0a992159"
+        },
+        {
+          "file": "document-candidate.json",
+          "old": "example/model",
+          "new": " "
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "894adc28233bfbad0343ecb3820c83692184fc04b2acd04d8aab30b202d84209"
+        },
+        {
+          "file": "query-reference.json",
+          "old": "example/model",
+          "new": " "
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "e365c71759dec62eb31c12ff2b3437973950906ccf7899aa4b5dd38d95f86a02"
+        },
+        {
+          "file": "query-candidate.json",
+          "old": "example/model",
+          "new": " "
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "27c26c8d83ded5ef2affa0323855799aff4b6d6ca3a0360f9701946a33aba187"
+        }
+      ],
+      "valid": false,
+      "reason": "report_text"
+    },
+    {
+      "name": "empty model",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "example/model",
+          "new": ""
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "64801c636117117c646ad4c5212cca1247500faca58b2ef9eb3a263a34d2f234"
+        },
+        {
+          "file": "document-candidate.json",
+          "old": "example/model",
+          "new": ""
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "6fd88ae42027f6c874d28c0e26cc60cfc724e25461b835a6e666ba711c67a801"
+        },
+        {
+          "file": "query-reference.json",
+          "old": "example/model",
+          "new": ""
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "506b2c79f2591f17fd73df68a10e375235b4395ab401bfb746ce8afbe48757ac"
+        },
+        {
+          "file": "query-candidate.json",
+          "old": "example/model",
+          "new": ""
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "110239312074a5209d169184a66b09bbc6c460088b91a9e2407a7d51ff5389c4"
+        }
+      ],
+      "valid": false,
+      "reason": "report_text"
+    },
+    {
+      "name": "non-ASCII model",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "example/model",
+          "new": "example/m\u00f4del"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "24c172b43ddbad94672543a3470f76b8448cf65f3c0e1527f1b841e7270dd9a1"
+        },
+        {
+          "file": "document-candidate.json",
+          "old": "example/model",
+          "new": "example/m\u00f4del"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "dbe1cd1b0d1d0acec232869dbcc706503d0013c352944aff2584afc40a111870"
+        },
+        {
+          "file": "query-reference.json",
+          "old": "example/model",
+          "new": "example/m\u00f4del"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "1649d60135aa76b6d59115326fa4026538235591bc47e90f8e98b3b6b6b5c6f2"
+        },
+        {
+          "file": "query-candidate.json",
+          "old": "example/model",
+          "new": "example/m\u00f4del"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "84d50e25bb53b24d5e33b01a362f18d635a6e82547f914496207f6ddf0d3f636"
+        }
+      ],
+      "valid": false,
+      "reason": "report_text"
+    },
+    {
+      "name": "empty revision",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "\"revision\":\"000000000001\"",
+          "new": "\"revision\":\"\""
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "dd2571aff6c0b972d7ffd9aa39d4b30e6af7e9b75f1f41706c1ca00f0262b326"
+        }
+      ],
+      "valid": false,
+      "reason": "report_text"
+    },
+    {
+      "name": "empty resolved revision",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "\"resolved_revision\":\"0000000000000000000000000000000000000001\"",
+          "new": "\"resolved_revision\":\"\""
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "620aca20e423f302c8cbf1ccc2cd8deed57796cb79481dd27a27800a30ab8524"
+        },
+        {
+          "file": "document-candidate.json",
+          "old": "\"resolved_revision\":\"0000000000000000000000000000000000000001\"",
+          "new": "\"resolved_revision\":\"\""
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "da79a063433b5a812af545a6b6d3b6be8a9a02dae769428ba6a5a62eb14d8de8"
+        },
+        {
+          "file": "query-reference.json",
+          "old": "\"resolved_revision\":\"0000000000000000000000000000000000000001\"",
+          "new": "\"resolved_revision\":\"\""
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "a03e8c40d5bde1c6f3a19ce5f389dae2711578caf6c11fe3a0fb8e29faea60e2"
+        },
+        {
+          "file": "query-candidate.json",
+          "old": "\"resolved_revision\":\"0000000000000000000000000000000000000001\"",
+          "new": "\"resolved_revision\":\"\""
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "48e8ee9efac48fd7e5e68b18dbeb69cd2ef2e22a6fc4de2b1447bd5859258cc5"
+        }
+      ],
+      "valid": false,
+      "reason": "report_text"
+    },
+    {
+      "name": "spaced resolved revision",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "\"resolved_revision\":\"0000000000000000000000000000000000000001\"",
+          "new": "\"resolved_revision\":\"a b\""
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "fd72619ab1143ddab0fec7fd996941c894f981e599b716ad17292bf8506087df"
+        },
+        {
+          "file": "document-candidate.json",
+          "old": "\"resolved_revision\":\"0000000000000000000000000000000000000001\"",
+          "new": "\"resolved_revision\":\"a b\""
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "297e0b3c7554e518ad3cbc313e710a480b1822d206648896b4aefbbeb4e6709b"
+        },
+        {
+          "file": "query-reference.json",
+          "old": "\"resolved_revision\":\"0000000000000000000000000000000000000001\"",
+          "new": "\"resolved_revision\":\"a b\""
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "8494f4959b4d275045b1ff22a5f4a483d412f7303fdf9b64af4a3510c5d7a5bc"
+        },
+        {
+          "file": "query-candidate.json",
+          "old": "\"resolved_revision\":\"0000000000000000000000000000000000000001\"",
+          "new": "\"resolved_revision\":\"a b\""
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "b04bffc47c3f73b0379c1c4d4f4e4f799cc1a4bada4a101383b3c1ecbaf6cbbe"
+        }
+      ],
+      "valid": false,
+      "reason": "report_text"
+    },
+    {
+      "name": "empty tokenizer revision",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "\"tokenizer_revision\":\"0000000000000000000000000000000000000001\"",
+          "new": "\"tokenizer_revision\":\"\""
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "a4eb90e03e713108ecfd5430cd0e49504f61b3e226c86d633e42e4df54654f47"
+        }
+      ],
+      "valid": false,
+      "reason": "report_text"
+    },
+    {
+      "name": "tokenizer revision with a newline",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "query-reference.json",
+          "old": "\"tokenizer_revision\":\"0000000000000000000000000000000000000001\"",
+          "new": "\"tokenizer_revision\":\"0000000000000000000000000000000000000001\\n\""
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "92969d03a0acddb030cb52516432faa8477a39ebbe9329327f8cb77a124ab8ff"
+        }
+      ],
+      "valid": false,
+      "reason": "report_text"
+    },
+    {
+      "name": "document language without a version",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "python 3.14.10",
+          "new": "python"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "acf5ed7a342d29e29dc94b5f3268c6cd2e4b21bfa1307474d6b28a2caa83ecb2"
+        }
+      ],
+      "valid": false,
+      "reason": "report_component"
+    },
+    {
+      "name": "document language with a newline",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "python 3.14.10",
+          "new": "python 3.14.10\\n"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "89619f5d223f6c0c155c8047c3d9b15dee091612ca49e4c4e9f0112bf24dfe2d"
+        }
+      ],
+      "valid": false,
+      "reason": "report_component"
+    },
+    {
+      "name": "document language with a third word",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "python 3.14.10",
+          "new": "python 3.14.10 x"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "6b95aca5ef018ddce9b76d9706b0dcc27fd535659a799a39cb1481f8dbd77a00"
+        }
+      ],
+      "valid": false,
+      "reason": "report_component"
+    },
+    {
+      "name": "document tokenizer library without a version",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "transformers 5.22.2",
+          "new": "transformers"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "ea99d667f0b6c396f5a2b73b0646bc892e3d76bb35f46caf49217829ff109e85"
+        }
+      ],
+      "valid": false,
+      "reason": "report_component"
+    },
+    {
+      "name": "document tokenizer library with a newline",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "transformers 5.22.2",
+          "new": "transformers 5.22.2\\n"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "6ad532c8123175e02af013f780ac560d57095b8caf0172619d53e32f2a44b03d"
+        }
+      ],
+      "valid": false,
+      "reason": "report_component"
+    },
+    {
+      "name": "document tokenizer library with a third word",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "transformers 5.22.2",
+          "new": "transformers 5.22.2 x"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "fa2c536877a487a70a1ec664ce2e8073c40834f8549f1bd76aceead499dc3ee9"
+        }
+      ],
+      "valid": false,
+      "reason": "report_component"
+    },
+    {
+      "name": "document runtime library without a version",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "torch 2.15.0",
+          "new": "torch"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "6e56a3d9233d2303464d09e29339bb423d53e4490e8fe30259a021b391ccd7e8"
+        }
+      ],
+      "valid": false,
+      "reason": "report_component"
+    },
+    {
+      "name": "document runtime library with a newline",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "torch 2.15.0",
+          "new": "torch 2.15.0\\n"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "632e96763e5e8e1a2adc4d8c702d742e3c9f16557fb2a6c2b9e4b5650aa1bcae"
+        }
+      ],
+      "valid": false,
+      "reason": "report_component"
+    },
+    {
+      "name": "document runtime library with a third word",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "torch 2.15.0",
+          "new": "torch 2.15.0 x"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "1cc246190c2a2f8b84341472ab0a90e7c71774cf8ebec983d562d5045d4b427f"
+        }
+      ],
+      "valid": false,
+      "reason": "report_component"
+    },
+    {
+      "name": "query language without a version",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "query-reference.json",
+          "old": "go 1.27.3",
+          "new": "go"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "d931c2aa297b5355ebec05bd98c205afeae766e6a57c779ee789cd9957cda617"
+        }
+      ],
+      "valid": false,
+      "reason": "report_component"
+    },
+    {
+      "name": "query language with a newline",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "query-reference.json",
+          "old": "go 1.27.3",
+          "new": "go 1.27.3\\n"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "903646f9a78d360703ba7145a52d349248fa08ce0dc7fc421afde9722d10942d"
+        }
+      ],
+      "valid": false,
+      "reason": "report_component"
+    },
+    {
+      "name": "query language with a third word",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "query-reference.json",
+          "old": "go 1.27.3",
+          "new": "go 1.27.3 x"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "ac197fca53b727560cd5b57d3b2e6afdaf1e7c18320a9a0992c6df3b0e16107e"
+        }
+      ],
+      "valid": false,
+      "reason": "report_component"
+    },
+    {
+      "name": "query tokenizer library without a version",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "query-reference.json",
+          "old": "daulet/tokenizers 1.27.0",
+          "new": "daulet/tokenizers"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "a2d663d3f3f2c006aad36e0b2e2e614a35e3b3ea7ac95181a8d9a8dbc1f86a25"
+        }
+      ],
+      "valid": false,
+      "reason": "report_component"
+    },
+    {
+      "name": "query tokenizer library with a newline",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "query-reference.json",
+          "old": "daulet/tokenizers 1.27.0",
+          "new": "daulet/tokenizers 1.27.0\\n"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "52ea37cb69a78ca44b2ff447228821eedd206868fc4fe634cf566954551fc02e"
+        }
+      ],
+      "valid": false,
+      "reason": "report_component"
+    },
+    {
+      "name": "query tokenizer library with a third word",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "query-reference.json",
+          "old": "daulet/tokenizers 1.27.0",
+          "new": "daulet/tokenizers 1.27.0 x"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "c997eac8f647397732a4124862d6864d57a4fdd89583f4a3f8a81f21bb167c97"
+        }
+      ],
+      "valid": false,
+      "reason": "report_component"
+    },
+    {
+      "name": "query runtime library without a version",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "query-reference.json",
+          "old": "onnxruntime 1.31.1",
+          "new": "onnxruntime"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "f3f856c612e17b1fc2a38e920732b918dc05b353c51032c2dd54c50d314ffa28"
+        }
+      ],
+      "valid": false,
+      "reason": "report_component"
+    },
+    {
+      "name": "query runtime library with a newline",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "query-reference.json",
+          "old": "onnxruntime 1.31.1",
+          "new": "onnxruntime 1.31.1\\n"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "abae6ed48cbf176ccdc40094aa5eabb91197e6d5220ce47aaba787f2f69c4765"
+        }
+      ],
+      "valid": false,
+      "reason": "report_component"
+    },
+    {
+      "name": "query runtime library with a third word",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "query-reference.json",
+          "old": "onnxruntime 1.31.1",
+          "new": "onnxruntime 1.31.1 x"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "284ad9c23e1dc1ecf5ced3091ec03bb107ab2bb430e4fd234e59eec17e835929"
+        }
+      ],
+      "valid": false,
+      "reason": "report_component"
+    },
+    {
+      "name": "short tokenizer digest in a report",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "new": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "154b2172baa5aed1776641170cf066ac2d99487726f68852f77a985a7eb65155"
+        },
+        {
+          "file": "document-candidate.json",
+          "old": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "new": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "0a194874eb1ebee42f7b7d673d5196fe7cdfbb8c71938f91ab6ae09c03e27d4a"
+        },
+        {
+          "file": "query-reference.json",
+          "old": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "new": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "4959f0b41929f125900cdd0311b98a5ff600cc391f8e9af38d977a76fef1b8c0"
+        },
+        {
+          "file": "query-candidate.json",
+          "old": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "new": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "6471db57ace14a071d25b33a2608a8efcb67df4e9d6e768bf02db3e1aa7f9b7e"
+        }
+      ],
+      "valid": false,
+      "reason": "digest"
+    },
+    {
+      "name": "uppercase tokenizer digest in a report",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "new": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "015d56e99ecb35364442cda6a1faf7987c70291fbd0cc0d713cfa110ea80da79"
+        },
+        {
+          "file": "document-candidate.json",
+          "old": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "new": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "7189098fe561955f57345e4004ce29b78ac6e1a1dd072772edc277457ef63825"
+        },
+        {
+          "file": "query-reference.json",
+          "old": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "new": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "26993540d669ac59d33c3424695ec95e6e7849be4ddb317de089c2fad935bae1"
+        },
+        {
+          "file": "query-candidate.json",
+          "old": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "new": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "08d702fc047d377d4ab7d50d899042b4f3bdf3ab6240ce5a3eab3da55f02fb44"
+        }
+      ],
+      "valid": false,
+      "reason": "digest"
+    },
+    {
+      "name": "short document weights digest",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "new": "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "cd9c9faa557bf35af12710fadaee1a144020ecea6665a70b0eebe77789f7231f"
+        }
+      ],
+      "valid": false,
+      "reason": "digest"
+    },
+    {
+      "name": "uppercase query weights digest",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "query-reference.json",
+          "old": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "new": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "3efab808ef239870b441025219a06ef84b72d7359b0cddc7af5cd754cee94a37"
+        }
+      ],
+      "valid": false,
+      "reason": "digest"
+    },
+    {
+      "name": "zero dimensions",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "\"dimensions\":1024",
+          "new": "\"dimensions\":0"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "ac1e03ca96b1d8f9002738423af448cf114028ebc8134964fde5d2bcdf1d0025"
+        },
+        {
+          "file": "document-candidate.json",
+          "old": "\"dimensions\":1024",
+          "new": "\"dimensions\":0"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "a5ada2de659f48100fa53579fc52c37d96620141acaf67e2d71f199885846f35"
+        },
+        {
+          "file": "query-reference.json",
+          "old": "\"dimensions\":1024",
+          "new": "\"dimensions\":0"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "02698d7330a575ada472ae393eaf0e8a9bd04db90d56b012d9204f9f7883af04"
+        },
+        {
+          "file": "query-candidate.json",
+          "old": "\"dimensions\":1024",
+          "new": "\"dimensions\":0"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "a8641c786b05bd7f133782ce006526bf25ff42a8820a37a3bea1356130880d40"
+        }
+      ],
+      "valid": false,
+      "reason": "report_number"
+    },
+    {
+      "name": "negative dimensions",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "\"dimensions\":1024",
+          "new": "\"dimensions\":-1"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "848b129164ccf0877f4a68cfb0a942b6dca5b946b6aed34a4e21c634a70690d9"
+        },
+        {
+          "file": "document-candidate.json",
+          "old": "\"dimensions\":1024",
+          "new": "\"dimensions\":-1"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "69eee0aab2058efbe7c9e9665e52facb21a4dc1bccf327eb93efacb07cece7f2"
+        },
+        {
+          "file": "query-reference.json",
+          "old": "\"dimensions\":1024",
+          "new": "\"dimensions\":-1"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "aa8cd58c98218d8fcde6541c1d6ae215893f3df3d8a07745e85a5c0b4f6d9dc5"
+        },
+        {
+          "file": "query-candidate.json",
+          "old": "\"dimensions\":1024",
+          "new": "\"dimensions\":-1"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "53646b5903611715708ad667788affcb63760782a99df737ccead0efbc7c7866"
+        }
+      ],
+      "valid": false,
+      "reason": "report_number"
+    },
+    {
+      "name": "zero token cap",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "\"token_cap\":2048",
+          "new": "\"token_cap\":0"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "5b3149e564ef2c8c677e4b027702b52f6de89639761658872ebc954d9ccee75f"
+        }
+      ],
+      "valid": false,
+      "reason": "report_number"
+    },
+    {
+      "name": "negative token cap",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "query-reference.json",
+          "old": "\"token_cap\":256",
+          "new": "\"token_cap\":-1"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "fafc961684232a5a210ea2f4d33635e0a0c677ec29b59cc03340a99726025251"
+        }
+      ],
+      "valid": false,
+      "reason": "report_number"
+    },
+    {
+      "name": "other pooling",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "\"pooling\":\"cls\"",
+          "new": "\"pooling\":\"mean\""
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "df4ee078fb577463a8bc37cab86c08871dc11b4d53ae10631b326bf2d6ece4ea"
+        },
+        {
+          "file": "document-candidate.json",
+          "old": "\"pooling\":\"cls\"",
+          "new": "\"pooling\":\"mean\""
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "be33ffdc5473db1015423cf0e1c1632a6b1b6c2495393abf6ec35d3804e2b098"
+        },
+        {
+          "file": "query-reference.json",
+          "old": "\"pooling\":\"cls\"",
+          "new": "\"pooling\":\"mean\""
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "079120eb37259b4a7585bca760fe63b9955b1cba087db56492def2cfcb514b5b"
+        },
+        {
+          "file": "query-candidate.json",
+          "old": "\"pooling\":\"cls\"",
+          "new": "\"pooling\":\"mean\""
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "2733b6388cbdc5426406e999c09d5b23e07b9b1ef0391c7a91d2f846cee3c081"
+        }
+      ],
+      "valid": false,
+      "reason": "report_fixed"
+    },
+    {
+      "name": "other normalization",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "l2-float32",
+          "new": "none"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "997cf38187ba5ec05453a8f4628e3217c2abee5d9936484994c209e0892929c0"
+        },
+        {
+          "file": "document-candidate.json",
+          "old": "l2-float32",
+          "new": "none"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "189fd6e6d1e9ea7ffe7a9c0aef5f12f70cd07d12523b0d3cdf6c3f15f9cc141d"
+        },
+        {
+          "file": "query-reference.json",
+          "old": "l2-float32",
+          "new": "none"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "67dabea8d1be63d1c66b314d38020b17e325e1faee411745100361019868d1bb"
+        },
+        {
+          "file": "query-candidate.json",
+          "old": "l2-float32",
+          "new": "none"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "3c0ae510343852167a23c77ad9817e3b6c99c86c4eae251e57ea17d71591417c"
+        }
+      ],
+      "valid": false,
+      "reason": "report_fixed"
+    },
+    {
+      "name": "other input",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "\"input\":\"raw\"",
+          "new": "\"input\":\"prefixed\""
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "f3aa62e7cbad06fd5fa0b3f3e69cbd5f933e3d3fd6739a85f7fc19afe80809cb"
+        }
+      ],
+      "valid": false,
+      "reason": "report_fixed"
+    },
+    {
+      "name": "no special tokens",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "\"special_tokens\":true",
+          "new": "\"special_tokens\":false"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "ff40e4f9f4fc45a1b9446669cdb16eef090fbe785ca185b1d298a427427d9a91"
+        }
+      ],
+      "valid": false,
+      "reason": "report_fixed"
+    },
+    {
+      "name": "truncating report",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "\"truncation\":false",
+          "new": "\"truncation\":true"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "3eede9040d6f644c2ffb137c0c4b257c134a2440d442513d7d1e7471984a3774"
+        }
+      ],
+      "valid": false,
+      "reason": "report_fixed"
+    },
+    {
+      "name": "unknown runtime",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "\"runtime\":\"document\"",
+          "new": "\"runtime\":\"other\""
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "9dbfe4897a57c4aafd48a1a8eb97d9700f60bb6401be886684b97489858c3374"
+        }
+      ],
+      "valid": false,
+      "reason": "report_runtime"
+    },
+    {
+      "name": "document backend of the other side",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "torch-mps",
+          "new": "onnxruntime-cpu"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "d85891d1fd37d346c0a5d348460c1c03dc4ba5ff05b25198a886cd8d6e8b2fa7"
+        }
+      ],
+      "valid": false,
+      "reason": "report_runtime"
+    },
+    {
+      "name": "query backend of the other side",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "query-reference.json",
+          "old": "onnxruntime-cpu",
+          "new": "torch-mps"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "feefcbb4f19928c8ec4cdfeadb2cda861ce6065c00b87fe5d1a2f085af0cc0cd"
+        }
+      ],
+      "valid": false,
+      "reason": "report_runtime"
+    },
+    {
+      "name": "document precision of the other side",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "fp16",
+          "new": "int8"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "cef6cb9a491dfe9555f5a9f9d798ee94d745bff8858cacc3572d8ef53e83fc61"
+        }
+      ],
+      "valid": false,
+      "reason": "report_runtime"
+    },
+    {
+      "name": "query precision of the other side",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "query-reference.json",
+          "old": "int8",
+          "new": "fp16"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "0af94af39278c08052ba982c19378c4477ed4c0df70dd8fa5a5cd1e887a63acd"
+        }
+      ],
+      "valid": false,
+      "reason": "report_runtime"
+    },
+    {
+      "name": "highest revision",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"revision\":1",
+          "new": "\"revision\":9223372036854775807"
+        }
+      ],
+      "valid": true,
+      "service_pair": "reference",
+      "writer_pair": "reference"
+    },
+    {
+      "name": "highest dimensions",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "\"dimensions\":1024",
+          "new": "\"dimensions\":9223372036854775807"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "273cf02841b6597c669dc75f1efe165b003f1891ad540b391a6d7de2745ce702"
+        },
+        {
+          "file": "document-candidate.json",
+          "old": "\"dimensions\":1024",
+          "new": "\"dimensions\":9223372036854775807"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "79b290e74ceee88ac6c4969fee7ef113cce004376a7badf6f5b99c99229a0d6c"
+        },
+        {
+          "file": "query-reference.json",
+          "old": "\"dimensions\":1024",
+          "new": "\"dimensions\":9223372036854775807"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "e3bccca091d02450c0b01c5b392d472b94378d93a823f2f3fe3cd4756af62847"
+        },
+        {
+          "file": "query-candidate.json",
+          "old": "\"dimensions\":1024",
+          "new": "\"dimensions\":9223372036854775807"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "54f8c24a5dc9edcd2293a1ca556472cabdabc92573e25c86e491e15947b6fd1d"
+        }
+      ],
+      "valid": true,
+      "service_pair": "reference",
+      "writer_pair": "reference"
+    },
+    {
+      "name": "highest token cap",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "\"token_cap\":2048",
+          "new": "\"token_cap\":9223372036854775807"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "08fceb96d3cf9852c23e6192eb3441e1c59cea6305b9b9127a71775e869cfd08"
+        }
+      ],
+      "valid": true,
+      "service_pair": "reference",
+      "writer_pair": "reference"
+    },
+    {
+      "name": "version above the integer range",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"version\":1",
+          "new": "\"version\":9223372036854775808"
+        }
+      ],
+      "valid": false,
+      "reason": "integer"
+    },
+    {
+      "name": "revision below the integer range",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"revision\":1",
+          "new": "\"revision\":-9223372036854775809"
+        }
+      ],
+      "valid": false,
+      "reason": "integer"
+    },
+    {
+      "name": "dimensions above the integer range",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "\"dimensions\":1024",
+          "new": "\"dimensions\":9223372036854775808"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "18404af6b923ae32bfc524dc8be58a6df80d2187ba5ad1a1864ac680754ce766"
+        },
+        {
+          "file": "document-candidate.json",
+          "old": "\"dimensions\":1024",
+          "new": "\"dimensions\":9223372036854775808"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "1cb67d13240e6df4806577965a53384f65778ee1472093881e4c5cacbc5be2f3"
+        },
+        {
+          "file": "query-reference.json",
+          "old": "\"dimensions\":1024",
+          "new": "\"dimensions\":9223372036854775808"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+          "new": "3e1c6aee8044d00cc5ee93754aeecf3c22e458f89ef9fd035a75f7a63f3db60e"
+        },
+        {
+          "file": "query-candidate.json",
+          "old": "\"dimensions\":1024",
+          "new": "\"dimensions\":9223372036854775808"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "05603c3817c8a03cbb6f5aa53ba88f926b737d0a253b327b76520db582669e76"
+        }
+      ],
+      "valid": false,
+      "reason": "integer"
+    },
+    {
+      "name": "token cap above the integer range",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "\"token_cap\":2048",
+          "new": "\"token_cap\":9223372036854775808"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "4ebf0d247eb80cfe301e208d42e42530daa0ee84e9faa64fb943591d3d1f8c00"
+        }
+      ],
+      "valid": false,
+      "reason": "integer"
+    },
+    {
+      "name": "token cap with an exponent",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-reference.json",
+          "old": "\"token_cap\":2048",
+          "new": "\"token_cap\":2e3"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+          "new": "0654bf5a51c22b75d28c4606a0274b0ff62a46dfb2112a918b9cf37cb14e44bf"
+        }
+      ],
+      "valid": false,
+      "reason": "integer"
+    },
+    {
+      "name": "version text in place of a class list",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"classes\":[]",
+          "new": "\"classes\":\"\""
+        }
+      ],
+      "valid": false,
+      "reason": "type"
+    },
+    {
+      "name": "numeric proof side",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"side\":\"document\"",
+          "new": "\"side\":1"
+        }
+      ],
+      "valid": false,
+      "reason": "type"
+    },
+    {
+      "name": "registry with invalid UTF-8",
+      "registry": "unadmitted",
+      "hex": {
+        "compatibility.json": "7b2276657273696f6e223a312c227265766973696f6e223a312c22736572766963655f70616972223a227265666572656e6365222c227772697465725f70616972223a227265666572656e6365222c227061697273223a5b7b226964223a227265666572ff656e6365222c22646f63756d656e745f68617368223a2236323363353736396264306433353435643932306237363432353036333161633931646666323231353765646639353133333762386136626266656265356563222c2271756572795f68617368223a2261376232336661666130356532613732383365323961613764656139336437643265376130336439343233316565623933316439313636646166616133383465227d2c7b226964223a2263616e646964617465222c22646f63756d656e745f68617368223a2239663738353364386638336630653034303134626236653837366466303563383432616561336661626365356362353462323266333965653036353065633337222c2271756572795f68617368223a2263333531303561396637316433313366666436383161326266343732616639333636623266386130313762366466363964653365383636616333333636333935227d5d2c22636c6173736573223a5b5d7d"
+      },
+      "valid": false,
+      "reason": "json"
+    },
+    {
+      "name": "report with invalid UTF-8",
+      "registry": "unadmitted",
+      "hex": {
+        "document-reference.json": "7b226d6f64656c223a226578616d706c652fff6d6f64656c222c227265766973696f6e223a22303030303030303030303031222c227265736f6c7665645f7265766973696f6e223a2230303030303030303030303030303030303030303030303030303030303030303030303030303031222c22746f6b656e697a65725f7265766973696f6e223a2230303030303030303030303030303030303030303030303030303030303030303030303030303031222c22746f6b656e697a65725f736861323536223a2261616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161222c22776569676874735f736861323536223a2264646464646464646464646464646464646464646464646464646464646464646464646464646464646464646464646464646464646464646464646464646464222c2264696d656e73696f6e73223a313032342c22706f6f6c696e67223a22636c73222c226e6f726d616c697a6174696f6e223a226c322d666c6f61743332222c22696e707574223a22726177222c2272756e74696d65223a22646f63756d656e74222c226261636b656e64223a22746f7263682d6d7073222c22707265636973696f6e223a2266703136222c22746f6b656e5f636170223a323034382c227370656369616c5f746f6b656e73223a747275652c227472756e636174696f6e223a66616c73652c226c616e6775616765223a22707974686f6e20332e31342e3130222c22746f6b656e697a65725f6c696272617279223a227472616e73666f726d65727320352e32322e32222c2272756e74696d655f6c696272617279223a22746f72636820322e31352e30227d"
+      },
+      "valid": false,
+      "reason": "json"
+    },
+    {
+      "name": "registry with an overlong byte sequence",
+      "registry": "unadmitted",
+      "hex": {
+        "compatibility.json": "7b2276657273696f6e223a312c227265766973696f6e223a312c22736572766963655f70616972223a227265666572656e6365222c227772697465725f70616972223a227265666572656e6365222c227061697273223a5b7b226964223a22c0af7265666572656e6365222c22646f63756d656e745f68617368223a2236323363353736396264306433353435643932306237363432353036333161633931646666323231353765646639353133333762386136626266656265356563222c2271756572795f68617368223a2261376232336661666130356532613732383365323961613764656139336437643265376130336439343233316565623933316439313636646166616133383465227d2c7b226964223a2263616e646964617465222c22646f63756d656e745f68617368223a2239663738353364386638336630653034303134626236653837366466303563383432616561336661626365356362353462323266333965653036353065633337222c2271756572795f68617368223a2263333531303561396637316433313366666436383161326266343732616639333636623266386130313762366466363964653365383636616333333636333935227d5d2c22636c6173736573223a5b5d7d"
+      },
+      "valid": false,
+      "reason": "json"
+    },
+    {
+      "name": "registry in UTF-16",
+      "registry": "unadmitted",
+      "hex": {
+        "compatibility.json": "fffe7b002200760065007200730069006f006e0022003a0031002c0022007200650076006900730069006f006e0022003a0031002c00220073006500720076006900630065005f00700061006900720022003a0022007200650066006500720065006e006300650022002c0022007700720069007400650072005f00700061006900720022003a0022007200650066006500720065006e006300650022002c0022007000610069007200730022003a005b007b0022006900640022003a0022007200650066006500720065006e006300650022002c00220064006f00630075006d0065006e0074005f00680061007300680022003a002200360032003300630035003700360039006200640030006400330035003400350064003900320030006200370036003400320035003000360033003100610063003900310064006600660032003200310035003700650064006600390035003100330033003700620038006100360062006200660065006200650035006500630022002c002200710075006500720079005f00680061007300680022003a002200610037006200320033006600610066006100300035006500320061003700320038003300650032003900610061003700640065006100390033006400370064003200650037006100300033006400390034003200330031006500650062003900330031006400390031003600360064006100660061006100330038003400650022007d002c007b0022006900640022003a002200630061006e0064006900640061007400650022002c00220064006f00630075006d0065006e0074005f00680061007300680022003a002200390066003700380035003300640038006600380033006600300065003000340030003100340062006200360065003800370036006400660030003500630038003400320061006500610033006600610062006300650035006300620035003400620032003200660033003900650065003000360035003000650063003300370022002c002200710075006500720079005f00680061007300680022003a002200630033003500310030003500610039006600370031006400330031003300660066006400360038003100610032006200660034003700320061006600390033003600360062003200660038006100300031003700620036006400660036003900640065003300650038003600360061006300330033003600360033003900350022007d005d002c00220063006c006100730073006500730022003a005b005d007d00"
+      },
+      "valid": false,
+      "reason": "json"
+    },
+    {
+      "name": "registry with a null byte after it",
+      "registry": "unadmitted",
+      "hex": {
+        "compatibility.json": "7b2276657273696f6e223a312c227265766973696f6e223a312c22736572766963655f70616972223a227265666572656e6365222c227772697465725f70616972223a227265666572656e6365222c227061697273223a5b7b226964223a227265666572656e6365222c22646f63756d656e745f68617368223a2236323363353736396264306433353435643932306237363432353036333161633931646666323231353765646639353133333762386136626266656265356563222c2271756572795f68617368223a2261376232336661666130356532613732383365323961613764656139336437643265376130336439343233316565623933316439313636646166616133383465227d2c7b226964223a2263616e646964617465222c22646f63756d656e745f68617368223a2239663738353364386638336630653034303134626236653837366466303563383432616561336661626365356362353462323266333965653036353065633337222c2271756572795f68617368223a2263333531303561396637316433313366666436383161326266343732616639333636623266386130313762366466363964653365383636616333333636333935227d5d2c22636c6173736573223a5b5d7d00"
+      },
+      "valid": false,
+      "reason": "json"
+    },
+    {
+      "name": "registry is a symbolic link",
+      "registry": "unadmitted",
+      "entries": [
+        {
+          "file": "compatibility.json",
+          "type": "symlink",
+          "target": "document-reference.json"
+        }
+      ],
+      "valid": false,
+      "reason": "file_type"
+    },
+    {
+      "name": "registry is a directory",
+      "registry": "unadmitted",
+      "entries": [
+        {
+          "file": "compatibility.json",
+          "type": "directory"
+        }
+      ],
+      "valid": false,
+      "reason": "file_type"
+    },
+    {
+      "name": "report is a symbolic link",
+      "registry": "unadmitted",
+      "entries": [
+        {
+          "file": "document-reference.json",
+          "type": "symlink",
+          "target": "document-candidate.json"
+        }
+      ],
+      "valid": false,
+      "reason": "file_type"
+    },
+    {
+      "name": "extra directory",
+      "registry": "unadmitted",
+      "entries": [
+        {
+          "file": "extra.json",
+          "type": "directory"
+        }
+      ],
+      "valid": false,
+      "reason": "file_type"
+    },
+    {
+      "name": "report file name with underscore",
+      "registry": "unadmitted",
+      "add": {
+        "_draft.json": "document-later"
+      },
+      "valid": false,
+      "reason": "file_name"
+    },
+    {
+      "name": "report file name with dot",
+      "registry": "unadmitted",
+      "add": {
+        ".draft.json": "document-later"
+      },
+      "valid": false,
+      "reason": "file_name"
+    },
+    {
+      "name": "report file name with uppercase extension",
+      "registry": "unadmitted",
+      "add": {
+        "draft.JSON": "document-later"
+      },
+      "valid": false,
+      "reason": "file_name"
+    },
+    {
+      "name": "report file name with space",
+      "registry": "unadmitted",
+      "add": {
+        "a draft.json": "document-later"
+      },
+      "valid": false,
+      "reason": "file_name"
+    },
+    {
+      "name": "report file name with newline",
+      "registry": "unadmitted",
+      "add": {
+        "draft\n.json": "document-later"
+      },
+      "valid": false,
+      "reason": "file_name"
+    },
+    {
+      "name": "report file name with non-ASCII",
+      "registry": "unadmitted",
+      "add": {
+        "dr\u00e4ft.json": "document-later"
+      },
+      "valid": false,
+      "reason": "file_name"
+    },
+    {
+      "name": "report renamed with an underscore",
+      "registry": "unadmitted",
+      "add": {
+        "_draft.json": "document-reference"
+      },
+      "remove": [
+        "document-reference.json"
+      ],
+      "valid": false,
+      "reason": "file_name"
+    },
+    {
+      "name": "two sides with another model",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "query-candidate.json",
+          "old": "example/model",
+          "new": "example/other"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "34381af8001bf8d67f9c6712a3c0d01b866d53e406a355101f6828149b60df13"
+        }
+      ],
+      "valid": false,
+      "reason": "shared_fields"
+    },
+    {
+      "name": "two sides with another resolved revision",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "query-candidate.json",
+          "old": "\"resolved_revision\":\"0",
+          "new": "\"resolved_revision\":\"1"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "4ffda6601069463418e3fd70d5bcddc9d78a9c1443341b9e7348afefa55ad427"
+        }
+      ],
+      "valid": false,
+      "reason": "shared_fields"
+    },
+    {
+      "name": "two sides with another tokenizer",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "query-candidate.json",
+          "old": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "new": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "58d02101d461a082509a9333fffe485c64da436cf01415118d0ed30c59971637"
+        }
+      ],
+      "valid": false,
+      "reason": "shared_fields"
+    },
+    {
+      "name": "two sides with another dimensions",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "query-candidate.json",
+          "old": "\"dimensions\":1024",
+          "new": "\"dimensions\":512"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "cf65d32919b5176e2eb6f85eb3fcd707d05f2ea3446e27d391fc277fa4bd495f"
+        }
+      ],
+      "valid": false,
+      "reason": "shared_fields"
+    },
+    {
+      "name": "listed pair with another document library",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-candidate.json",
+          "old": "torch 2.15.0",
+          "new": "torch 2.16.0"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "cb3b6c70708e95656eb49b1dcddc9627ddc616dba66cd626b7040dd3aad935f1"
+        }
+      ],
+      "valid": true,
+      "service_pair": "reference",
+      "writer_pair": "reference"
+    },
+    {
+      "name": "class member with another document library",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "document-candidate.json",
+          "old": "torch 2.15.0",
+          "new": "torch 2.16.0"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "cb3b6c70708e95656eb49b1dcddc9627ddc616dba66cd626b7040dd3aad935f1"
+        }
+      ],
+      "valid": false,
+      "reason": "language_patch"
+    },
+    {
+      "name": "listed pair with another document weights",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-candidate.json",
+          "old": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "new": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "e1a594a32b22859097d79f561911a3ac10eb0f761ca078168de0f5944a242e0d"
+        }
+      ],
+      "valid": true,
+      "service_pair": "reference",
+      "writer_pair": "reference"
+    },
+    {
+      "name": "class member with another document weights",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "document-candidate.json",
+          "old": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "new": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "e1a594a32b22859097d79f561911a3ac10eb0f761ca078168de0f5944a242e0d"
+        }
+      ],
+      "valid": false,
+      "reason": "language_patch"
+    },
+    {
+      "name": "listed pair with another document token cap",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-candidate.json",
+          "old": "2048",
+          "new": "4096"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "5d29c8b4c9a231d02c4667480502e9f792b4af044c9ce355e6d113e1519d21c9"
+        }
+      ],
+      "valid": true,
+      "service_pair": "reference",
+      "writer_pair": "reference"
+    },
+    {
+      "name": "class member with another document token cap",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "document-candidate.json",
+          "old": "2048",
+          "new": "4096"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "5d29c8b4c9a231d02c4667480502e9f792b4af044c9ce355e6d113e1519d21c9"
+        }
+      ],
+      "valid": false,
+      "reason": "language_patch"
+    },
+    {
+      "name": "listed pair with another tokenizer revision",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-candidate.json",
+          "old": "\"tokenizer_revision\":\"0",
+          "new": "\"tokenizer_revision\":\"1"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "948642c87c515bf8d7b4f10eafc31fe73ce113b00fe4faea1712dd838b37301d"
+        }
+      ],
+      "valid": true,
+      "service_pair": "reference",
+      "writer_pair": "reference"
+    },
+    {
+      "name": "class member with another tokenizer revision",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "document-candidate.json",
+          "old": "\"tokenizer_revision\":\"0",
+          "new": "\"tokenizer_revision\":\"1"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "948642c87c515bf8d7b4f10eafc31fe73ce113b00fe4faea1712dd838b37301d"
+        }
+      ],
+      "valid": false,
+      "reason": "language_patch"
+    },
+    {
+      "name": "listed pair with another query library",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "query-candidate.json",
+          "old": "daulet/tokenizers 1.27.0",
+          "new": "daulet/tokenizers 1.28.0"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "77ed753497a8f20db32c24ec08c9e1944e49de2f314cc83fbbb738a4f7001c57"
+        }
+      ],
+      "valid": true,
+      "service_pair": "reference",
+      "writer_pair": "reference"
+    },
+    {
+      "name": "class member with another query library",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "query-candidate.json",
+          "old": "daulet/tokenizers 1.27.0",
+          "new": "daulet/tokenizers 1.28.0"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "77ed753497a8f20db32c24ec08c9e1944e49de2f314cc83fbbb738a4f7001c57"
+        }
+      ],
+      "valid": false,
+      "reason": "language_patch"
+    },
+    {
+      "name": "listed pair with another language minor",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-candidate.json",
+          "old": "python 3.14.11",
+          "new": "python 3.15.0"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "a5e77a83f07499c42ae6c02d531f2bcc91c9de35ee7cac247033d08195defb38"
+        }
+      ],
+      "valid": true,
+      "service_pair": "reference",
+      "writer_pair": "reference"
+    },
+    {
+      "name": "class member with another language minor",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "document-candidate.json",
+          "old": "python 3.14.11",
+          "new": "python 3.15.0"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "a5e77a83f07499c42ae6c02d531f2bcc91c9de35ee7cac247033d08195defb38"
+        }
+      ],
+      "valid": false,
+      "reason": "language_patch"
+    },
+    {
+      "name": "listed pair with another language major",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "query-candidate.json",
+          "old": "go 1.27.5",
+          "new": "go 2.27.5"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "d27779c75b0ee6b42ab3e61625ef75d8e717d70bdb52edf805a829e21dc768f1"
+        }
+      ],
+      "valid": true,
+      "service_pair": "reference",
+      "writer_pair": "reference"
+    },
+    {
+      "name": "class member with another language major",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "query-candidate.json",
+          "old": "go 1.27.5",
+          "new": "go 2.27.5"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "d27779c75b0ee6b42ab3e61625ef75d8e717d70bdb52edf805a829e21dc768f1"
+        }
+      ],
+      "valid": false,
+      "reason": "language_patch"
+    },
+    {
+      "name": "listed pair with another language name",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-candidate.json",
+          "old": "python 3.14.11",
+          "new": "pypy 3.14.11"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "8b833ea633353144352b13066b66888dd4fec00f2c83e6eb69b1a6d0fbdee209"
+        }
+      ],
+      "valid": true,
+      "service_pair": "reference",
+      "writer_pair": "reference"
+    },
+    {
+      "name": "class member with another language name",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "document-candidate.json",
+          "old": "python 3.14.11",
+          "new": "pypy 3.14.11"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "8b833ea633353144352b13066b66888dd4fec00f2c83e6eb69b1a6d0fbdee209"
+        }
+      ],
+      "valid": false,
+      "reason": "language_patch"
+    },
+    {
+      "name": "listed pair with another language without a patch",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "query-candidate.json",
+          "old": "go 1.27.5",
+          "new": "go 1.27"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "ce2d12be0ceab9041b2f8b0cc716b910445ec05cce5fd4ab0f74af2e8fb9be42"
+        }
+      ],
+      "valid": true,
+      "service_pair": "reference",
+      "writer_pair": "reference"
+    },
+    {
+      "name": "class member with another language without a patch",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "query-candidate.json",
+          "old": "go 1.27.5",
+          "new": "go 1.27"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "ce2d12be0ceab9041b2f8b0cc716b910445ec05cce5fd4ab0f74af2e8fb9be42"
+        }
+      ],
+      "valid": false,
+      "reason": "language_patch"
+    },
+    {
+      "name": "listed pair with another prerelease language",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "document-candidate.json",
+          "old": "python 3.14.11",
+          "new": "python 3.14.11rc1"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "1b595e1dd91d14ca437f0882744a2a9bd320e72d880c75846476bcdc4315030d"
+        }
+      ],
+      "valid": true,
+      "service_pair": "reference",
+      "writer_pair": "reference"
+    },
+    {
+      "name": "class member with another prerelease language",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "document-candidate.json",
+          "old": "python 3.14.11",
+          "new": "python 3.14.11rc1"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+          "new": "1b595e1dd91d14ca437f0882744a2a9bd320e72d880c75846476bcdc4315030d"
+        }
+      ],
+      "valid": false,
+      "reason": "language_patch"
+    },
+    {
+      "name": "listed pair with another language patch with a leading zero",
+      "registry": "unadmitted",
+      "edits": [
+        {
+          "file": "query-candidate.json",
+          "old": "go 1.27.5",
+          "new": "go 1.27.05"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "a6b167d7932a7f17dfdda83a47df15d3ce28d389ac5e7120b74a1c4ba680dea7"
+        }
+      ],
+      "valid": true,
+      "service_pair": "reference",
+      "writer_pair": "reference"
+    },
+    {
+      "name": "class member with another language patch with a leading zero",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "query-candidate.json",
+          "old": "go 1.27.5",
+          "new": "go 1.27.05"
+        },
+        {
+          "file": "compatibility.json",
+          "old": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395",
+          "new": "a6b167d7932a7f17dfdda83a47df15d3ce28d389ac5e7120b74a1c4ba680dea7"
+        }
+      ],
+      "valid": false,
+      "reason": "language_patch"
+    },
+    {
+      "name": "two classes share a member",
+      "registry": "three",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"classes\":[{\"reference\":\"reference\",\"fixture_sha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"members\":[{\"pair\":\"candidate\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]},{\"pair\":\"later\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]}]}]",
+          "new": "\"classes\":[{\"reference\":\"reference\",\"fixture_sha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"members\":[{\"pair\":\"candidate\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]}]},{\"reference\":\"later\",\"fixture_sha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"members\":[{\"pair\":\"candidate\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"}]}]}]"
+        }
+      ],
+      "valid": false,
+      "reason": "class_overlap"
+    },
+    {
+      "name": "two classes share a reference",
+      "registry": "three",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"classes\":[{\"reference\":\"reference\",\"fixture_sha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"members\":[{\"pair\":\"candidate\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]},{\"pair\":\"later\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]}]}]",
+          "new": "\"classes\":[{\"reference\":\"reference\",\"fixture_sha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"members\":[{\"pair\":\"candidate\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]}]},{\"reference\":\"reference\",\"fixture_sha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"members\":[{\"pair\":\"later\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]}]}]"
+        }
+      ],
+      "valid": false,
+      "reason": "class_overlap"
+    },
+    {
+      "name": "a member is the reference of another class",
+      "registry": "three",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"classes\":[{\"reference\":\"reference\",\"fixture_sha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"members\":[{\"pair\":\"candidate\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]},{\"pair\":\"later\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]}]}]",
+          "new": "\"classes\":[{\"reference\":\"reference\",\"fixture_sha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"members\":[{\"pair\":\"candidate\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]}]},{\"reference\":\"candidate\",\"fixture_sha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"members\":[{\"pair\":\"later\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"}]}]}]"
+        }
+      ],
+      "valid": false,
+      "reason": "class_overlap"
+    },
+    {
+      "name": "a member twice",
+      "registry": "three",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"classes\":[{\"reference\":\"reference\",\"fixture_sha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"members\":[{\"pair\":\"candidate\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]},{\"pair\":\"later\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]}]}]",
+          "new": "\"classes\":[{\"reference\":\"reference\",\"fixture_sha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"members\":[{\"pair\":\"candidate\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]},{\"pair\":\"candidate\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]}]}]"
+        }
+      ],
+      "valid": false,
+      "reason": "class_overlap"
+    },
+    {
+      "name": "the reference as a member",
+      "registry": "three",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"classes\":[{\"reference\":\"reference\",\"fixture_sha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"members\":[{\"pair\":\"candidate\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]},{\"pair\":\"later\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]}]}]",
+          "new": "\"classes\":[{\"reference\":\"reference\",\"fixture_sha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"members\":[{\"pair\":\"reference\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]}]}]"
+        }
+      ],
+      "valid": false,
+      "reason": "class_overlap"
+    },
+    {
+      "name": "class with an unknown reference",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"reference\":\"reference\"",
+          "new": "\"reference\":\"other\""
+        }
+      ],
+      "valid": false,
+      "reason": "unknown_pair"
+    },
+    {
+      "name": "class with an unknown member",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"pair\":\"candidate\"",
+          "new": "\"pair\":\"other\""
+        }
+      ],
+      "valid": false,
+      "reason": "unknown_pair"
+    },
+    {
+      "name": "class without members",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "\"members\":[{\"pair\":\"candidate\",\"proofs\":[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]}]",
+          "new": "\"members\":[]"
+        }
+      ],
+      "valid": false,
+      "reason": "no_members"
+    },
+    {
+      "name": "fixture digest is not a digest",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "new": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+        }
+      ],
+      "valid": false,
+      "reason": "digest"
+    },
+    {
+      "name": "proof digest is not a digest",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "1111111111111111111111111111111111111111111111111111111111111111",
+          "new": "111111111111111111111111111111111111111111111111111111111111111"
+        }
+      ],
+      "valid": false,
+      "reason": "digest"
+    },
+    {
+      "name": "member with no proofs",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]",
+          "new": "[]"
+        }
+      ],
+      "valid": false,
+      "reason": "proof_missing"
+    },
+    {
+      "name": "member with no document proof",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]",
+          "new": "[{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]"
+        }
+      ],
+      "valid": false,
+      "reason": "proof_missing"
+    },
+    {
+      "name": "member with no query proof on darwin",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]",
+          "new": "[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]"
+        }
+      ],
+      "valid": false,
+      "reason": "proof_missing"
+    },
+    {
+      "name": "member with no query proof on linux",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]",
+          "new": "[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"}]"
+        }
+      ],
+      "valid": false,
+      "reason": "proof_missing"
+    },
+    {
+      "name": "member with a repeated proof",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]",
+          "new": "[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]"
+        }
+      ],
+      "valid": false,
+      "reason": "proof_surplus"
+    },
+    {
+      "name": "member with a document proof on linux",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]",
+          "new": "[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"document\",\"platform\":\"linux-arm64\",\"sha256\":\"4444444444444444444444444444444444444444444444444444444444444444\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]"
+        }
+      ],
+      "valid": false,
+      "reason": "proof_surplus"
+    },
+    {
+      "name": "member with an unknown side",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]",
+          "new": "[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"},{\"side\":\"tokenizer\",\"platform\":\"darwin-arm64\",\"sha256\":\"4444444444444444444444444444444444444444444444444444444444444444\"}]"
+        }
+      ],
+      "valid": false,
+      "reason": "proof_surplus"
+    },
+    {
+      "name": "member with an unknown platform",
+      "registry": "admitted",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]",
+          "new": "[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"},{\"side\":\"query\",\"platform\":\"linux-amd64\",\"sha256\":\"4444444444444444444444444444444444444444444444444444444444444444\"}]"
+        }
+      ],
+      "valid": false,
+      "reason": "proof_surplus"
+    },
+    {
+      "name": "proof for an unchanged query",
+      "registry": "document-only",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"}]",
+          "new": "[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]"
+        }
+      ],
+      "valid": false,
+      "reason": "proof_surplus"
+    },
+    {
+      "name": "proof for an unchanged document",
+      "registry": "query-only",
+      "edits": [
+        {
+          "file": "compatibility.json",
+          "old": "[{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]",
+          "new": "[{\"side\":\"document\",\"platform\":\"darwin-arm64\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"},{\"side\":\"query\",\"platform\":\"darwin-arm64\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"side\":\"query\",\"platform\":\"linux-arm64\",\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\"}]"
+        }
+      ],
+      "valid": false,
+      "reason": "proof_surplus"
+    }
+  ],
+  "questions": [
+    {
+      "name": "unadmitted: reference with itself",
+      "registry": "unadmitted",
+      "first": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": true,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "unadmitted: candidate with itself",
+      "registry": "unadmitted",
+      "first": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "second": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": false,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "unadmitted: stored reference with live candidate",
+      "registry": "unadmitted",
+      "first": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": true,
+      "second_served": false,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "unadmitted: stored candidate with live reference",
+      "registry": "unadmitted",
+      "first": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "unadmitted: reference document with candidate query against the reference",
+      "registry": "unadmitted",
+      "first": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": false,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "unadmitted: reference document with candidate query against the candidate",
+      "registry": "unadmitted",
+      "first": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "second": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "first_readable": false,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": false,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "unadmitted: reference against reference document with candidate query",
+      "registry": "unadmitted",
+      "first": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "first_readable": true,
+      "second_readable": false,
+      "first_served": true,
+      "second_served": false,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "unadmitted: reference document with candidate query with itself",
+      "registry": "unadmitted",
+      "first": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "first_readable": false,
+      "second_readable": false,
+      "first_served": false,
+      "second_served": false,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "unadmitted: candidate document with reference query against the reference",
+      "registry": "unadmitted",
+      "first": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": false,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "unadmitted: candidate document with reference query against the candidate",
+      "registry": "unadmitted",
+      "first": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "first_readable": false,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": false,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "unadmitted: reference against candidate document with reference query",
+      "registry": "unadmitted",
+      "first": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": true,
+      "second_readable": false,
+      "first_served": true,
+      "second_served": false,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "unadmitted: candidate document with reference query with itself",
+      "registry": "unadmitted",
+      "first": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": false,
+      "second_readable": false,
+      "first_served": false,
+      "second_served": false,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "unadmitted: unknown document patch with a known query",
+      "registry": "unadmitted",
+      "first": {
+        "document_hash": "4b8f2d62ccaa1e4f15c22187eb8c60855bd1f5ea6f954ee604862a4d2bd6f7ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": false,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "admitted: reference with itself",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": true,
+      "second_served": true,
+      "in_one_approved_class": true
+    },
+    {
+      "name": "admitted: candidate with itself",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "second": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": true,
+      "second_served": true,
+      "in_one_approved_class": true
+    },
+    {
+      "name": "admitted: stored reference with live candidate",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": true,
+      "second_served": true,
+      "in_one_approved_class": true
+    },
+    {
+      "name": "admitted: stored candidate with live reference",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": true,
+      "second_served": true,
+      "in_one_approved_class": true
+    },
+    {
+      "name": "admitted: reference document with candidate query against the reference",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": false,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "admitted: reference document with candidate query against the candidate",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "second": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "first_readable": false,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "admitted: reference against reference document with candidate query",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "first_readable": true,
+      "second_readable": false,
+      "first_served": true,
+      "second_served": false,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "admitted: reference document with candidate query with itself",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "first_readable": false,
+      "second_readable": false,
+      "first_served": false,
+      "second_served": false,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "admitted: candidate document with reference query against the reference",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": false,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "admitted: candidate document with reference query against the candidate",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "first_readable": false,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "admitted: reference against candidate document with reference query",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": true,
+      "second_readable": false,
+      "first_served": true,
+      "second_served": false,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "admitted: candidate document with reference query with itself",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": false,
+      "second_readable": false,
+      "first_served": false,
+      "second_served": false,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "admitted: unknown document patch with a known query",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "4b8f2d62ccaa1e4f15c22187eb8c60855bd1f5ea6f954ee604862a4d2bd6f7ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": false,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "two-classes: reference with the other reference",
+      "registry": "two-classes",
+      "first": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "48ac441d7d45ca1745dc07893c6bfa09442277bc05ed71c5375d40bd20815b3a",
+        "query_hash": "3852635e953e8dd5694dec05e9020e005187f248b55b164a54ee16e002b8f411"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": true,
+      "second_served": false,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "two-classes: other reference with the reference",
+      "registry": "two-classes",
+      "first": {
+        "document_hash": "48ac441d7d45ca1745dc07893c6bfa09442277bc05ed71c5375d40bd20815b3a",
+        "query_hash": "3852635e953e8dd5694dec05e9020e005187f248b55b164a54ee16e002b8f411"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "two-classes: reference with the other member",
+      "registry": "two-classes",
+      "first": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "496e2344d8f8bc24a0c871bd5b1206853103409116d25bcbd0dab2ec78f22266",
+        "query_hash": "a9b5eccd5231b2c53e735590486c6316837a2865a290a059bf740664341639b4"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": true,
+      "second_served": false,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "two-classes: other member with the reference",
+      "registry": "two-classes",
+      "first": {
+        "document_hash": "496e2344d8f8bc24a0c871bd5b1206853103409116d25bcbd0dab2ec78f22266",
+        "query_hash": "a9b5eccd5231b2c53e735590486c6316837a2865a290a059bf740664341639b4"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "unclassed: reference with the unclassed pair",
+      "registry": "unclassed",
+      "first": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "4b8f2d62ccaa1e4f15c22187eb8c60855bd1f5ea6f954ee604862a4d2bd6f7ec",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "unclassed: the unclassed pair with the reference",
+      "registry": "unclassed",
+      "first": {
+        "document_hash": "4b8f2d62ccaa1e4f15c22187eb8c60855bd1f5ea6f954ee604862a4d2bd6f7ec",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": true,
+      "second_served": false,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "two-classes: member with the other reference",
+      "registry": "two-classes",
+      "first": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "second": {
+        "document_hash": "48ac441d7d45ca1745dc07893c6bfa09442277bc05ed71c5375d40bd20815b3a",
+        "query_hash": "3852635e953e8dd5694dec05e9020e005187f248b55b164a54ee16e002b8f411"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": true,
+      "second_served": false,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "two-classes: other reference with the member",
+      "registry": "two-classes",
+      "first": {
+        "document_hash": "48ac441d7d45ca1745dc07893c6bfa09442277bc05ed71c5375d40bd20815b3a",
+        "query_hash": "3852635e953e8dd5694dec05e9020e005187f248b55b164a54ee16e002b8f411"
+      },
+      "second": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "two-classes: member with the other member",
+      "registry": "two-classes",
+      "first": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "second": {
+        "document_hash": "496e2344d8f8bc24a0c871bd5b1206853103409116d25bcbd0dab2ec78f22266",
+        "query_hash": "a9b5eccd5231b2c53e735590486c6316837a2865a290a059bf740664341639b4"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": true,
+      "second_served": false,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "two-classes: other member with the member",
+      "registry": "two-classes",
+      "first": {
+        "document_hash": "496e2344d8f8bc24a0c871bd5b1206853103409116d25bcbd0dab2ec78f22266",
+        "query_hash": "a9b5eccd5231b2c53e735590486c6316837a2865a290a059bf740664341639b4"
+      },
+      "second": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "unclassed: member with the unclassed pair",
+      "registry": "unclassed",
+      "first": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "second": {
+        "document_hash": "4b8f2d62ccaa1e4f15c22187eb8c60855bd1f5ea6f954ee604862a4d2bd6f7ec",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "unclassed: the unclassed pair with the member",
+      "registry": "unclassed",
+      "first": {
+        "document_hash": "4b8f2d62ccaa1e4f15c22187eb8c60855bd1f5ea6f954ee604862a4d2bd6f7ec",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "second": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": true,
+      "second_served": false,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "two-classes: inside the first class",
+      "registry": "two-classes",
+      "first": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": true,
+      "second_served": true,
+      "in_one_approved_class": true
+    },
+    {
+      "name": "two-classes: inside the second class",
+      "registry": "two-classes",
+      "first": {
+        "document_hash": "496e2344d8f8bc24a0c871bd5b1206853103409116d25bcbd0dab2ec78f22266",
+        "query_hash": "a9b5eccd5231b2c53e735590486c6316837a2865a290a059bf740664341639b4"
+      },
+      "second": {
+        "document_hash": "48ac441d7d45ca1745dc07893c6bfa09442277bc05ed71c5375d40bd20815b3a",
+        "query_hash": "3852635e953e8dd5694dec05e9020e005187f248b55b164a54ee16e002b8f411"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": false,
+      "in_one_approved_class": true
+    },
+    {
+      "name": "unclassed: the unclassed pair with itself",
+      "registry": "unclassed",
+      "first": {
+        "document_hash": "4b8f2d62ccaa1e4f15c22187eb8c60855bd1f5ea6f954ee604862a4d2bd6f7ec",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "second": {
+        "document_hash": "4b8f2d62ccaa1e4f15c22187eb8c60855bd1f5ea6f954ee604862a4d2bd6f7ec",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": true,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "unclassed: inside the class",
+      "registry": "unclassed",
+      "first": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": false,
+      "in_one_approved_class": true
+    },
+    {
+      "name": "document-only: the shared query hash",
+      "registry": "document-only",
+      "first": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": true,
+      "second_served": true,
+      "in_one_approved_class": true
+    },
+    {
+      "name": "document-only: unknown document patch with the shared query",
+      "registry": "document-only",
+      "first": {
+        "document_hash": "4b8f2d62ccaa1e4f15c22187eb8c60855bd1f5ea6f954ee604862a4d2bd6f7ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": false,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "query-only: the shared document hash",
+      "registry": "query-only",
+      "first": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": true,
+      "second_served": true,
+      "in_one_approved_class": true
+    },
+    {
+      "name": "three: two members of one class",
+      "registry": "three",
+      "first": {
+        "document_hash": "9f7853d8f83f0e04014bb6e876df05c842aea3fabce5cb54b22f39ee0650ec37",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "second": {
+        "document_hash": "4b8f2d62ccaa1e4f15c22187eb8c60855bd1f5ea6f954ee604862a4d2bd6f7ec",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": true,
+      "second_served": true,
+      "in_one_approved_class": true
+    },
+    {
+      "name": "three: member with the reference",
+      "registry": "three",
+      "first": {
+        "document_hash": "4b8f2d62ccaa1e4f15c22187eb8c60855bd1f5ea6f954ee604862a4d2bd6f7ec",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": true,
+      "second_readable": true,
+      "first_served": true,
+      "second_served": true,
+      "in_one_approved_class": true
+    },
+    {
+      "name": "three: crossed member",
+      "registry": "three",
+      "first": {
+        "document_hash": "4b8f2d62ccaa1e4f15c22187eb8c60855bd1f5ea6f954ee604862a4d2bd6f7ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "4b8f2d62ccaa1e4f15c22187eb8c60855bd1f5ea6f954ee604862a4d2bd6f7ec",
+        "query_hash": "c35105a9f71d313ffd681a2bf472af9366b2f8a017b6df69de3e866ac3366395"
+      },
+      "first_readable": false,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "admitted: empty digests",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "",
+        "query_hash": ""
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": false,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "admitted: empty digests on both sides",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "",
+        "query_hash": ""
+      },
+      "second": {
+        "document_hash": "",
+        "query_hash": ""
+      },
+      "first_readable": false,
+      "second_readable": false,
+      "first_served": false,
+      "second_served": false,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "admitted: uppercase digests",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "623C5769BD0D3545D920B764250631AC91DFF22157EDF951337B8A6BBFEBE5EC",
+        "query_hash": "A7B23FAFA05E2A7283E29AA7DEA93D7D2E7A03D94231EEB931D9166DAFAA384E"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": false,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "admitted: uppercase digests on both sides",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "623C5769BD0D3545D920B764250631AC91DFF22157EDF951337B8A6BBFEBE5EC",
+        "query_hash": "A7B23FAFA05E2A7283E29AA7DEA93D7D2E7A03D94231EEB931D9166DAFAA384E"
+      },
+      "second": {
+        "document_hash": "623C5769BD0D3545D920B764250631AC91DFF22157EDF951337B8A6BBFEBE5EC",
+        "query_hash": "A7B23FAFA05E2A7283E29AA7DEA93D7D2E7A03D94231EEB931D9166DAFAA384E"
+      },
+      "first_readable": false,
+      "second_readable": false,
+      "first_served": false,
+      "second_served": false,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "admitted: swapped sides",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+        "query_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": false,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "admitted: swapped sides on both sides",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+        "query_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec"
+      },
+      "second": {
+        "document_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e",
+        "query_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec"
+      },
+      "first_readable": false,
+      "second_readable": false,
+      "first_served": false,
+      "second_served": false,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "admitted: digest with a newline",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\n",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": false,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "admitted: digest with a newline on both sides",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\n",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec\n",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": false,
+      "second_readable": false,
+      "first_served": false,
+      "second_served": false,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "admitted: non-hexadecimal digests",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg",
+        "query_hash": "gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": false,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "admitted: non-hexadecimal digests on both sides",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg",
+        "query_hash": "gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg"
+      },
+      "second": {
+        "document_hash": "gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg",
+        "query_hash": "gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg"
+      },
+      "first_readable": false,
+      "second_readable": false,
+      "first_served": false,
+      "second_served": false,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "admitted: pair ID in place of a digest",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "reference",
+        "query_hash": "reference"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": false,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "admitted: pair ID in place of a digest on both sides",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "reference",
+        "query_hash": "reference"
+      },
+      "second": {
+        "document_hash": "reference",
+        "query_hash": "reference"
+      },
+      "first_readable": false,
+      "second_readable": false,
+      "first_served": false,
+      "second_served": false,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "admitted: long digests",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": false,
+      "second_readable": true,
+      "first_served": false,
+      "second_served": true,
+      "in_one_approved_class": false
+    },
+    {
+      "name": "admitted: long digests on both sides",
+      "registry": "admitted",
+      "first": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "second": {
+        "document_hash": "623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec623c5769bd0d3545d920b764250631ac91dff22157edf951337b8a6bbfebe5ec",
+        "query_hash": "a7b23fafa05e2a7283e29aa7dea93d7d2e7a03d94231eeb931d9166dafaa384e"
+      },
+      "first_readable": false,
+      "second_readable": false,
+      "first_served": false,
+      "second_served": false,
+      "in_one_approved_class": false
+    }
+  ]
+}
