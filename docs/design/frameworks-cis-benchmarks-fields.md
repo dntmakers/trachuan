@@ -196,6 +196,11 @@ line continues it when the next line's block is the block of the last fragment
 and its BBox line index is one higher. Do not compare only the block of the
 marker: that breaks the paragraph after its first line.
 
+This rule sees blocks and gaps, not meaning. A nested item whose marker the list
+check does not know joins its parent when it is the next line of the same block.
+When a rule change moves a paragraph break, confirm each changed place on its
+rendered page.
+
 A pinned subhead and the
 [OCI Audit subheading](frameworks-cis-oci.md#audit-subheading) keep their own
 separation, which applies before this rule. The measured inline styles in the
