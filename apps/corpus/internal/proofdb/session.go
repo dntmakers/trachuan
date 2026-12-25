@@ -15,14 +15,20 @@ import (
 
 	stagebuild "danny.vn/trachuan/apps/corpus/internal/stage/build"
 	"danny.vn/trachuan/internal/builderurl"
+	frameworkproof "danny.vn/trachuan/internal/frameworks/proof"
 	"danny.vn/trachuan/internal/releaseverify"
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/sys/unix"
 )
 
-var ErrCleanup = errors.New("cleanup")
-var ErrLocked = errors.New("locked")
-var ErrBinding = errors.New("binding")
+var ErrCleanup = frameworkproof.WithCode(frameworkproof.CodeCleanup, errors.New("cleanup"))
+var ErrLocked = frameworkproof.WithCode(frameworkproof.CodeLocked, errors.New("locked"))
+var ErrBinding = frameworkproof.WithCode(frameworkproof.CodeBinding, errors.New("binding"))
+
+var (
+	errClosedSession = frameworkproof.WithCode(frameworkproof.CodeInternal, errors.New("proof session closed"))
+	errCluster       = frameworkproof.WithCode(frameworkproof.CodeRuntime, errors.New("proof database cluster unavailable"))
+)
 
 type Session struct {
 	mu           sync.Mutex
@@ -83,18 +89,22 @@ func singleSetting(query url.Values, key, authority string) (string, bool) {
 }
 
 func Acquire(ctx context.Context, work, proof string, cfg stagebuild.Config) (*Session, error) {
+	return acquire(ctx, cfg, func() (*journal, error) { return openJournal(work, proof) })
+}
+
+func acquire(ctx context.Context, cfg stagebuild.Config, open func() (*journal, error)) (*Session, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if !localDatabase(cfg.BuilderURL) {
 		return nil, ErrBinding
 	}
-	j, err := openJournal(work, proof)
+	j, err := open()
 	if err != nil {
 		if errors.Is(err, unix.EWOULDBLOCK) {
 			return nil, ErrLocked
 		}
-		if errors.Is(err, releaseverify.ErrUnsafePath) {
+		if errors.Is(err, releaseverify.ErrUnsafePath) || errors.Is(err, errHeldLock) {
 			return nil, err
 		}
 		return nil, ErrCleanup
@@ -140,9 +150,13 @@ func (s *Session) WithDatabase(ctx context.Context, rel, attempt string, use fun
 		return ErrBinding
 	}
 	s.mu.Lock()
+	if err := ctx.Err(); err != nil {
+		s.mu.Unlock()
+		return err
+	}
 	if s.closed {
 		s.mu.Unlock()
-		return ErrCleanup
+		return errClosedSession
 	}
 	if _, err := newEntry(s.journal.work, s.journal.proof, rel, attempt, 0); err != nil {
 		s.mu.Unlock()
@@ -151,7 +165,7 @@ func (s *Session) WithDatabase(ctx context.Context, rel, attempt string, use fun
 	slot, err := s.journal.nextSlot()
 	if err != nil {
 		s.mu.Unlock()
-		return ErrCleanup
+		return frameworkproof.WithCode(frameworkproof.CodeIO, err)
 	}
 	entry, err := newEntry(s.journal.work, s.journal.proof, rel, attempt, slot)
 	if err != nil {
@@ -159,13 +173,14 @@ func (s *Session) WithDatabase(ctx context.Context, rel, attempt string, use fun
 		return ErrBinding
 	}
 	entry.Cluster, err = stagebuild.DatabaseClusterID(ctx, s.cfg)
-	if err != nil || !validCluster(entry.Cluster) {
+	if err = clusterFailure(ctx, entry.Cluster, err); err != nil {
 		s.mu.Unlock()
-		return ErrCleanup
+		return err
 	}
 	if err = s.journal.record(entry); err != nil {
+		err = s.journal.recordFailure(slot, err)
 		s.mu.Unlock()
-		return ErrCleanup
+		return err
 	}
 	s.active.Add(1)
 	s.mu.Unlock()
@@ -174,6 +189,9 @@ func (s *Session) WithDatabase(ctx context.Context, rel, attempt string, use fun
 	defer func() {
 		if toolFailed {
 			result = errors.Join(result, ErrBinding)
+		}
+		if !created {
+			result = errors.Join(result, ctx.Err())
 		}
 		if !created || closerFailed || toolFailed {
 			result = errors.Join(result, ErrCleanup)
@@ -209,6 +227,28 @@ func (s *Session) WithDatabase(ctx context.Context, rel, attempt string, use fun
 		return use(ctx, conn, &resources)
 	})
 	return result
+}
+
+func clusterFailure(ctx context.Context, id string, err error) error {
+	if err == nil && validCluster(id) {
+		return nil
+	}
+	if err == nil {
+		return ErrBinding
+	}
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr
+	}
+	return errCluster
+}
+
+func (j *journal) recordFailure(slot uint32, err error) error {
+	var st unix.Stat_t
+	name := strconv.FormatUint(uint64(slot), 10) + ".json"
+	if statErr := unix.Fstatat(int(j.dir.Fd()), name, &st, unix.AT_SYMLINK_NOFOLLOW); !errors.Is(statErr, unix.ENOENT) {
+		return ErrCleanup
+	}
+	return frameworkproof.WithCode(frameworkproof.CodeIO, err)
 }
 
 func (s *Session) Close() error {

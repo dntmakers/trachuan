@@ -57,7 +57,7 @@ func validatePoolSelection(pools []Pool, sel stagedBaseline) ([]string, error) {
 	return allRels, nil
 }
 
-func bindPool(ctx context.Context, work string, env Env, p Pool, active FrozenActiveBaseline, snapshotOnly bool, inputs map[string]Member) (poolDraft, error) {
+func bindPool(ctx context.Context, work string, env Env, p Pool, active FrozenActiveBaseline, snapshotOnly bool, inputs map[string]Member, evidence map[string]FrozenEvidence) (poolDraft, error) {
 	baseView, baseMembers, err := bindPoolRelease(ctx, work, env, p.Baseline, build.ProofBaselineMode, active, snapshotOnly, inputs)
 	if err != nil {
 		return poolDraft{}, err
@@ -69,6 +69,8 @@ func bindPool(ctx context.Context, work string, env Env, p Pool, active FrozenAc
 	if !baseView.SameExceptMode(trialView) || baseView.MappedCasesSHA256 != trialView.MappedCasesSHA256 {
 		return poolDraft{}, fail(CodeFreeze, errors.New("pool snapshots differ beyond run mode"))
 	}
+	evidence[p.Baseline] = FrozenEvidence{Cases: baseView.Cases}
+	evidence[p.Trial] = FrozenEvidence{Cases: trialView.Cases}
 	lawInputs := map[string]Member{}
 	for name, member := range baseMembers {
 		if strings.HasPrefix(name, "law/") || (strings.HasPrefix(name, "sources/") && strings.HasSuffix(name, "-knowledge.yaml")) {

@@ -83,11 +83,11 @@ Require these checks with the tag's introduction.
   lint and vet. Keep it static under the
   [testing rules](../../instructions/testing.md).
 - [Make test](../../Makefile) keeps the untagged suite and adds
-  `go test -tags frameworksproof -count=1` on the corpus command, CLI and
-  `./internal/frameworks/...`, including invented trace parity. Build
-  `./apps/corpus/cmd/corpus` with the same tag into a temporary directory and
-  remove it on exit. The [static CI job](../../.github/workflows/ci.yml) runs
-  `make test`.
+  `go test -tags frameworksproof -count=1` on the corpus command, CLI,
+  `./apps/corpus/internal/proofdb` and `./internal/frameworks/...`, including
+  invented trace parity. Build `./apps/corpus/cmd/corpus` with the same tag into
+  a temporary directory and remove it on exit. The
+  [static CI job](../../.github/workflows/ci.yml) runs `make test`.
 - In the integration job with PostgreSQL run
   `make test-frameworks-proof-integration` using the same integration
   environment as `make test-integration` and `go test -count=1` on those
@@ -189,7 +189,9 @@ resolution and database IDs; their evidence belongs to the entrant. Instead of
 comparing an old version's `mapping_unresolved` gaps, require each database's
 gaps to equal those derived from its own unresolved mappings. In every database
 a mapping is resolved exactly when both endpoint controls exist. Mappings merged
-or split by entrant canonicalization fail closed.
+or split by entrant canonicalization fail closed. Duplicate or ownerless rows
+and contradictory gaps fail `pools`; a wrong row shape, an invalid date or a
+failed read is an error.
 
 ## Growth fixtures
 

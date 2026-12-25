@@ -49,6 +49,7 @@ type PoolSnapshot struct {
 	LawBasis        []PoolRecord      `json:"law_basis"`
 	Mappings        []PoolMapping     `json:"mappings"`
 	Unresolved      []PoolRecord      `json:"unresolved"`
+	InvalidOwners   bool              `json:"invalid_owners"`
 	InvalidGaps     bool              `json:"invalid_gaps"`
 	InvalidMappings bool              `json:"invalid_mappings"`
 	Controls        []PoolRecord      `json:"controls"`
@@ -56,7 +57,8 @@ type PoolSnapshot struct {
 }
 type PoolCode string
 
-func (c PoolCode) Error() string { return string(c) }
+func (c PoolCode) Error() string     { return string(c) }
+func (c PoolCode) ProofCode() string { return string(c) }
 
 const (
 	PoolMembership PoolCode = "membership"
@@ -66,6 +68,9 @@ const (
 )
 
 func ComparePools(old, next PoolSnapshot, entrants []VersionKey) PoolCode {
+	if old.InvalidOwners || next.InvalidOwners {
+		return PoolMembership
+	}
 	declared := map[VersionKey]bool{}
 	for _, k := range entrants {
 		if declared[k] {
@@ -318,38 +323,38 @@ func sortPoolSnapshot(s *PoolSnapshot) {
 		}
 		return a.Version < b.Version
 	}
-	sort.Slice(s.Versions, func(i, j int) bool { return less(s.Versions[i].Key, s.Versions[j].Key) })
-	sort.Slice(s.Mappings, func(i, j int) bool {
+	sort.SliceStable(s.Versions, func(i, j int) bool { return less(s.Versions[i].Key, s.Versions[j].Key) })
+	sort.SliceStable(s.Mappings, func(i, j int) bool {
 		a, b := s.Mappings[i], s.Mappings[j]
 		if a.Owner != b.Owner {
 			return less(a.Owner, b.Owner)
 		}
 		return a.Key < b.Key
 	})
-	sort.Slice(s.Unresolved, func(i, j int) bool {
+	sort.SliceStable(s.Unresolved, func(i, j int) bool {
 		a, b := s.Unresolved[i], s.Unresolved[j]
 		if a.Version != b.Version {
 			return less(a.Version, b.Version)
 		}
 		return a.Key < b.Key
 	})
-	sort.Slice(s.Frameworks, func(i, j int) bool { return s.Frameworks[i].Key < s.Frameworks[j].Key })
-	sort.Slice(s.LawBasis, func(i, j int) bool { return s.LawBasis[i].Key < s.LawBasis[j].Key })
-	sort.Slice(s.Membership, func(i, j int) bool {
+	sort.SliceStable(s.Frameworks, func(i, j int) bool { return s.Frameworks[i].Key < s.Frameworks[j].Key })
+	sort.SliceStable(s.LawBasis, func(i, j int) bool { return s.LawBasis[i].Key < s.LawBasis[j].Key })
+	sort.SliceStable(s.Membership, func(i, j int) bool {
 		a, b := s.Membership[i], s.Membership[j]
 		if a.Version != b.Version {
 			return less(a.Version, b.Version)
 		}
 		return a.Key < b.Key
 	})
-	sort.Slice(s.Controls, func(i, j int) bool {
+	sort.SliceStable(s.Controls, func(i, j int) bool {
 		a, b := s.Controls[i], s.Controls[j]
 		if a.Version != b.Version {
 			return less(a.Version, b.Version)
 		}
 		return a.Key < b.Key
 	})
-	sort.Slice(s.Chunks, func(i, j int) bool {
+	sort.SliceStable(s.Chunks, func(i, j int) bool {
 		a, b := s.Chunks[i], s.Chunks[j]
 		if a.Version != b.Version {
 			return less(a.Version, b.Version)

@@ -62,7 +62,7 @@ jobs:
                 apps/agenteval/*|.github/workflows/*) agenteval=true ;;
               esac
               case "$path" in
-                apps/queryembed/*|internal/embedding/*|go.mod|go.sum|Makefile|scripts/queryembed-native.sh|.github/workflows/ci.yml) queryembed=true ;;
+                apps/queryembed/*|internal/embedding/*|internal/exactjson/*|internal/jsonstrict/*|internal/testwait/*|deploy/images/healthcheck/*|go.mod|go.sum|Makefile|scripts/queryembed-native.sh|.github/workflows/ci.yml) queryembed=true ;;
               esac
               case "$path" in
                 apps/web/*|packages/schema/*|.tool-versions|.github/workflows/ci.yml) web=true ;;
@@ -165,10 +165,23 @@ jobs:
     needs: [preflight]
     if: needs.preflight.outputs.go == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - leg: host
+            timeout: 20
+          - leg: ol9
+            timeout: 18
+          - leg: github
+            timeout: 12
     steps:
+      - if: matrix.leg != 'host' && matrix.leg != 'ol9' && matrix.leg != 'github'
+        run: exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Install PostgreSQL server programs
+        if: matrix.leg == 'host'
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg /etc/postgresql-common/createcluster.d
           echo 'create_main_cluster = false' | sudo tee /etc/postgresql-common/createcluster.d/no-main-cluster.conf > /dev/null
@@ -184,14 +197,25 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts="$apt_sources" -o APT::Update::Error-Mode=any update
           sudo apt-get -o Acquire::Retries=3 -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts="$apt_sources" install -y --no-install-recommends postgresql-18
           test ! -e /etc/postgresql/18
-      - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/host -p '*_test.py'
-      - run: docker run --rm -v "$PWD":/src:ro -w /src -e PYTHONDONTWRITEBYTECODE=1 docker.io/library/oraclelinux:9@sha256:7a825962bb3cd979816008f4fc21629bac78f489ac92786a2aa40d571b411383 python3 -m unittest discover -s deploy/host -p '*_test.py'
-        timeout-minutes: 10
-      - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/images -p '*_test.py'
-      - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/github -p '*_test.py'
-      - run: bash deploy/github/actionlint.sh
-      - run: bash deploy/host/render-units-test.sh
-      - run: python3 deploy/host/check-mounts.py deploy/host/deploy-policy.json
+      - if: matrix.leg == 'host'
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/host -p '*_test.py'
+      - if: matrix.leg == 'ol9'
+        run: docker run --rm -v "$PWD":/src:ro -w /src -e PYTHONDONTWRITEBYTECODE=1 docker.io/library/oraclelinux:9@sha256:7a825962bb3cd979816008f4fc21629bac78f489ac92786a2aa40d571b411383 python3 -m unittest discover -s deploy/host -p '*_test.py'
+      - if: matrix.leg == 'github'
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - if: matrix.leg == 'github'
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/images -p '*_test.py'
+      - if: matrix.leg == 'github'
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/github -p '*_test.py'
+      - if: matrix.leg == 'github'
+        run: bash deploy/github/actionlint.sh
+      - if: matrix.leg == 'host'
+        run: bash deploy/host/render-units-test.sh
+      - if: matrix.leg == 'host'
+        run: python3 deploy/host/check-mounts.py deploy/host/deploy-policy.json
         timeout-minutes: 3
   activation:
     needs: [preflight]

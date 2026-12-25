@@ -7,7 +7,6 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -21,7 +20,10 @@ import (
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
-var ErrVectorEvidence = errors.New("vector")
+var (
+	ErrVectorEvidence     error = codedSentinel{message: "vector", code: CodeEvidence}
+	ErrVectorDisagreement error = codedSentinel{message: "vector disagreement", code: CodeVector}
+)
 
 type VectorRow struct {
 	Release      string `json:"release"`
@@ -105,6 +107,7 @@ func CheckVectorRows(rows []VectorRow, cases map[VectorCaseKey]string) error {
 	}
 	seen := map[identity]bool{}
 	hashes := map[key]value{}
+	disagreement := false
 	for _, row := range rows {
 		if !validVectorRow(row) {
 			return ErrVectorEvidence
@@ -122,9 +125,15 @@ func CheckVectorRows(rows []VectorRow, cases map[VectorCaseKey]string) error {
 		seen[id] = true
 		v := value{row.VectorSHA256, row.TokenCount}
 		if previous, ok := hashes[k]; ok && previous != v {
-			return ErrVectorEvidence
+			disagreement = true
 		}
 		hashes[k] = v
+	}
+	if len(rows) != len(cases) {
+		return ErrVectorEvidence
+	}
+	if disagreement {
+		return ErrVectorDisagreement
 	}
 	return nil
 }
