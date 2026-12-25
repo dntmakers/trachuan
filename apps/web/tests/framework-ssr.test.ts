@@ -16,7 +16,7 @@ function render(scriptMode: string) {
         : new Response(JSON.stringify({ id: 1, email: 'synthetic@example.invalid', csrf_token: 'synthetic' }), { headers: { 'content-type': 'application/json' } });
       if (mode === 'available') {
         const version = { code: 'fw-alpha', version: '2.1', name: 'Synthetic fw-alpha', publisher: 'Synthetic publisher', access: 'licensed', readable: false };
-        const data = url.pathname.endsWith('/gaps') ? { release: '20990101', gaps: [] } : { release: '20990101', items: [{ complete: true, units: [{ kind: 'head', version }] }] };
+        const data = url.pathname.endsWith('/gaps') ? { release: '20990101', gaps: [{ kind: 'title_missing', version: 'fw:fw-alpha:2.1', detail: 'Synthetic gap' }] } : { release: '20990101', items: [{ complete: true, units: [{ kind: 'head', version }] }] };
         return new Response(JSON.stringify(data), { headers: { 'content-type': 'application/json' } });
       }
       return new Response(JSON.stringify({ error: { code: 'not_found', message: 'missing' } }), { status: 404, headers: { 'content-type': 'application/json' } });
@@ -27,11 +27,11 @@ function render(scriptMode: string) {
     for (const path of paths) {
       const response = await app.localFetch(path, { redirect: 'manual', headers: { cookie: 'synthetic=1' } });
       const body = await response.text();
-      results.push({ status: response.status, location: response.headers.get('location'), fixed404: body.includes('Không có trang này.'), name: body.includes('Synthetic fw-alpha') });
+      results.push({ status: response.status, location: response.headers.get('location'), fixed404: body.includes('Không có trang này.'), name: body.includes('Synthetic fw-alpha'), mains: body.split('<main').length - 1, payload: Buffer.from(/<meta id="__NUXT_CSP_DATA__"[^>]*? content="([^"]+)"/.exec(body)?.[1] || '', 'base64').toString('utf8') });
     }
     console.log(JSON.stringify({ results, calls }));
   `
-  return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script, scriptMode], { encoding: 'utf8' })) as { results: { status: number, location: string | null, fixed404: boolean, name: boolean }[], calls: { path: string, cookie: string | null }[] }
+  return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script, scriptMode], { encoding: 'utf8' })) as { results: { status: number, location: string | null, fixed404: boolean, name: boolean, mains: number, payload: string }[], calls: { path: string, cookie: string | null }[] }
 }
 
 it('preserves a valid encoded citation in the SSR sign-in redirect', () => {
@@ -54,6 +54,16 @@ it('loads a version and its gaps during SSR with the incoming session cookie', (
   expect(calls.map(call => call.path)).toContain('/api/v1/frameworks/gaps')
   expect(calls.some(call => call.path.startsWith('/api/v1/frameworks/versions/'))).toBe(true)
   expect(calls.every(call => call.cookie === 'synthetic=1')).toBe(true)
+})
+
+it('reads the version and its gaps once and hands both to hydration', () => {
+  const { results: [result], calls } = render('available')
+  const paths = calls.map(call => call.path)
+  expect(paths.filter(path => path.startsWith('/api/v1/frameworks/versions/'))).toHaveLength(1)
+  expect(paths.filter(path => path === '/api/v1/frameworks/gaps')).toHaveLength(1)
+  expect(result!.payload).toContain('Synthetic fw-alpha')
+  expect(result!.payload).toContain('Synthetic gap')
+  expect(result!.mains).toBe(1)
 })
 
 it('uses the version and index fallbacks for unsafe sign-in destinations', () => {

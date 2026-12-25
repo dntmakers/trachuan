@@ -17,6 +17,27 @@ export function controlHandle(code: string, version: string, citation: string): 
   return `${versionId}#${encoded}`
 }
 
+export function handleParts(handle: string): { code: string, version: string, citation?: string } | undefined {
+  const [, code, version, fragment] = /^fw:([^:#]+):([^:#]+)(?:#(.*))?$/.exec(handle) || []
+  if (!code || !version || !versionHandle(code, version)) return undefined
+  if (fragment === undefined) return { code, version }
+  try {
+    const citation = decodeURIComponent(fragment)
+    return controlHandle(code, version, citation) === handle ? { code, version, citation } : undefined
+  } catch { return undefined }
+}
+
+export function lineageLinks(lineage: { supersedes?: string, amends?: string } | undefined): { relation: 'supersedes' | 'amends', text: string, path?: string }[] {
+  return (['supersedes', 'amends'] as const).flatMap((relation) => {
+    const handle = lineage?.[relation]
+    if (!handle) return []
+    const parts = handleParts(handle)
+    if (!parts) return [{ relation, text: handle }]
+    const { code, version, citation } = parts
+    return [{ relation, text: [code, version, citation].filter(Boolean).join(' '), path: citation === undefined ? versionPath(handle) : controlPath(handle, citation) }]
+  })
+}
+
 export function versionPath(handle: string): string | undefined {
   const match = /^fw:([^:#]+):([^:#]+)(?:#.*)?$/.exec(handle)
   return match && versionHandle(match[1]!, match[2]!) ? `/frameworks/${match[1]}/${match[2]}` : undefined

@@ -1,0 +1,57 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from '@vue/test-utils'
+import { computed, defineComponent, h, onBeforeUnmount, ref, Suspense } from 'vue'
+import { afterEach, expect, it, vi } from 'vitest'
+import FrameworkGaps from '../app/components/FrameworkGaps.vue'
+
+const handle = 'fw:fw-alpha:2.1'
+const gap = { kind: 'title_missing', version: handle, detail: 'Synthetic gap' }
+const page = (gaps: unknown[] | undefined, next?: string) => ({ data: { release: '20990101', gaps, next_cursor: next }, response: { status: 200 } })
+const failure = (code: string) => ({ error: { error: { code } }, response: { status: 409 } })
+function setup(replies: unknown[], stored?: unknown) {
+  const get = vi.fn(async () => replies.shift())
+  const keys: string[] = []
+  const clear = vi.fn()
+  vi.stubGlobal('computed', computed)
+  vi.stubGlobal('ref', ref)
+  vi.stubGlobal('onBeforeUnmount', onBeforeUnmount)
+  vi.stubGlobal('useAsyncData', async (key: string, callback: () => Promise<unknown>) => { keys.push(key); return { data: ref(stored ?? await callback()), clear } })
+  vi.stubGlobal('useFrameworkPage', () => ({ language: ref('en'), notFound: vi.fn(), api: { client: { GET: get } } }))
+  const root = defineComponent({ render: () => h(Suspense, null, { default: () => h(FrameworkGaps, { handle }) }) })
+  return { wrapper: mount(root), get, keys, clear }
+}
+afterEach(() => vi.unstubAllGlobals())
+
+it.each([[[]], [undefined]])('renders nothing for %j without an error', async (gaps) => {
+  const { wrapper } = setup([page(gaps)])
+  await flushPromises()
+  expect(wrapper.find('section').exists()).toBe(false)
+  expect(wrapper.text()).toBe('')
+})
+
+it('shows the section with its heading for a gap or an error', async () => {
+  for (const reply of [page([gap]), failure('unavailable')]) {
+    const { wrapper } = setup([reply])
+    await flushPromises()
+    expect(wrapper.get('section h2').text()).toBe('Data limits')
+  }
+})
+
+it('renders nothing when a reload finds no gap left', async () => {
+  const { wrapper } = setup([page([gap], 'cursor-a'), failure('cursor_expired'), page([])])
+  await flushPromises()
+  await wrapper.get('button').trigger('click')
+  await flushPromises()
+  expect(wrapper.find('section').exists()).toBe(false)
+})
+
+it('reuses the server read without a request and drops it with the page', async () => {
+  const { wrapper, get, keys, clear } = setup([], { status: 200, data: { release: '20990101', gaps: [gap] } })
+  await flushPromises()
+  expect(wrapper.text()).toContain('Synthetic gap')
+  expect(get).not.toHaveBeenCalled()
+  expect(keys).toHaveLength(1)
+  expect(keys[0]).toContain(handle)
+  wrapper.unmount()
+  expect(clear).toHaveBeenCalledOnce()
+})

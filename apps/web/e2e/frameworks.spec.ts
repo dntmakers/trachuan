@@ -83,40 +83,122 @@ for (const mode of ['reduced', 'mixed', 'full']) {
   })
 }
 
-test('probes each mount and hides the corpus switch after failure', async ({ page, context }) => {
+const corpora = (page: import('@playwright/test').Page) => page.getByRole('navigation', { name: 'Kho tra cứu' })
+
+test('probes each mount and hides the corpus links after failure', async ({ page, context }) => {
   await fixture(context, 'mixed')
   let probes = 0
   await page.route('**/api/v1/frameworks', async (route) => { probes++; await route.fallback() })
   await page.goto('/vn/search')
-  await expect(page.locator('select').filter({ hasText: 'Khung kiểm soát' })).toBeVisible()
+  await expect(corpora(page)).toBeVisible()
   await page.reload()
-  await expect(page.locator('select').filter({ hasText: 'Khung kiểm soát' })).toBeVisible()
+  await expect(corpora(page)).toBeVisible()
   expect(probes).toBe(2)
-  await page.locator('select').filter({ hasText: 'Khung kiểm soát' }).selectOption('frameworks')
+  await page.locator('#search-query').fill('Synthetic private query')
+  await corpora(page).getByRole('link', { name: 'Khung kiểm soát' }).click()
   await expect(page).toHaveURL(/\/frameworks\/search$/)
+  await expect(corpora(page).getByRole('link', { name: 'Khung kiểm soát' })).toHaveAttribute('aria-current', 'page')
+  await page.locator('form.fw-form input').fill('Synthetic private query')
+  await corpora(page).getByRole('link', { name: 'Văn bản pháp luật' }).click()
+  await expect(page).toHaveURL(/\/vn\/search$/)
   const other = await context.newPage()
   await other.route('**/api/v1/frameworks', route => route.fulfill({ status: 503, json: { error: { code: 'unavailable' } } }))
   await other.goto('/vn/search')
-  await expect(other.locator('select').filter({ hasText: 'Khung kiểm soát' })).toHaveCount(0)
+  await expect(corpora(other)).toHaveCount(0)
   await expect(other.getByRole('alert')).toHaveCount(0)
 })
 
-test('hides the corpus switch when availability changes in the same tab', async ({ page, context }) => {
+test('hides the corpus links when availability changes in the same tab', async ({ page, context }) => {
   await fixture(context, 'mixed')
   let available = true
   await page.route('**/api/v1/frameworks', route => available ? route.fallback() : route.fulfill({ status: 404, json: { error: { code: 'not_found' } } }))
   await page.goto('/vn/search')
-  const control = page.locator('select').filter({ hasText: 'Khung kiểm soát' })
-  await expect(control).toBeVisible()
-  await control.selectOption('frameworks')
+  await expect(corpora(page)).toBeVisible()
+  await corpora(page).getByRole('link', { name: 'Khung kiểm soát' }).click()
   await expect(page).toHaveURL(/\/frameworks\/search$/)
   await expect(page.getByRole('heading', { name: 'Khung kiểm soát', exact: true })).toBeVisible()
   available = false
   const response = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/frameworks' && response.status() === 404)
   await page.goBack()
   await response
-  await expect(control).toHaveCount(0)
+  await expect(corpora(page)).toHaveCount(0)
 })
+
+test('reuses the server read of a version and a control after hydration', async ({ page, context }) => {
+  await fixture(context, 'full')
+  const reads: string[] = []
+  page.on('request', (request) => { if (new URL(request.url()).pathname.startsWith('/api/v1/frameworks')) reads.push(request.url()) })
+  await page.goto('/frameworks/fw-alpha/2.1')
+  await page.waitForLoadState('networkidle')
+  await expect(page.getByText('Synthetic gap')).toBeVisible()
+  expect(reads).toEqual([])
+  await page.goto(control)
+  await page.waitForLoadState('networkidle')
+  expect(reads).toEqual([])
+  await page.getByRole('button', { name: 'Xem tiếp' }).click()
+  await expect(page.getByRole('link', { name: 'Synthetic later child' })).toBeVisible()
+  await expect(page.getByText('Synthetic publisher body')).toBeVisible()
+  expect(reads).toHaveLength(1)
+})
+
+test('keeps the text when show more fails and continues on the second try', async ({ page, context }) => {
+  await fixture(context, 'full')
+  let failures = 1
+  await page.route('**/api/v1/frameworks/controls/**', route => new URL(route.request().url()).searchParams.has('next') && failures-- > 0 ? route.fulfill({ status: 503, json: { error: { code: 'unavailable' } } }) : route.fallback())
+  await page.goto(control)
+  await page.waitForLoadState('networkidle')
+  const more = page.getByRole('button', { name: 'Xem tiếp' })
+  await more.click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page.getByText('Synthetic publisher body')).toBeVisible()
+  await more.click()
+  await expect(page.getByRole('link', { name: 'Synthetic later child' })).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(more).toHaveCount(0)
+})
+
+test('leads from a control to the control it supersedes', async ({ page, context }) => {
+  await fixture(context, 'mixed')
+  await page.goto(control)
+  const link = page.locator('header.fw-identity').getByRole('link', { name: 'fw-alpha 2.0 A (1)/#%' })
+  await expect(link).toBeVisible()
+  const url = new URL((await link.getAttribute('href'))!, 'http://localhost')
+  expect(url.pathname).toBe('/frameworks/fw-alpha/2.0/control')
+  expect(url.searchParams.get('citation')).toBe('A (1)/#%')
+})
+
+test('marks no link to another control as the current page', async ({ page, context }) => {
+  await fixture(context, 'mixed')
+  await page.goto(control)
+  await page.waitForLoadState('networkidle')
+  expect(await page.locator('main a').count()).toBeGreaterThan(3)
+  await expect(page.locator('main a[aria-current="page"]')).toHaveCount(0)
+})
+
+test('words an empty and a weak search', async ({ page, context }) => {
+  await fixture(context, 'mixed')
+  await page.goto('/frameworks/search')
+  await page.waitForLoadState('networkidle')
+  const query = page.locator('form.fw-form input')
+  await query.fill('nothing')
+  await query.press('Enter')
+  await expect(page.getByText('Không tìm thấy mục nào.')).toBeVisible()
+  await query.fill('weak')
+  await query.press('Enter')
+  await expect(page.getByText('Bằng chứng yếu')).toBeVisible()
+  await expect(page.locator('article')).toHaveCount(2)
+})
+
+async function checkFrameworkPage(page: import('@playwright/test').Page, width: number) {
+  await expect(page.locator('main')).toHaveCount(1)
+  await expect(page.locator('h1')).toHaveCount(1)
+  const targets = page.locator('main a:visible, main button:visible')
+  expect(await targets.count()).toBeGreaterThan(0)
+  for (const target of await targets.all()) expect((await target.boundingBox())!.height, await target.innerText()).toBeGreaterThanOrEqual(44)
+  const left = await page.locator('h1').evaluate((heading) => { const range = document.createRange(); range.selectNodeContents(heading); return range.getBoundingClientRect().left })
+  expect(Math.abs(left - (width < 768 ? 16 : Math.max(0, (await page.evaluate(() => document.documentElement.clientWidth) - 1248) / 2) + 24))).toBeLessThan(2)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+}
 
 for (const width of [320, 390, 1366]) for (const colorScheme of ['light', 'dark'] as const) {
   test(`fits ${width}px in ${colorScheme} theme`, async ({ page, context }) => {
@@ -138,7 +220,18 @@ for (const width of [320, 390, 1366]) for (const colorScheme of ['light', 'dark'
         const text = (await line.innerText()).trim()
         if (text) expect(text).not.toMatch(/^[·\s]|[·\s]$/)
       }
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+      await checkFrameworkPage(page, width)
     }
+    await page.goto('/frameworks/search')
+    await page.waitForLoadState('networkidle')
+    await page.locator('form.fw-form input').fill('Synthetic query')
+    await page.locator('form.fw-form button').click()
+    await expect(page.locator('article')).toHaveCount(2)
+    await checkFrameworkPage(page, width)
+    await page.goto('/vn/search')
+    await expect(corpora(page)).toBeVisible()
+    for (const link of await corpora(page).getByRole('link').all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    expect((await page.locator('#search-query').boundingBox())!.width).toBeGreaterThan(150)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 }

@@ -6,4 +6,4 @@ const { notFound } = useFrameworkPage()
 const handle = versionHandle(String(route.params.code), String(route.params.version))
 if (!handle) notFound()
 </script>
-<template><main><FrameworkRead v-if="handle" :handle="handle" kind="version" /><FrameworkGaps v-if="handle" :handle="handle" /></main></template>
+<template><div><FrameworkRead v-if="handle" :handle="handle" kind="version" /><FrameworkGaps v-if="handle" :handle="handle" /></div></template>
