@@ -38,6 +38,22 @@ class CorpusPreviousTest(unittest.TestCase):
                 row['run'] = run
             return verified_previous(candidate, self.path, client or self.client, 'dannyota/trachuan', release_row=row, sidecars=sidecars)
 
+    def test_report_that_is_not_a_json_object_is_refused(self):
+        for data in (b'null', b'[]', b'[{}]', b'7', b'1.5', b'true', b'"report"'):
+            digest = hashlib.sha256(data).hexdigest()
+            self.data = data
+            self.report['previous_diff']['previous']['report_sha256'] = digest
+            manifest = self.manifest | dict(report={'sha256': digest})
+            with self.subTest(data=data), self.assertRaisesRegex(ValueError, 'previous report must be a JSON object'):
+                self.verify(manifest=manifest)
+
+    def test_findings_that_are_not_a_json_object_are_refused(self):
+        from corpus_previous import validate_previous_findings
+        for data in (b'null', b'[]', b'7', b'true', b'"findings"'):
+            with self.subTest(data=data), \
+                    self.assertRaisesRegex(ValueError, 'predecessor findings must be a JSON object'):
+                validate_previous_findings(data, self.manifest, '20990102_1')
+
     def test_decision_release_compares_its_predecessor_with_the_signed_evidence(self):
         run = dict(eval_report_sha256='e' * 64)
         sidecars = dict(predecessor=dict(rel='20990101_1', findings_sha256='none', identity_sha256='none'))
