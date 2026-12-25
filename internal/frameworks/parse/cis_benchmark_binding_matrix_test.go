@@ -132,3 +132,41 @@ func TestCISBenchmark_ProfileIdentityMatrix(t *testing.T) {
 		t.Fatal("unknown source accepted Azure profile")
 	}
 }
+
+func TestCISBenchmark_EveryBinding(t *testing.T) {
+	specs := cisKnownBenchmarks()
+	if len(specs) < 8 {
+		t.Fatalf("known bindings: %d", len(specs))
+	}
+	for i, spec := range specs {
+		other := specs[(i+1)%len(specs)]
+		t.Run(spec.id, func(t *testing.T) {
+			matches := 0
+			for _, candidate := range specs {
+				if candidate.id == spec.id || candidate.sha == spec.sha || candidate.code == spec.code && candidate.version == spec.version {
+					matches++
+				}
+			}
+			id, _, known, err := Default().CISBenchmarkEdition(spec.code, spec.version)
+			if matches != 1 || err != nil || !known || id != spec.id {
+				t.Fatalf("identity resolves to %d bindings: %v", matches, err)
+			}
+			for name, mutate := range map[string]func(*PDFParser){
+				"valid":            func(*PDFParser) {},
+				"swapped edition":  func(p *PDFParser) { p.EditionCode, p.EditionVersion = other.code, other.version },
+				"swapped digest":   func(p *PDFParser) { p.SourceSHA = other.sha },
+				"swapped binding":  func(p *PDFParser) { p.cisBinding = Default()[other.id].cisBinding },
+				"swapped role":     func(p *PDFParser) { p.Role = "catalog" },
+				"unknown revision": func(p *PDFParser) { p.Revision = "99" },
+			} {
+				entry := Default()[spec.id]
+				mutate(&entry)
+				table := Table{spec.id: entry}
+				_, ok := table.Requirements(spec.id)
+				if valid := name == "valid"; ok != valid || table.NeedsPDF(spec.id) != valid || (table.Validate() == nil) != valid {
+					t.Errorf("unexpected result for %s", name)
+				}
+			}
+		})
+	}
+}

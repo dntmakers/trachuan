@@ -14,6 +14,7 @@ type cisSummary struct {
 	rowStartLeft, wrapLeft                cisBand
 	bottom, continuation                  cisBand
 	id, title, yes, no                    cisBand
+	yesHeader, noHeader                   cisBand
 	firstHeader, header                   cisBand
 	centerTolerance, wrapGap              float64
 }
@@ -23,6 +24,7 @@ func cisChecklist(pages [][]cisLine, g cisGeometry, s cisSummary) ([]cisChecklis
 		return nil, fmt.Errorf("invalid benchmark summary region")
 	}
 	var result []cisRowSpan
+	crossing := false
 	for i, lines := range pages {
 		band := s.header
 		if i == 0 {
@@ -51,6 +53,10 @@ func cisChecklist(pages [][]cisLine, g cisGeometry, s cisSummary) ([]cisChecklis
 			result = result[:len(result)-1]
 		}
 		result = append(result, spans...)
+		crossing = crossing || s.crossesHeader(lines[n:])
+	}
+	if s.headerPinned() && !crossing {
+		return nil, fmt.Errorf("invalid benchmark header bands")
 	}
 	last := &result[len(result)-1]
 	if s.bottom.has(last.bottom) {
@@ -69,8 +75,34 @@ func cisChecklist(pages [][]cisLine, g cisGeometry, s cisSummary) ([]cisChecklis
 	return rows, nil
 }
 
+func (s cisSummary) headerPinned() bool {
+	return s.yesHeader != (cisBand{}) || s.noHeader != (cisBand{})
+}
+
+func (s cisSummary) validateHeaderBands() error {
+	if s.headerPinned() && (s.database || !s.yesHeader.contains(s.yes.min, s.yes.max) || !s.noHeader.contains(s.no.min, s.no.max)) {
+		return fmt.Errorf("invalid benchmark header bands")
+	}
+	return nil
+}
+
+func (s cisSummary) crossesHeader(lines []cisLine) bool {
+	for _, l := range lines {
+		for _, w := range l.words {
+			if s.title.contains(w.xmin, w.xmax) && w.xmax > s.yesHeader.min {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (s cisSummary) validHeader(lines []cisLine) bool {
 	var left, right []string
+	pinned := s.headerPinned()
+	if pinned {
+		s.yes, s.no = s.yesHeader, s.noHeader
+	}
 	rightEdge := s.no.max
 	if s.database {
 		rightEdge = cisDatabaseChecklistRight
@@ -80,14 +112,18 @@ func (s cisSummary) validHeader(lines []cisLine) bool {
 	for _, l := range lines {
 		for _, w := range l.words {
 			box := w.pciBox
+			title := box.xmin >= s.id.min && box.xmax <= s.title.max
+			value := box.xmin >= s.yes.min && box.xmax <= rightEdge
 			switch {
-			case box.xmin >= s.id.min && box.xmax <= s.title.max:
+			case pinned && title && value:
+				return false
+			case title:
 				left = append(left, w.Text)
 			case w.Text == "Yes" && yes.ymax == 0 && s.yes.contains(box.xmin, box.xmax):
 				yes = box
 			case w.Text == "No" && no.ymax == 0 && s.no.contains(box.xmin, box.xmax):
 				no = box
-			case box.xmin >= s.yes.min && box.xmax <= rightEdge:
+			case value:
 				right = append(right, w.Text)
 				above = max(above, box.ymax)
 			default:
