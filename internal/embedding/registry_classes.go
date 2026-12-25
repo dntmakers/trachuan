@@ -1,7 +1,6 @@
 package embedding
 
 import (
-	"errors"
 	"fmt"
 	"regexp"
 )
@@ -14,7 +13,7 @@ func resolveClasses(listed []registryClass, byID map[string]Pair) (map[string]st
 	classes := map[string]string{}
 	claim := func(id, reference string) error {
 		if _, ok := classes[id]; ok {
-			return fmt.Errorf("overlapping classes: pair %s appears twice", id)
+			return broken(ruleClassOverlap, "pair %s appears twice", quoted(id))
 		}
 		classes[id] = reference
 		return nil
@@ -27,25 +26,25 @@ func resolveClasses(listed []registryClass, byID map[string]Pair) (map[string]st
 		if err = claim(reference.ID, reference.ID); err != nil {
 			return nil, err
 		}
-		if !digestPattern.MatchString(class.FixtureSHA256) {
-			return nil, fmt.Errorf("class %s: fixture hash is not a digest", reference.ID)
+		if err = checkDigest("fixture_sha256", class.FixtureSHA256); err != nil {
+			return nil, fmt.Errorf("class %s: %w", quoted(reference.ID), err)
 		}
 		if len(class.Members) == 0 {
-			return nil, fmt.Errorf("class %s has no members", reference.ID)
+			return nil, broken(ruleNoMembers, "class %s", quoted(reference.ID))
 		}
 		for _, listedMember := range class.Members {
 			member, memberErr := selectPair(byID, listedMember.Pair)
 			if memberErr != nil {
-				return nil, fmt.Errorf("class %s member: %w", reference.ID, memberErr)
+				return nil, fmt.Errorf("class %s member: %w", quoted(reference.ID), memberErr)
 			}
 			if err = claim(member.ID, reference.ID); err != nil {
 				return nil, err
 			}
 			if !languagePatchOnly(reference.Document, member.Document) || !languagePatchOnly(reference.Query, member.Query) {
-				return nil, fmt.Errorf("class %s: member %s differs by more than a language patch", reference.ID, member.ID)
+				return nil, broken(ruleLanguagePatch, "class %s: member %s differs by more", quoted(reference.ID), quoted(member.ID))
 			}
 			if err = checkProofs(reference, member, listedMember.Proofs); err != nil {
-				return nil, fmt.Errorf("class %s: member %s: %w", reference.ID, member.ID, err)
+				return nil, fmt.Errorf("class %s: member %s: %w", quoted(reference.ID), quoted(member.ID), err)
 			}
 		}
 	}
@@ -77,15 +76,15 @@ func checkProofs(reference, member Pair, proofs []registryProof) error {
 	for _, proof := range proofs {
 		target := proofTarget{proof.Side, proof.Platform}
 		if !required[target] {
-			return fmt.Errorf("proof set has a surplus %q proof for %q", proof.Side, proof.Platform)
+			return broken(ruleProofSurplus, "side %s, platform %s", quoted(proof.Side), quoted(proof.Platform))
 		}
-		if !digestPattern.MatchString(proof.SHA256) {
-			return errors.New("proof hash is not a digest")
+		if err := checkDigest("proof sha256", proof.SHA256); err != nil {
+			return err
 		}
 		delete(required, target)
 	}
 	if len(required) != 0 {
-		return fmt.Errorf("proof set lacks %d required proofs", len(required))
+		return broken(ruleProofMissing, "%d required proofs are absent", len(required))
 	}
 	return nil
 }

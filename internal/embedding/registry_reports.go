@@ -5,61 +5,79 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"path"
 	"regexp"
+	"slices"
 )
 
-const maxRegistryFileBytes = 1 << 20
+const (
+	registryFile       = "compatibility.json"
+	maxRecipeFileBytes = 1 << 20
+)
 
 var (
-	reportTextPattern   = regexp.MustCompile(`^[!-~]+$`)
-	loadedModulePattern = regexp.MustCompile(`^[!-~]+ [!-~]+$`)
+	recipeFilePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*\.json$`)
+	textPattern       = regexp.MustCompile(`^[!-~]+$`)
+	componentPattern  = regexp.MustCompile(`^[!-~]+ [!-~]+$`)
 )
 
-func readRegistryFile(directory fs.FS, name string) (_ []byte, err error) {
+func listRecipeFiles(directory fs.FS) ([]string, error) {
+	entries, err := fs.ReadDir(directory, ".")
+	if err != nil {
+		return nil, fmt.Errorf("list recipe files: %w", withoutPath(err))
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		name := entry.Name()
+		if !recipeFilePattern.MatchString(name) {
+			return nil, broken(ruleFileName, "%s", quoted(name))
+		}
+		if !entry.Type().IsRegular() {
+			return nil, broken(ruleFileType, "%s is not a regular file", quoted(name))
+		}
+		names = append(names, name)
+	}
+	if !slices.Contains(names, registryFile) {
+		return nil, broken(ruleMissingRegistry, "%s is absent", registryFile)
+	}
+	return names, nil
+}
+
+func readRecipeFile(directory fs.FS, name string) (_ []byte, err error) {
 	file, err := directory.Open(name)
 	if err != nil {
-		return nil, fmt.Errorf("open %s: %w", name, err)
+		return nil, fmt.Errorf("open %s: %w", quoted(name), withoutPath(err))
 	}
 	defer func() { err = errors.Join(err, file.Close()) }()
-	raw, err := io.ReadAll(io.LimitReader(file, maxRegistryFileBytes+1))
+	raw, err := io.ReadAll(io.LimitReader(file, maxRecipeFileBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", name, err)
+		return nil, fmt.Errorf("read %s: %w", quoted(name), withoutPath(err))
 	}
-	if len(raw) > maxRegistryFileBytes {
-		return nil, fmt.Errorf("%s exceeds the size limit of %d bytes", name, maxRegistryFileBytes)
+	if len(raw) > maxRecipeFileBytes {
+		return nil, broken(ruleFileSize, "%s exceeds %d bytes", quoted(name), maxRecipeFileBytes)
 	}
 	return raw, nil
 }
 
-func readReports(directory fs.FS) (map[string]Recipe, error) {
-	entries, err := fs.ReadDir(directory, ".")
-	if err != nil {
-		return nil, fmt.Errorf("list recipe files: %w", err)
-	}
-	reports := make(map[string]Recipe, len(entries))
-	for _, entry := range entries {
-		name := entry.Name()
-		if !entry.Type().IsRegular() || path.Ext(name) != ".json" {
-			return nil, fmt.Errorf("unexpected file %q", name)
-		}
+func readReports(directory fs.FS, names []string) (map[string]Recipe, error) {
+	reports := make(map[string]Recipe, len(names))
+	for _, name := range names {
 		if name == registryFile {
 			continue
 		}
-		raw, readErr := readRegistryFile(directory, name)
-		if readErr != nil {
-			return nil, readErr
+		raw, err := readRecipeFile(directory, name)
+		if err != nil {
+			return nil, err
 		}
 		var report Recipe
 		if err = decodeClosed(raw, &report); err != nil {
-			return nil, fmt.Errorf("decode %s: %w", name, err)
+			return nil, fmt.Errorf("decode %s: %w", quoted(name), err)
 		}
 		if err = validateReport(report); err != nil {
-			return nil, fmt.Errorf("incomplete report %s: %w", name, err)
+			return nil, fmt.Errorf("report %s: %w", quoted(name), err)
 		}
 		hash := report.Hash()
 		if _, ok := reports[hash]; ok {
-			return nil, fmt.Errorf("ambiguous report %s: another file has digest %s", name, hash)
+			return nil, broken(ruleAmbiguousReport, "%s repeats digest %s", quoted(name), hash)
 		}
 		reports[hash] = report
 	}
@@ -67,47 +85,49 @@ func readReports(directory fs.FS) (map[string]Recipe, error) {
 }
 
 func validateReport(r Recipe) error {
-	for name, value := range map[string]string{
-		"model": r.Model, "revision": r.Revision, "resolved_revision": r.ResolvedRevision, "tokenizer_revision": r.TokenizerRevision,
+	for _, field := range []struct {
+		name, value string
+		pattern     *regexp.Regexp
+		rule        registryRule
+	}{
+		{"model", r.Model, textPattern, ruleReportText},
+		{"revision", r.Revision, textPattern, ruleReportText},
+		{"resolved_revision", r.ResolvedRevision, textPattern, ruleReportText},
+		{"tokenizer_revision", r.TokenizerRevision, textPattern, ruleReportText},
+		{"tokenizer_sha256", r.TokenizerSHA256, digestPattern, ruleDigest},
+		{"weights_sha256", r.WeightsSHA256, digestPattern, ruleDigest},
+		{"language", r.Language, componentPattern, ruleReportComponent},
+		{"tokenizer_library", r.TokenizerLibrary, componentPattern, ruleReportComponent},
+		{"runtime_library", r.RuntimeLibrary, componentPattern, ruleReportComponent},
 	} {
-		if !reportTextPattern.MatchString(value) {
-			return fmt.Errorf("%s is not printable text", name)
+		if !field.pattern.MatchString(field.value) {
+			return broken(field.rule, "%s is %s", field.name, quoted(field.value))
 		}
-	}
-	for name, value := range map[string]string{
-		"language": r.Language, "tokenizer_library": r.TokenizerLibrary, "runtime_library": r.RuntimeLibrary,
-	} {
-		if !loadedModulePattern.MatchString(value) {
-			return fmt.Errorf("%s is not a name and a version", name)
-		}
-	}
-	if !digestPattern.MatchString(r.TokenizerSHA256) || !digestPattern.MatchString(r.WeightsSHA256) {
-		return errors.New("a file hash is not a digest")
 	}
 	if r.Dimensions < 1 || r.TokenCap < 1 {
-		return errors.New("dimensions and token_cap must be positive")
+		return broken(ruleReportNumber, "dimensions %d and token_cap %d must be positive", r.Dimensions, r.TokenCap)
 	}
 	if r.Pooling != "cls" || r.Normalization != "l2-float32" || r.Input != "raw" || !r.SpecialTokens || r.Truncation {
-		return errors.New("fixed fields differ from the report contract")
+		return broken(ruleReportFixed, "a fixed field differs from the report contract")
 	}
 	document := r.Runtime == "document" && r.Backend == "torch-mps" && r.Precision == "fp16"
 	query := r.Runtime == "query" && r.Backend == "onnxruntime-cpu" && r.Precision == "int8"
 	if !document && !query {
-		return errors.New("runtime, backend and precision name no side")
+		return broken(ruleReportRuntime, "runtime, backend and precision name no side")
 	}
 	return nil
 }
 
 func sideReport(reports map[string]Recipe, side, hash string) (Recipe, error) {
-	if !digestPattern.MatchString(hash) {
-		return Recipe{}, fmt.Errorf("%s hash is not a digest", side)
+	if err := checkDigest(side+"_hash", hash); err != nil {
+		return Recipe{}, err
 	}
 	report, ok := reports[hash]
 	if !ok {
-		return Recipe{}, fmt.Errorf("no report for %s digest %s", side, hash)
+		return Recipe{}, broken(ruleNoReport, "%s digest %s", side, hash)
 	}
 	if report.Runtime != side {
-		return Recipe{}, fmt.Errorf("report side of digest %s is %s, want %s", hash, report.Runtime, side)
+		return Recipe{}, broken(ruleReportSide, "digest %s is a %s report, want %s", hash, report.Runtime, side)
 	}
 	return report, nil
 }

@@ -7,7 +7,7 @@ import (
 	"sync"
 )
 
-//go:embed recipes
+//go:embed all:recipes
 var recipeFiles embed.FS
 
 var embeddedRegistry = sync.OnceValues(func() (*Registry, error) {
@@ -53,16 +53,24 @@ func (r *Registry) Lookup(hashes PairHashes) (Pair, bool) {
 	return pair, ok
 }
 
-func (r *Registry) Compatible(stored, live PairHashes) bool {
-	storedPair, storedOK := r.Lookup(stored)
-	livePair, liveOK := r.Lookup(live)
-	if !storedOK || !liveOK {
+func (r *Registry) ServiceAccepts(stored PairHashes) bool {
+	return r.equivalent(stored, r.service.hashes)
+}
+
+func (r *Registry) SameRecipeForMRR(first, second PairHashes) bool {
+	return r.equivalent(first, second)
+}
+
+func (r *Registry) equivalent(first, second PairHashes) bool {
+	firstPair, firstOK := r.Lookup(first)
+	secondPair, secondOK := r.Lookup(second)
+	if !firstOK || !secondOK {
 		return false
 	}
-	if stored == live {
+	if first == second {
 		return true
 	}
-	storedClass, storedOK := r.classes[storedPair.ID]
-	liveClass, liveOK := r.classes[livePair.ID]
-	return storedOK && liveOK && storedClass == liveClass
+	firstClass, firstOK := r.classes[firstPair.ID]
+	secondClass, secondOK := r.classes[secondPair.ID]
+	return firstOK && secondOK && firstClass == secondClass
 }

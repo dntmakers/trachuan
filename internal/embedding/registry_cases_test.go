@@ -2,9 +2,10 @@ package embedding
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io/fs"
-	"maps"
 	"os"
 	"strings"
 	"testing"
@@ -33,6 +34,12 @@ type registryDocumentCase struct {
 		File string `json:"file"`
 		Size int    `json:"size"`
 	} `json:"pad"`
+	Hex     map[string]string `json:"hex"`
+	Entries []struct {
+		File   string `json:"file"`
+		Type   string `json:"type"`
+		Target string `json:"target"`
+	} `json:"entries"`
 	Valid       bool   `json:"valid"`
 	Reason      string `json:"reason"`
 	ServicePair string `json:"service_pair"`
@@ -42,11 +49,13 @@ type registryDocumentCase struct {
 type registryQuestionCase struct {
 	Name           string `json:"name"`
 	Registry       string `json:"registry"`
-	Stored         hashes `json:"stored"`
-	Live           hashes `json:"live"`
-	StoredReadable bool   `json:"stored_readable"`
-	LiveReadable   bool   `json:"live_readable"`
-	Compatible     bool   `json:"compatible"`
+	First          hashes `json:"first"`
+	Second         hashes `json:"second"`
+	FirstReadable  bool   `json:"first_readable"`
+	SecondReadable bool   `json:"second_readable"`
+	FirstServed    bool   `json:"first_served"`
+	SecondServed   bool   `json:"second_served"`
+	SameForMRR     bool   `json:"same_for_mrr"`
 }
 
 type hashes struct {
@@ -115,7 +124,35 @@ func (c registryCases) document(t *testing.T, tc registryDocumentCase) fstest.Ma
 		data := directory[tc.Pad.File].Data
 		directory[tc.Pad.File] = &fstest.MapFile{Data: append(bytes.Clone(data), bytes.Repeat([]byte(" "), tc.Pad.Size-len(data))...)}
 	}
+	for name, encoded := range tc.Hex {
+		data, err := hex.DecodeString(encoded)
+		if err != nil {
+			t.Fatal(err)
+		}
+		directory[name] = &fstest.MapFile{Data: data}
+	}
+	for _, entry := range tc.Entries {
+		switch entry.Type {
+		case "symlink":
+			directory[entry.File] = &fstest.MapFile{Data: []byte(entry.Target), Mode: fs.ModeSymlink}
+		case "directory":
+			directory[entry.File] = &fstest.MapFile{Mode: fs.ModeDir}
+		default:
+			t.Fatalf("unknown entry type %q", entry.Type)
+		}
+	}
 	return directory
+}
+
+func requireRegistryRule(t *testing.T, registry *Registry, err error, want string) {
+	t.Helper()
+	var broken *registryError
+	if registry != nil || !errors.As(err, &broken) || want == "" || string(broken.rule) != want {
+		t.Fatalf("LoadRegistry = %v, %v, want rule %q", registry, err, want)
+	}
+	if message := err.Error(); len(message) > 512 || strings.ContainsFunc(message, func(r rune) bool { return r < ' ' || r > '~' }) {
+		t.Errorf("error of %d bytes is not short printable text: %.200q", len(message), message)
+	}
 }
 
 func TestLoadRegistry_SharedDocuments(t *testing.T) {
@@ -132,12 +169,7 @@ func TestLoadRegistry_SharedDocuments(t *testing.T) {
 				}
 				return
 			}
-			if err == nil || registry != nil {
-				t.Fatalf("accepted: %v", registry)
-			}
-			if tc.Reason == "" || !strings.Contains(err.Error(), tc.Reason) {
-				t.Errorf("error = %q, want reason %q", err, tc.Reason)
-			}
+			requireRegistryRule(t, registry, err, tc.Reason)
 		})
 	}
 }
@@ -150,48 +182,83 @@ func TestRegistry_SharedQuestions(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			stored, live := PairHashes(tc.Stored), PairHashes(tc.Live)
+			first, second := PairHashes(tc.First), PairHashes(tc.Second)
 			for _, side := range []struct {
-				name   string
-				hashes PairHashes
-				want   bool
-			}{{"stored", stored, tc.StoredReadable}, {"live", live, tc.LiveReadable}} {
+				name             string
+				hashes           PairHashes
+				readable, served bool
+			}{{"first", first, tc.FirstReadable, tc.FirstServed}, {"second", second, tc.SecondReadable, tc.SecondServed}} {
 				pair, ok := registry.Lookup(side.hashes)
-				if ok != side.want {
-					t.Errorf("%s readable = %v, want %v", side.name, ok, side.want)
+				if ok != side.readable {
+					t.Errorf("%s readable = %v, want %v", side.name, ok, side.readable)
 				}
 				if ok && pair.Hashes() != side.hashes {
 					t.Errorf("%s pair = %+v, want %+v", side.name, pair.Hashes(), side.hashes)
 				}
+				if got := registry.ServiceAccepts(side.hashes); got != side.served {
+					t.Errorf("service accepts the %s pair = %v, want %v", side.name, got, side.served)
+				}
 			}
-			if got := registry.Compatible(stored, live); got != tc.Compatible {
-				t.Errorf("compatible = %v, want %v", got, tc.Compatible)
+			if got := registry.SameRecipeForMRR(first, second); got != tc.SameForMRR {
+				t.Errorf("same recipe for MRR = %v, want %v", got, tc.SameForMRR)
 			}
-			if got := registry.Compatible(live, stored); got != tc.Compatible {
-				t.Errorf("reversed compatible = %v, want %v", got, tc.Compatible)
+			if got := registry.SameRecipeForMRR(second, first); got != tc.SameForMRR {
+				t.Errorf("reversed same recipe for MRR = %v, want %v", got, tc.SameForMRR)
 			}
 		})
 	}
 }
 
-func TestLoadRegistry_RejectsHostileFiles(t *testing.T) {
+func TestLoadRegistry_BoundsEchoedValues(t *testing.T) {
 	cases := readRegistryCases(t)
-	for _, tc := range []struct {
-		name, file, reason string
-		entry              *fstest.MapFile
-	}{
-		{"invalid UTF-8 registry", registryFile, "strict JSON", &fstest.MapFile{Data: []byte("{\"version\":1,\"service_pair\":\"\xff\"}")}},
-		{"invalid UTF-8 report", "document-reference.json", "strict JSON", &fstest.MapFile{Data: []byte("{\"model\":\"\xff\"}")}},
-		{"symbolic link", "document-reference.json", "unexpected file", &fstest.MapFile{Data: []byte("query-reference.json"), Mode: fs.ModeSymlink}},
-		{"directory", "extra.json", "unexpected file", &fstest.MapFile{Mode: fs.ModeDir}},
+	long := strings.Repeat("a", 200_000)
+	for _, tc := range []struct{ name, registry, old, updated, file, rule string }{
+		{"invalid pair ID", "unadmitted", `"id":"reference"`, `"id":"` + long + `\n"`, "", "pair_id"},
+		{"pair ID with a missing report", "unadmitted", `"id":"reference","document_hash":"`, `"id":"` + long + `","document_hash":"g`, "", "digest"},
+		{"unknown service pair", "unadmitted", `"service_pair":"reference"`, `"service_pair":"` + long + `\n"`, "", "unknown_pair"},
+		{"proof side", "admitted", `"side":"document"`, `"side":"` + long + `\n"`, "", "proof_surplus"},
+		{"proof platform", "document-only", `"platform":"darwin-arm64"`, `"platform":"` + long + `\n"`, "", "proof_surplus"},
+		{"file name", "unadmitted", "", "", "\n" + long, "file_name"},
+		{"report name", "unadmitted", "", "", long + ".json", "json"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			directory := maps.Clone(cases.directory(t, "admitted"))
-			directory[tc.file] = tc.entry
-			registry, err := LoadRegistry(directory)
-			if err == nil || registry != nil || !strings.Contains(err.Error(), tc.reason) {
-				t.Fatalf("LoadRegistry = %v, %v, want reason %q", registry, err, tc.reason)
+			directory := cases.directory(t, tc.registry)
+			if tc.file != "" {
+				directory[tc.file] = &fstest.MapFile{}
+			} else {
+				text := string(directory[registryFile].Data)
+				if strings.Count(text, tc.old) != 1 {
+					t.Fatal("edit does not match once")
+				}
+				directory[registryFile] = &fstest.MapFile{Data: []byte(strings.Replace(text, tc.old, tc.updated, 1))}
 			}
+			registry, err := LoadRegistry(directory)
+			requireRegistryRule(t, registry, err, tc.rule)
 		})
+	}
+}
+
+type unreadableFS struct {
+	fs.FS
+	name string
+}
+
+func (f unreadableFS) Open(name string) (fs.File, error) {
+	if name == f.name {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrPermission}
+	}
+	return f.FS.Open(name)
+}
+
+func TestLoadRegistry_ReportsUnreadableFiles(t *testing.T) {
+	cases := readRegistryCases(t)
+	name := strings.Repeat("a", 200_000) + ".json"
+	for _, unreadable := range []string{".", registryFile, name} {
+		directory := cases.directory(t, "unadmitted")
+		directory[name] = &fstest.MapFile{}
+		registry, err := LoadRegistry(unreadableFS{directory, unreadable})
+		if registry != nil || !errors.Is(err, fs.ErrPermission) || len(err.Error()) > 512 {
+			t.Errorf("LoadRegistry with unreadable %.40q = %v, %.200v", unreadable, registry, err)
+		}
 	}
 }

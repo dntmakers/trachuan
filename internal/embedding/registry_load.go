@@ -1,19 +1,17 @@
 package embedding
 
 import (
-	"errors"
 	"fmt"
 	"io/fs"
 	"strings"
 )
 
-const registryFile = "compatibility.json"
-
 func LoadRegistry(directory fs.FS) (*Registry, error) {
-	raw, err := readRegistryFile(directory, registryFile)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("missing registry: %w", err)
+	names, err := listRecipeFiles(directory)
+	if err != nil {
+		return nil, err
 	}
+	raw, err := readRecipeFile(directory, registryFile)
 	if err != nil {
 		return nil, err
 	}
@@ -21,7 +19,7 @@ func LoadRegistry(directory fs.FS) (*Registry, error) {
 	if err != nil {
 		return nil, fmt.Errorf("decode %s: %w", registryFile, err)
 	}
-	reports, err := readReports(directory)
+	reports, err := readReports(directory, names)
 	if err != nil {
 		return nil, err
 	}
@@ -52,18 +50,18 @@ func resolvePairs(listed []registryPair, reports map[string]Recipe) (map[string]
 	used := make(map[string]bool, len(reports))
 	for _, item := range listed {
 		if !pairIDPattern.MatchString(item.ID) {
-			return nil, fmt.Errorf("invalid pair ID %q", item.ID)
+			return nil, broken(rulePairID, "%s has other characters than letters, digits, hyphens and underscores", quoted(item.ID))
 		}
 		if folded[strings.ToLower(item.ID)] {
-			return nil, fmt.Errorf("repeated pair ID %q", item.ID)
+			return nil, broken(ruleRepeatedPairID, "%s", quoted(item.ID))
 		}
 		folded[strings.ToLower(item.ID)] = true
 		pair, err := resolvePair(item, reports)
 		if err != nil {
-			return nil, fmt.Errorf("pair %s: %w", item.ID, err)
+			return nil, fmt.Errorf("pair %s: %w", quoted(item.ID), err)
 		}
 		if owner, ok := owners[pair.hashes]; ok {
-			return nil, fmt.Errorf("repeated digest pair in %s and %s", owner, item.ID)
+			return nil, broken(ruleRepeatedDigestPair, "%s and %s", quoted(owner), quoted(item.ID))
 		}
 		owners[pair.hashes] = item.ID
 		byID[item.ID] = pair
@@ -71,7 +69,7 @@ func resolvePairs(listed []registryPair, reports map[string]Recipe) (map[string]
 	}
 	for hash := range reports {
 		if !used[hash] {
-			return nil, fmt.Errorf("unused report with digest %s", hash)
+			return nil, broken(ruleUnusedReport, "no pair has digest %s", hash)
 		}
 	}
 	return byID, nil
@@ -88,7 +86,7 @@ func resolvePair(item registryPair, reports map[string]Recipe) (Pair, error) {
 	}
 	if document.Model != query.Model || document.ResolvedRevision != query.ResolvedRevision || document.TokenizerSHA256 != query.TokenizerSHA256 ||
 		document.Pooling != query.Pooling || document.Normalization != query.Normalization || document.Dimensions != query.Dimensions {
-		return Pair{}, errors.New("the two reports disagree on shared fields")
+		return Pair{}, broken(ruleSharedFields, "the document and query reports disagree")
 	}
 	return Pair{ID: item.ID, Document: document, Query: query, hashes: PairHashes{item.DocumentHash, item.QueryHash}}, nil
 }
@@ -96,7 +94,7 @@ func resolvePair(item registryPair, reports map[string]Recipe) (Pair, error) {
 func selectPair(byID map[string]Pair, id string) (Pair, error) {
 	pair, ok := byID[id]
 	if !ok {
-		return Pair{}, fmt.Errorf("unknown pair %q", id)
+		return Pair{}, broken(ruleUnknownPair, "%s", quoted(id))
 	}
 	return pair, nil
 }

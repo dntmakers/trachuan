@@ -2,7 +2,6 @@ package embedding
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"reflect"
 	"regexp"
@@ -47,19 +46,26 @@ var (
 	digestPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
+func checkDigest(name, value string) error {
+	if !digestPattern.MatchString(value) {
+		return broken(ruleDigest, "%s %s is not 64 lowercase hexadecimal digits", name, quoted(value))
+	}
+	return nil
+}
+
 func decodeRegistry(raw []byte) (registryDocument, error) {
 	var document registryDocument
 	if err := decodeClosed(raw, &document); err != nil {
 		return registryDocument{}, err
 	}
 	if document.Version != 1 {
-		return registryDocument{}, fmt.Errorf("unknown version %d", document.Version)
+		return registryDocument{}, broken(ruleVersion, "%d is not 1", document.Version)
 	}
 	if document.Revision < 1 {
-		return registryDocument{}, fmt.Errorf("revision %d is not positive", document.Revision)
+		return registryDocument{}, broken(ruleRevision, "%d is not positive", document.Revision)
 	}
 	if len(document.Pairs) == 0 {
-		return registryDocument{}, errors.New("no pairs")
+		return registryDocument{}, broken(ruleNoPairs, "pairs is empty")
 	}
 	return document, nil
 }
@@ -67,35 +73,35 @@ func decodeRegistry(raw []byte) (registryDocument, error) {
 func decodeClosed(raw []byte, target any) error {
 	canonical, err := exactjson.CanonicalJSON(raw)
 	if err != nil {
-		return fmt.Errorf("strict JSON: %w", err)
+		return broken(ruleJSON, "%s", quoted(err.Error()))
 	}
 	if err = checkClosed(canonical, reflect.TypeOf(target).Elem()); err != nil {
-		return fmt.Errorf("closed schema: %w", err)
+		return err
 	}
 	if err = json.Unmarshal(canonical, target); err != nil {
-		return fmt.Errorf("closed schema: %w", err)
+		return fmt.Errorf("decode checked JSON: %w", err)
 	}
 	return nil
 }
 
 func checkClosed(raw json.RawMessage, schema reflect.Type) error {
 	if string(raw) == "null" {
-		return errors.New("null value")
+		return broken(ruleNull, "null is not a value")
 	}
 	switch schema.Kind() {
 	case reflect.Struct:
 		var fields map[string]json.RawMessage
 		if err := json.Unmarshal(raw, &fields); err != nil {
-			return err
+			return broken(ruleType, "want an object")
 		}
 		if len(fields) != schema.NumField() {
-			return fmt.Errorf("%d fields, want %d", len(fields), schema.NumField())
+			return broken(ruleFields, "%d fields, want %d", len(fields), schema.NumField())
 		}
 		for field := range schema.Fields() {
 			name := field.Tag.Get("json")
 			value, ok := fields[name]
 			if !ok {
-				return fmt.Errorf("missing field %s", name)
+				return broken(ruleFields, "%s is missing", name)
 			}
 			if err := checkClosed(value, field.Type); err != nil {
 				return fmt.Errorf("%s: %w", name, err)
@@ -104,13 +110,28 @@ func checkClosed(raw json.RawMessage, schema reflect.Type) error {
 	case reflect.Slice:
 		var items []json.RawMessage
 		if err := json.Unmarshal(raw, &items); err != nil {
-			return err
+			return broken(ruleType, "want an array")
 		}
 		for i, item := range items {
 			if err := checkClosed(item, schema.Elem()); err != nil {
 				return fmt.Errorf("item %d: %w", i, err)
 			}
 		}
+	case reflect.Int, reflect.Int64:
+		var value int64
+		if json.Unmarshal(raw, &value) != nil {
+			return broken(ruleInteger, "want an integer within signed 64 bits")
+		}
+	case reflect.String:
+		if raw[0] != '"' {
+			return broken(ruleType, "want text")
+		}
+	case reflect.Bool:
+		if raw[0] != 't' && raw[0] != 'f' {
+			return broken(ruleType, "want a boolean")
+		}
+	default:
+		return fmt.Errorf("unsupported schema type %s", schema)
 	}
 	return nil
 }

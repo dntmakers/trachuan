@@ -1,6 +1,12 @@
 package embedding
 
 import (
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -21,11 +27,11 @@ func TestEmbeddedRegistry_ListsBothPairsWithoutAdmission(t *testing.T) {
 		Query:    "7c6ed8c0bceeb7f0ef7e88d368bc7b354939f781bea119c1825dc1270dfda886",
 	}
 	for _, tc := range []struct {
-		name                      string
-		hashes                    PairHashes
-		id                        string
-		documentLang, queryLang   string
-		compatibleWithServicePair bool
+		name                    string
+		hashes                  PairHashes
+		id                      string
+		documentLang, queryLang string
+		served                  bool
 	}{
 		{"reference", reference, "python-3-14-10_go-1-27-3", "python 3.14.10", "go 1.27.3", true},
 		{"candidate", candidate, "python-3-14-11_go-1-27-5", "python 3.14.11", "go 1.27.5", false},
@@ -35,13 +41,16 @@ func TestEmbeddedRegistry_ListsBothPairsWithoutAdmission(t *testing.T) {
 			if !ok || pair.ID != tc.id || pair.Hashes() != tc.hashes || pair.Document.Language != tc.documentLang || pair.Query.Language != tc.queryLang {
 				t.Errorf("Lookup = %+v, %v", pair, ok)
 			}
-			if got := registry.Compatible(tc.hashes, registry.Service().Hashes()); got != tc.compatibleWithServicePair {
-				t.Errorf("compatible with the service pair = %v, want %v", got, tc.compatibleWithServicePair)
+			if got := registry.ServiceAccepts(tc.hashes); got != tc.served {
+				t.Errorf("service accepts the pair = %v, want %v", got, tc.served)
+			}
+			if got := registry.SameRecipeForMRR(tc.hashes, reference); got != tc.served {
+				t.Errorf("same recipe as the reference = %v, want %v", got, tc.served)
 			}
 		})
 	}
 	for _, crossed := range []PairHashes{{reference.Document, candidate.Query}, {candidate.Document, reference.Query}} {
-		if _, ok := registry.Lookup(crossed); ok || registry.Compatible(crossed, crossed) || registry.Compatible(crossed, reference) || registry.Compatible(candidate, crossed) {
+		if _, ok := registry.Lookup(crossed); ok || registry.ServiceAccepts(crossed) || registry.SameRecipeForMRR(crossed, crossed) || registry.SameRecipeForMRR(candidate, crossed) {
 			t.Errorf("crossed pair %+v was accepted", crossed)
 		}
 	}
@@ -66,5 +75,38 @@ func TestEmbeddedRegistry_LoadsOnce(t *testing.T) {
 	}
 	if second, secondErr := EmbeddedRegistry(); secondErr != nil || first != second {
 		t.Fatalf("second load = %p, %v, want %p", second, secondErr, first)
+	}
+}
+
+func TestEmbeddedRegistry_SeesHiddenRecipeFiles(t *testing.T) {
+	recipes, err := filepath.Abs("recipes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	directory := t.TempDir()
+	draft := filepath.Join(directory, "draft.json")
+	replaced := map[string]string{}
+	for _, name := range []string{"_draft.json", ".draft.json"} {
+		replaced[filepath.Join(recipes, name)] = draft
+	}
+	overlay, err := json.Marshal(map[string]any{"Replace": replaced})
+	if err != nil {
+		t.Fatal(err)
+	}
+	overlayFile := filepath.Join(directory, "overlay.json")
+	for name, data := range map[string][]byte{draft: []byte("{}"), overlayFile: overlay} {
+		if err = os.WriteFile(name, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	output, err := exec.Command("go", "list", "-overlay", overlayFile, "-f", `{{join .EmbedFiles "\n"}}`, ".").Output()
+	if err != nil {
+		t.Fatalf("list embedded files: %v", err)
+	}
+	files := strings.Fields(string(output))
+	for _, name := range []string{"recipes/_draft.json", "recipes/.draft.json", "recipes/" + registryFile} {
+		if !slices.Contains(files, name) {
+			t.Errorf("embedded files %q lack %s", files, name)
+		}
 	}
 }
