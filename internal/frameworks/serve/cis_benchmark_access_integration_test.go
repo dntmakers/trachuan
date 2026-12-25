@@ -65,7 +65,7 @@ func TestCISBenchmark_RestoredEditionAccess(t *testing.T) {
 				require.NoError(t, err)
 				_, err = pool.Exec(ctx, `UPDATE release SET versions_sealed=true`)
 				require.NoError(t, err)
-				_, err = Open(ctx, pool, syntheticQuery{}, Options{ParserTable: parse.Default(), CursorKey: []byte(strings.Repeat("k", 32))})
+				_, err = Open(ctx, pool, syntheticQuery{}, Options{Pair: writerPin(), ParserTable: parse.Default(), CursorKey: []byte(strings.Repeat("k", 32))})
 				if tc.valid {
 					require.NoError(t, err)
 				} else {

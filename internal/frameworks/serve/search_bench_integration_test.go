@@ -93,7 +93,7 @@ func buildBenchFixture(b *testing.B, recipeVersion int) *Engine {
 			b.Fatal(err)
 		}
 	}
-	engine, err := Open(ctx, pool, syntheticQuery{}, Options{ParserTable: parse.Default(), CursorKey: []byte(strings.Repeat("s", 32))})
+	engine, err := Open(ctx, pool, syntheticQuery{}, Options{Pair: writerPin(), ParserTable: parse.Default(), CursorKey: []byte(strings.Repeat("s", 32))})
 	if err != nil {
 		b.Fatal(err)
 	}
