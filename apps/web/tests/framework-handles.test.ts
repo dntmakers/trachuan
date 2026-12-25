@@ -86,7 +86,7 @@ describe('handleParts', () => {
 describe('lineageLinks', () => {
   it.each(['A 1', 'A#1', 'A%1', 'A/1', 'A (1)/#%'])('links the lineage of a control to the control %s', (citation) => {
     const [link] = lineageLinks({ supersedes: controlHandle('fw-alpha', '2.0', citation) })
-    expect(link).toMatchObject({ relation: 'supersedes', text: `fw-alpha 2.0 ${citation}` })
+    expect(link).toMatchObject({ relation: 'supersedes', text: `fw-alpha 2.0 · ${citation}` })
     const url = new URL(link!.path!, 'https://example.test')
     expect(url.pathname).toBe('/frameworks/fw-alpha/2.0/control')
     expect(url.searchParams.get('citation')).toBe(citation)

@@ -332,3 +332,59 @@ it.each([['en', 'Supersedes:'], ['vi', 'Thay thế:']] as const)('labels the lin
   expect(page.text()).toContain(`${label} fw-alpha 2.0`)
   expect(page.findAll('.fw-row a').map(link => link.attributes('href'))).toEqual(['/frameworks/fw-alpha/2.1', '/frameworks/fw-alpha/2.0'])
 })
+
+async function submitQuery(wrapper: ReturnType<typeof setup>['wrapper'], query: string) {
+  await wrapper.get('input').setValue(query)
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+}
+const answer = (data: object) => ({ response: { status: 200 }, data: { release: '20990101', ...data } })
+
+it('drops an empty result when the next search fails', async () => {
+  const { wrapper } = setup('mixed', Search, false, false, [answer({ abstain: true, reason: 'no_hits' }), failed])
+  await flushPromises()
+  await submitQuery(wrapper, 'nothing')
+  expect(wrapper.text()).toContain('Nothing found.')
+  await submitQuery(wrapper, 'other')
+  expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+  expect(wrapper.text()).not.toContain('Nothing found.')
+})
+
+it('drops a weak result and its hits while the next search runs', async () => {
+  let finish: (value: unknown) => void = () => {}
+  const { wrapper } = setup('mixed', Search, false, false, [answer({ abstain: true, reason: 'low_confidence', hits: [searchHit], next_cursor: 'cursor-a' }), new Promise((resolve) => { finish = resolve })])
+  await flushPromises()
+  await submitQuery(wrapper, 'weak')
+  expect(wrapper.text()).toContain('Weak evidence')
+  await submitQuery(wrapper, 'slow')
+  expect(wrapper.text()).not.toContain('Weak evidence')
+  expect(wrapper.find('article').exists()).toBe(false)
+  expect(wrapper.find('button[type="button"]').exists()).toBe(false)
+  finish(searchResult('fresh'))
+  await flushPromises()
+  expect(wrapper.get('article').text()).toContain('fresh')
+})
+
+it('shows the access notice of the newest answer only', async () => {
+  const notice = frameworkMessages('en').accessUnavailable
+  const { wrapper } = setup('mixed', Search, true, false, [searchResult('first'), answer({ abstain: false, access_unavailable: true, hits: [searchHit] }), failed])
+  await flushPromises()
+  expect(wrapper.text()).toContain(notice)
+  await submitQuery(wrapper, 'one')
+  expect(wrapper.text()).not.toContain(notice)
+  await submitQuery(wrapper, 'two')
+  expect(wrapper.text()).toContain(notice)
+  await submitQuery(wrapper, 'three')
+  expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+  expect(wrapper.text()).not.toContain(notice)
+})
+
+it('drops the restart notice when the next search page fails', async () => {
+  const { wrapper } = await searchToExpiry([searchResult('first', 'cursor-a'), expired, searchResult('fresh', 'cursor-b'), failed])
+  expect(wrapper.text()).toContain(reloaded)
+  await wrapper.get('button[type="button"]').trigger('click')
+  await flushPromises()
+  expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+  expect(wrapper.text()).toContain('fresh')
+  expect(wrapper.text()).not.toContain(reloaded)
+})

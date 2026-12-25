@@ -18,6 +18,7 @@
 .fw-corpus a { display: inline-flex; align-items: center; min-height: 44px; }
 .fw-corpus a[aria-current] { color: var(--color-ink); font-weight: 700; }
 .search-box:has(> .fw-corpus) { flex-wrap: wrap; }
+@media (min-width: 768px) { .fw-corpora { min-height: 44px; margin: -28px 0 12px; } }
 .fw-row { padding: 16px 0; border-bottom: 1px solid var(--color-line); overflow-wrap: anywhere; }
 .fw-row p { margin: 4px 0 0; }
 .fw-title { font-weight: 700; }

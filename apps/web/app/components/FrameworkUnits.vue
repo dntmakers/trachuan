@@ -4,7 +4,7 @@ import { Lock } from '@lucide/vue'
 import type { components } from '@trachuan/schema/gen/openapi'
 import { frameworkMessages } from '../../i18n/frameworks'
 import type { Language } from '../../i18n'
-import { controlPath, handleParts, lawProvisionPath, lineageLinks } from '../utils/framework-handles'
+import { controlPath, handleName, handleParts, lawProvisionPath, lineageLinks } from '../utils/framework-handles'
 import FrameworkAccess from './FrameworkAccess.vue'
 
 type Unit = components['schemas']['FrameworkReadUnit']
@@ -31,8 +31,7 @@ function isResolvedEnd(end: ControlEnd): end is ResolvedEnd { return 'handle' in
 function isCurrentEnd(end: End) { return !isLawEnd(end) && isResolvedEnd(end) && end.handle === props.handle }
 function endPath(end: ControlEnd) { return isResolvedEnd(end) ? controlPath(end.handle, end.citation) : undefined }
 function endName(end: ControlEnd) {
-  const { code, version } = isResolvedEnd(end) ? handleParts(end.handle) || {} : end
-  return [code, version, end.citation].filter(Boolean).join(' ')
+  return handleName({ ...(isResolvedEnd(end) ? handleParts(end.handle) : end), citation: end.citation })
 }
 function lawPath(end: LawEnd) { return lawProvisionPath(end.country, end.key, end.anchor, end.release) }
 </script>

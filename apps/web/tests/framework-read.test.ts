@@ -129,3 +129,25 @@ it('reuses the server read without a request and drops it with the page', async 
   expect(queries).toEqual([{ next: 'next-a', release: '20990101' }])
   expect(wrapper.text()).toContain('Second line')
 })
+
+it('drops the access notice with the text when the reload after invalid_next fails', async () => {
+  const first = page({ units: [head, body('First line')], next: 'next-a' })
+  const { wrapper } = setup([{ ...first, data: { ...first.data, access_unavailable: true } }, page({ error: 'invalid_next' }), failure('unavailable')])
+  await flushPromises()
+  expect(wrapper.text()).toContain('Access could not be checked right now')
+  await more(wrapper)
+  expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+  expect(wrapper.text()).not.toContain('First line')
+  expect(wrapper.text()).not.toContain('Access could not be checked right now')
+})
+
+it('drops the reload notice when the next continuation fails', async () => {
+  const { wrapper } = setup([page({ units: [head], next: 'next-a' }), page({ error: 'invalid_next' }), page({ units: [head, body('Fresh line')], next: 'next-b' }), failure('unavailable')])
+  await flushPromises()
+  await more(wrapper)
+  expect(wrapper.findAll('[role="status"]')).toHaveLength(1)
+  await more(wrapper)
+  expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+  expect(wrapper.text()).toContain('Fresh line')
+  expect(wrapper.find('[role="status"]').exists()).toBe(false)
+})

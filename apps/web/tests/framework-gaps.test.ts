@@ -55,3 +55,28 @@ it('reuses the server read without a request and drops it with the page', async 
   wrapper.unmount()
   expect(clear).toHaveBeenCalledOnce()
 })
+
+it('drops the access notice with the rows when the reload after an expired cursor fails', async () => {
+  const first = page([gap], 'cursor-a')
+  const { wrapper } = setup([{ ...first, data: { ...first.data, access_unavailable: true } }, failure('cursor_expired'), failure('unavailable')])
+  await flushPromises()
+  expect(wrapper.text()).toContain('Access could not be checked right now')
+  await wrapper.get('button').trigger('click')
+  await flushPromises()
+  expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+  expect(wrapper.text()).not.toContain('Synthetic gap')
+  expect(wrapper.text()).not.toContain('Access could not be checked right now')
+})
+
+it('drops the restart notice when the next page of gaps fails', async () => {
+  const { wrapper } = setup([page([gap], 'cursor-a'), failure('cursor_expired'), page([gap], 'cursor-b'), failure('unavailable')])
+  await flushPromises()
+  await wrapper.get('button').trigger('click')
+  await flushPromises()
+  expect(wrapper.text()).toContain('The list was reloaded from the top.')
+  await wrapper.get('button').trigger('click')
+  await flushPromises()
+  expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+  expect(wrapper.text()).toContain('Synthetic gap')
+  expect(wrapper.text()).not.toContain('The list was reloaded from the top.')
+})

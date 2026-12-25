@@ -35,7 +35,6 @@ async function show(page: Page | undefined, mode: 'first' | 'more' | 'restart') 
   const outcome = frameworkItemError(code)
   if (page?.status === 404 || outcome === 'not-found') { notFound(); return }
   if (mode === 'more' && outcome === 'restart') {
-    notice.value = ''
     if (code === 'invalid_next') { units.value = []; next.value = '' }
     await load('restart')
     return
@@ -55,6 +54,7 @@ async function load(mode: 'more' | 'restart') {
   if (loading.value) return
   loading.value = true
   error.value = ''
+  notice.value = ''
   const page = await fetchPage(mode === 'more' ? { next: next.value, release: release.value } : {})
   loading.value = false
   await show(page, mode)

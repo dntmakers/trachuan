@@ -27,14 +27,17 @@ export function handleParts(handle: string): { code: string, version: string, ci
   } catch { return undefined }
 }
 
+export function handleName({ code, version, citation }: { code?: string, version?: string, citation?: string }): string {
+  return [[code, version].filter(Boolean).join(' '), citation].filter(Boolean).join(' · ')
+}
+
 export function lineageLinks(lineage: { supersedes?: string, amends?: string } | undefined): { relation: 'supersedes' | 'amends', text: string, path?: string }[] {
   return (['supersedes', 'amends'] as const).flatMap((relation) => {
     const handle = lineage?.[relation]
     if (!handle) return []
     const parts = handleParts(handle)
     if (!parts) return [{ relation, text: handle }]
-    const { code, version, citation } = parts
-    return [{ relation, text: [code, version, citation].filter(Boolean).join(' '), path: citation === undefined ? versionPath(handle) : controlPath(handle, citation) }]
+    return [{ relation, text: handleName(parts), path: parts.citation === undefined ? versionPath(handle) : controlPath(handle, parts.citation) }]
   })
 }
 

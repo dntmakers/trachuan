@@ -21,8 +21,8 @@ async function show(page: Page | undefined, more = false, restart: false | 'rele
   if (page?.status === 404) { notFound(); return }
   if (!page?.data) {
     const code = page?.code || 'unavailable'
-    if (more && code === 'cursor_expired') { notice.value = ''; gaps.value = []; cursor.value = ''; await load(false, 'cursor'); return }
-    if (more && code === 'release_expired') { notice.value = ''; await load(false, 'release'); return }
+    if (more && code === 'cursor_expired') { gaps.value = []; cursor.value = ''; unavailable.value = false; await load(false, 'cursor'); return }
+    if (more && code === 'release_expired') { await load(false, 'release'); return }
     if (restart === 'release' && code === 'invalid_request') { notFound(); return }
     error.value = code
     return
@@ -37,6 +37,7 @@ async function load(more = false, restart: false | 'release' | 'cursor' = false)
   if (loading.value) return
   loading.value = true
   error.value = ''
+  notice.value = ''
   const page = await fetchPage(more)
   loading.value = false
   await show(page, more, restart)

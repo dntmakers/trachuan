@@ -124,6 +124,44 @@ test('hides the corpus links when availability changes in the same tab', async (
   await expect(corpora(page)).toHaveCount(0)
 })
 
+for (const width of [767, 768, 1101, 1366]) {
+  test(`shows the corpus links without moving the header at ${width}px`, async ({ page, context }) => {
+    await fixture(context, 'mixed')
+    await page.setViewportSize({ width, height: 900 })
+    let answer: () => void = () => {}
+    const held = new Promise<void>((resolve) => { answer = resolve })
+    await page.route('**/api/v1/frameworks', async (route) => { await held; await route.fallback() })
+    const measure = () => page.evaluate(() => {
+      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
+      const middle = (selector: string) => { const { top, height } = box(selector); return top + height / 2 }
+      return { header: box('.site-header').height, content: box('.search-page').top, logo: middle('.site-logo'), search: middle('.search-box'), menu: middle('.site-nav') }
+    })
+    const probe = page.waitForRequest('**/api/v1/frameworks')
+    await page.goto('/vn/search')
+    await probe
+    await page.evaluate(() => document.fonts.ready)
+    await expect(corpora(page)).toHaveCount(0)
+    const before = await measure()
+    answer()
+    await expect(corpora(page)).toBeVisible()
+    await expect(page.locator('.fw-corpus')).toHaveCount(1)
+    if (width < 768) {
+      await expect(page.locator('.search-box .fw-corpus')).toHaveCount(1)
+      return
+    }
+    const after = await measure()
+    expect(after).toEqual(before)
+    expect(Math.abs(after.logo - after.search)).toBeLessThan(8)
+    if (width > 1100) expect(Math.abs(after.logo - after.menu)).toBeLessThan(8)
+    const links = (await page.locator('main .fw-corpus').boundingBox())!
+    expect(links.y).toBeGreaterThanOrEqual(after.header)
+    expect(links.y + links.height).toBeLessThanOrEqual(after.content)
+    await page.getByRole('main').focus()
+    await page.keyboard.press('Tab')
+    await expect(corpora(page).getByRole('link').first()).toBeFocused()
+  })
+}
+
 test('reuses the server read of a version and a control after hydration', async ({ page, context }) => {
   await fixture(context, 'full')
   const reads: string[] = []
@@ -160,7 +198,7 @@ test('keeps the text when show more fails and continues on the second try', asyn
 test('leads from a control to the control it supersedes', async ({ page, context }) => {
   await fixture(context, 'mixed')
   await page.goto(control)
-  const link = page.locator('header.fw-identity').getByRole('link', { name: 'fw-alpha 2.0 A (1)/#%' })
+  const link = page.locator('header.fw-identity').getByRole('link', { name: 'fw-alpha 2.0 · A (1)/#%' })
   await expect(link).toBeVisible()
   const url = new URL((await link.getAttribute('href'))!, 'http://localhost')
   expect(url.pathname).toBe('/frameworks/fw-alpha/2.0/control')

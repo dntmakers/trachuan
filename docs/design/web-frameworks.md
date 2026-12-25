@@ -30,12 +30,15 @@ field to another.
 | `/frameworks/{code}/{version}/control?citation=` | one control: head, text when readable, mappings, children, contents | `GET .../controls/{handle}`, `GET .../versions/{handle}/outline`                           |
 
 Search has its own path, so a law search link never becomes a frameworks search.
-The query form on `/vn/search` and on `/frameworks/search` carries two links,
-"Văn bản pháp luật" / "Legal documents" and "Khung kiểm soát" / "Control
-frameworks", in a `nav` named "Kho tra cứu" / "Collection", the current one
-marked `aria-current="page"`. They move between the two paths without the query;
-the query text never enters a URL on either. They are links because they
-navigate: a select that moves the page when its value changes breaks
+`/vn/search` and `/frameworks/search` carry two links, "Văn bản pháp luật" /
+"Legal documents" and "Khung kiểm soát" / "Control frameworks", in one `nav`
+named "Kho tra cứu" / "Collection", the current one marked
+`aria-current="page"`. The `nav` stands in the query form. On `/vn/search` from
+768 px, where the form is in the site header, it stands in the page content
+above the filters and results, in a row reserved before the probe answers. They
+move between the two paths without the query; the query text never enters a URL
+on either. They are links because they navigate: a select that moves the page
+when its value changes breaks
 [WCAG 3.2.2](https://www.w3.org/WAI/WCAG22/Understanding/on-input.html), and
 arrow keys would leave the page.
 

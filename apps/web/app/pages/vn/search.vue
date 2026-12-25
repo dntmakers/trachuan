@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useMediaQuery } from '@vueuse/core'
 import type { components } from '@trachuan/schema/gen/openapi'
 import { ApiError, type Action } from '../../api/client'
 import { isNodeCode } from '../../utils/node-code'
@@ -48,6 +49,7 @@ const nodeLabels = ref<Record<string, string>>({})
 const docTypes = ref<string[]>([])
 const issuers = ref<string[]>([])
 const showCorpus = ref(false)
+const phone = useMediaQuery('(max-width: 767px)')
 const facets = ref<components['schemas']['CorpusStatus'] | null>(null)
 const facetsFailed = ref(false)
 const query = ref('')
@@ -207,7 +209,7 @@ async function runRequest(input: SearchInput, more: boolean) {
     <template #header>
       <div class="search-header">
         <form class="search-box" @submit.prevent="search()">
-          <CorpusControl v-if="showCorpus" current="law" />
+          <CorpusControl v-if="showCorpus && phone" current="law" />
           <label for="search-query" class="visually-hidden">{{ messages.searchQuery }}</label>
           <textarea id="search-query" ref="queryInput" v-model="query" class="input" rows="1" autocomplete="off" :placeholder="messages.searchQuery" @keydown="onQueryKeydown" />
           <button class="btn btn-primary" type="submit" :disabled="loading">{{ messages.searchSubmit }}</button>
@@ -225,6 +227,7 @@ async function runRequest(input: SearchInput, more: boolean) {
         </div>
       </div>
     </template>
+    <div class="fw-corpora"><CorpusControl v-if="showCorpus && !phone" current="law" /></div>
     <div class="search-page">
       <dialog ref="dialog" class="search-dialog" :aria-label="labels.filters" @cancel.prevent="closeFilters" @close="dialogClosed">
         <button type="button" class="btn btn-secondary search-dialog-close" @click="closeFilters">{{ labels.close }}</button>

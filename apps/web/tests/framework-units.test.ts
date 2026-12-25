@@ -95,7 +95,7 @@ it('renders law ends with reader links, unresolved control ends, and new relatio
     expect(text).toContain(wantLawLabel)
     expect(text).toContain('vn:vbpl:invented-1#dieu-5')
     expect(text).toContain('us:doc:invented-2#sec-1')
-    expect(text).toContain('fw-delta 1 X-1')
+    expect(text).toContain('fw-delta 1 · X-1')
     expect(text).toContain(wantMoved)
     expect(text).toContain(wantIncorporated)
     const links = wrapper.findAll('a').map(link => link.attributes('href'))
@@ -153,7 +153,7 @@ it.each([
   const incoming = mount(FrameworkUnits, { props: { handle: to.handle, units: [{ kind: 'mapping', edge }] }, global: { stubs } })
   const incomingLinks = incoming.findAll('a')
   expect(incomingLinks).toHaveLength(1)
-  expect(incomingLinks[0]!.text()).toBe('fw-alpha 2.1 A-1 Old control')
+  expect(incomingLinks[0]!.text()).toBe('fw-alpha 2.1 · A-1 Old control')
   expect(incomingLinks[0]!.attributes('href')).toBe('/frameworks/fw-alpha/2.1/control?citation=A-1')
   const incomingText = incoming.get('.fw-row').text()
   expect(incomingText).toContain(`A-2 · ${marker}`)
@@ -165,7 +165,7 @@ it.each([
   const outgoing = mount(FrameworkUnits, { props: { handle: from.handle, units: [{ kind: 'mapping', edge }] }, global: { stubs } })
   const outgoingLinks = outgoing.findAll('a')
   expect(outgoingLinks).toHaveLength(1)
-  expect(outgoingLinks[0]!.text()).toBe('fw-alpha 2.1 A-2 New control')
+  expect(outgoingLinks[0]!.text()).toBe('fw-alpha 2.1 · A-2 New control')
   expect(outgoingLinks[0]!.attributes('href')).toBe('/frameworks/fw-alpha/2.1/control?citation=A-2')
   const outgoingText = outgoing.get('.fw-row').text()
   expect(outgoingText).toContain(`A-1 · ${marker}`)
@@ -211,7 +211,7 @@ it('matches a percent-encoded control handle built with controlHandle', () => {
   const wrapper = mount(FrameworkUnits, { props: { handle: pageHandle, units: [{ kind: 'mapping', edge }] }, global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } } })
   const links = wrapper.findAll('a')
   expect(links).toHaveLength(1)
-  expect(links[0]!.text()).toBe('fw-beta 1.0 B-1')
+  expect(links[0]!.text()).toBe('fw-beta 1.0 · B-1')
   expect(links[0]!.attributes('href')).toBe('/frameworks/fw-beta/1.0/control?citation=B-1')
   const rowText = wrapper.get('.fw-row').text()
   expect(rowText).toContain('A (1) · this control')
@@ -230,7 +230,7 @@ it.each([
   const lineage = { supersedes: controlHandle('fw-alpha', '2.0', 'A (1)/#%'), amends: 'fw:fw-alpha:1.0#A%2f1' }
   const head = { handle: 'fw:fw-alpha:2.1#A', citation: 'A', kind: 'control', access: 'free' as const, text_withheld: false, lineage }
   const wrapper = mount(FrameworkUnits, { props: { handle: head.handle, units: [{ kind: 'head', head }] }, global: { stubs: linkStub } })
-  expect(wrapper.text()).toContain(`${supersedes} fw-alpha 2.0 A (1)/#%`)
+  expect(wrapper.text()).toContain(`${supersedes} fw-alpha 2.0 · A (1)/#%`)
   expect(wrapper.text()).toContain(`${amends} fw:fw-alpha:1.0#A%2f1`)
   expect(wrapper.findAll('a').map(link => link.attributes('href'))).toEqual(['/frameworks/fw-alpha/2.0/control?citation=A+%281%29%2F%23%25'])
 
@@ -246,8 +246,8 @@ it('names the framework, version and citation of both mapping ends', () => {
   const from = { handle: 'fw:fw-alpha:2.1#5.1', citation: '5.1', version: '2.1' }
   const edges = ['fw-beta', 'fw-gamma'].map(code => ({ kind: 'cross_version' as const, from, to: { handle: `fw:${code}:2022#5.1`, citation: '5.1', version: '2022', title: `Synthetic ${code}` }, relation: 'related' as const, source: 'Synthetic source', resolved: true }))
   const wrapper = mount(FrameworkUnits, { props: { handle: from.handle, units: edges.map(edge => ({ kind: 'mapping', edge })) }, global: { stubs: linkStub } })
-  expect(wrapper.findAll('a').map(link => link.text())).toEqual(['fw-beta 2022 5.1 Synthetic fw-beta', 'fw-gamma 2022 5.1 Synthetic fw-gamma'])
-  expect(wrapper.text()).toContain('fw-alpha 2.1 5.1 · this control')
+  expect(wrapper.findAll('a').map(link => link.text())).toEqual(['fw-beta 2022 · 5.1 Synthetic fw-beta', 'fw-gamma 2022 · 5.1 Synthetic fw-gamma'])
+  expect(wrapper.text()).toContain('fw-alpha 2.1 · 5.1 · this control')
   vi.unstubAllGlobals()
 })
 

@@ -36,10 +36,11 @@ function accountChanged() {
 }
 async function search(more = false, restart: false | 'release' | 'cursor' = false) {
   if (loading.value) return
-  if (!more && !restart) { if (!query.value.trim()) return; submitted.value = query.value; selected.value = filter.value; notice.value = ''; action = api.captureAction() }
+  if (!more && !restart) { if (!query.value.trim()) return; submitted.value = query.value; selected.value = filter.value; result.value = undefined; action = api.captureAction() }
   if (!action) return
   loading.value = true
   error.value = ''
+  notice.value = ''
   let response
   try {
     response = await api.forAction(action).POST('/api/v1/frameworks/search', { params: { header: { 'X-CSRF-Token': action.csrfToken || '' } }, body: { corpus: 'frameworks', query: submitted.value, ...(selected.value ? { frameworks: [selected.value] } : {}), ...(more && result.value ? { cursor: result.value.next_cursor, release: result.value.release } : {}) } })
@@ -53,8 +54,8 @@ async function search(more = false, restart: false | 'release' | 'cursor' = fals
   if (response.response.status === 404) { notFound(); return }
   if (!response.data) {
     const code: string = response.error?.error.code || 'unavailable'
-    if (more && code === 'cursor_expired') { notice.value = ''; result.value = undefined; await search(false, 'cursor'); return }
-    if (more && code === 'release_expired') { notice.value = ''; await search(false, 'release'); return }
+    if (more && code === 'cursor_expired') { result.value = undefined; await search(false, 'cursor'); return }
+    if (more && code === 'release_expired') { await search(false, 'release'); return }
     error.value = code
     if (restart === 'release' && code === 'invalid_request' && result.value) result.value = { ...result.value, next_cursor: undefined }
     if (code === 'account_changed') accountChanged()
@@ -68,7 +69,7 @@ async function search(more = false, restart: false | 'release' | 'cursor' = fals
   <div class="page-content fw-page">
     <h1>{{ labels.frameworks }}</h1>
     <form class="fw-form" @submit.prevent="search()"><CorpusControl current="frameworks" /><label>{{ labels.search }} <input v-model="query" class="input" autocomplete="off"></label><label>{{ labels.filter }} <select v-model="filter" class="input"><option value="">{{ labels.all }}</option><option v-for="code in codes" :key="code" :value="code">{{ code }}</option></select></label><button class="btn btn-primary" type="submit" :disabled="loading">{{ labels.search }}</button></form>
-    <p v-if="status?.access_unavailable || result?.access_unavailable" class="notice">{{ labels.accessUnavailable }}</p>
+    <p v-if="(submitted ? result : status)?.access_unavailable" class="notice">{{ labels.accessUnavailable }}</p>
     <p v-if="notice" role="status">{{ notice }}</p><p v-if="error" role="alert">{{ errorMessage(language, error) }}</p>
     <p v-if="result && !result.hits?.length" class="notice">{{ labels.nothingFound }}</p>
     <div v-else-if="result?.abstain" class="notice notice--warn search-state"><strong>{{ evidence.weak }}</strong><p>{{ evidence.weakDetail }}</p></div>
