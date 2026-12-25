@@ -6,7 +6,8 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / '.github/workflows'
 SUITE = "unittest discover -s deploy/host -p '*_test.py'"
-INSTALL = re.compile(r"      - name: Install PostgreSQL server programs\n        run: \|\n(?:          .*\n)+")
+INSTALL = re.compile(r"      - name: Install PostgreSQL server programs\n(?:        if: .*\n)?"
+                     r"(        run: \|\n(?:          .*\n)+)")
 KEY = 'https://www.postgresql.org/media/keys/ACCC4CF8.asc'
 CHECK = ('test "$(gpg --show-keys --with-colons /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc'
          " | awk -F: '$1 == \"fpr\" { print $10 }')\" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8")
@@ -38,7 +39,13 @@ class HostSuitePostgresTest(unittest.TestCase):
                     self.assertIsNotNone(install)
                     self.assertIn('install -y --no-install-recommends postgresql-18\n', install.group(0))
                     self.assertLess(install.start(), job.index(runner_lines[0]))
-                    steps.add(install.group(0))
+                    steps.add(install.group(1))
+                    if name == 'images.yml':
+                        self.assertIsNone(re.search(r'(?m)^(?: {6}- | {8})if:', job))
+                    else:
+                        self.assertIn("server programs\n        if: matrix.leg == 'host'\n", install.group(0))
+                        self.assertIn("      - if: matrix.leg == 'host'\n        run: PYTHONDONTWRITEBYTECODE=1 "
+                                      "python3 -m " + SUITE + '\n', job)
         self.assertEqual(found, [('ci.yml', 'deploy'), ('images.yml', 'host-suite')])
         self.assertEqual(len(steps), 1)
 

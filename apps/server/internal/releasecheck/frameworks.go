@@ -102,8 +102,12 @@ func checkFrameworksDatabaseWith(ctx context.Context, db *pgxpool.Pool, name str
 	if _, err = rand.Read(key); err != nil {
 		return FrameworksSmoke{}, frameworksCheckFailure("create smoke key", err)
 	}
-	query := embedding.QueryRecipe1()
-	engine, err := serve.Open(ctx, db, embedding.Query{Client: client, RecipeHash: query.Hash(), ExpectedRecipe: &query}, serve.Options{CursorKey: key, ParserTable: table})
+	registry, err := embedding.EmbeddedRegistry()
+	if err != nil {
+		return FrameworksSmoke{}, frameworksCheckFailure("load embedding registry", err)
+	}
+	query := registry.Service().Query
+	engine, err := serve.Open(ctx, db, embedding.Query{Client: client, RecipeHash: query.Hash(), ExpectedRecipe: &query}, serve.Options{CursorKey: key, ParserTable: table, Pair: serve.PinService(registry)})
 	if err != nil {
 		return FrameworksSmoke{}, frameworksCheckFailure("open engine", err)
 	}

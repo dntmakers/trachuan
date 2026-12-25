@@ -13,6 +13,7 @@ import (
 	"danny.vn/trachuan/internal/frameworks/evaluate"
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/serve"
+	"danny.vn/trachuan/internal/frameworks/testfixture"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -45,7 +46,7 @@ func openTrialEngine(ctx context.Context, conn *pgx.Conn, key []byte) (evaluate.
 	if err != nil {
 		return nil, nil, err
 	}
-	e, err := serve.Open(ctx, pool, trialQuery{}, serve.Options{ParserTable: parse.Default(), CursorKey: key})
+	e, err := serve.Open(ctx, pool, trialQuery{}, serve.Options{Pair: serve.PinWriter(testfixture.EmbeddedRegistry()), ParserTable: parse.Default(), CursorKey: key})
 	if err != nil {
 		pool.Close()
 		return nil, nil, err

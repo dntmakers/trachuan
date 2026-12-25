@@ -13,7 +13,7 @@ import (
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
-func decodeFreezeRecord(raw []byte, id string) (Record, Frozen, error) {
+func DecodeFreezeRecord(raw []byte, id string) (Record, Frozen, error) {
 	var parsed Frozen
 	rec, err := DecodeRecord(raw, id, "freeze", freezeFields, func(fields map[string]json.RawMessage) (Roots, error) {
 		f, decodeErr := decodeFrozenFields(id, fields)

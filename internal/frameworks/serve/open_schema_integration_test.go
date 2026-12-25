@@ -45,16 +45,16 @@ func TestOpen_RefusesDDLThatDisagreesWithTheReleaseRow(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			_, execErr := e.db.Exec(ctx, tc.change)
 			require.NoError(t, execErr)
-			_, openErr := Open(ctx, e.db, syntheticQuery{}, Options{ParserTable: parse.Default(), CursorKey: e.key})
+			_, openErr := Open(ctx, e.db, syntheticQuery{}, Options{Pair: writerPin(), ParserTable: parse.Default(), CursorKey: e.key})
 			require.ErrorIs(t, openErr, ErrUnavailable)
 			_, execErr = e.db.Exec(ctx, tc.undo)
 			require.NoError(t, execErr)
-			_, openErr = Open(ctx, e.db, syntheticQuery{}, Options{ParserTable: parse.Default(), CursorKey: e.key})
+			_, openErr = Open(ctx, e.db, syntheticQuery{}, Options{Pair: writerPin(), ParserTable: parse.Default(), CursorKey: e.key})
 			require.NoError(t, openErr)
 		})
 	}
 	_, err = e.db.Exec(ctx, `ALTER TABLE release DROP CONSTRAINT release_schema_version_check; UPDATE release SET schema_version=3`)
 	require.NoError(t, err)
-	_, err = Open(ctx, e.db, syntheticQuery{}, Options{ParserTable: parse.Default(), CursorKey: e.key})
+	_, err = Open(ctx, e.db, syntheticQuery{}, Options{Pair: writerPin(), ParserTable: parse.Default(), CursorKey: e.key})
 	require.ErrorIs(t, err, ErrUnavailable)
 }

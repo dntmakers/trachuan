@@ -15,7 +15,7 @@ import (
 	"danny.vn/trachuan/internal/frameworks/downstream"
 )
 
-func verifyRecordedRun(ctx context.Context, work string, env Env, rel string, inputs map[string]Member) (FrozenRecordedRun, json.RawMessage, [][2]string, error) {
+func verifyRecordedRun(ctx context.Context, work string, env Env, rel string, inputs map[string]Member, evidence map[string]FrozenEvidence) (FrozenRecordedRun, json.RawMessage, [][2]string, error) {
 	dumpKey := rel + "/build/frameworks.dump"
 	buildKey := rel + "/build/build.json"
 	reportKey := rel + "/evaluate/report.json"
@@ -38,6 +38,9 @@ func verifyRecordedRun(ctx context.Context, work string, env Env, rel string, in
 	}
 	info, err := build.ReadProofRecordedRun(ctx, filepath.Join(work, rel), rel, env.buildOptions(ctx), manifestBytes)
 	if err != nil {
+		return FrozenRecordedRun{}, nil, nil, err
+	}
+	if err = checkRecordedGolden(info); err != nil {
 		return FrozenRecordedRun{}, nil, nil, err
 	}
 	dumpMember, err := BindFile(ctx, work, dumpKey)
@@ -72,13 +75,14 @@ func verifyRecordedRun(ctx context.Context, work string, env Env, rel string, in
 	if err != nil {
 		return FrozenRecordedRun{}, nil, nil, err
 	}
-	if goldenMember.Size == 0 || goldenMember.SHA256 != info.GoldenSHA256 {
+	if goldenMember.SHA256 != info.GoldenSHA256 {
 		return FrozenRecordedRun{}, nil, nil, fail(CodeBinding, errors.New("recorded golden mismatch"))
 	}
 	versions, err := readIdentityVersions(info.IdentityBytes, rel)
 	if err != nil {
 		return FrozenRecordedRun{}, nil, nil, err
 	}
+	evidence[rel] = FrozenEvidence{Cases: info.Cases, Report: &info.Report, ReportRaw: info.ReportRaw, Golden: info.Golden, Controls: info.Controls, RetrievalRecipe: info.RetrievalRecipe, LexicalRuntime: info.LexicalRuntime}
 	inputs[dumpKey] = dumpMember
 	inputs[buildKey] = buildMember
 	inputs[reportKey] = reportMember
@@ -94,6 +98,13 @@ func verifyRecordedRun(ctx context.Context, work string, env Env, rel string, in
 		LexicalRuntime: info.LexicalRuntime,
 		Manifests:      manifests,
 	}, info.Dense, versions, nil
+}
+
+func checkRecordedGolden(info build.ProofRecordedInfo) error {
+	if len(info.Golden) == 0 {
+		return fail(CodeFreeze, errors.New("recorded run holds no case file"))
+	}
+	return nil
 }
 
 func readIdentityVersions(raw []byte, rel string) ([][2]string, error) {

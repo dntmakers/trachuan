@@ -6,7 +6,7 @@ import (
 	"bytes"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"io"
 	"math"
 	"reflect"
@@ -38,35 +38,35 @@ func DecodePoolRow(r io.Reader) (PoolRow, error) {
 	var row PoolRow
 	raw, err := io.ReadAll(io.LimitReader(r, 64<<20+1))
 	if err != nil {
-		return row, fmt.Errorf("read pool row: %w", err)
+		return row, fail(CodeIO, err)
 	}
 	if len(raw) > 64<<20 {
-		return row, fmt.Errorf("pool row too large")
+		return row, errPoolEvidence
 	}
 	canonical, err := exactjson.CanonicalJSON(raw)
 	if err != nil {
-		return row, fmt.Errorf("decode pool row: %w", err)
+		return PoolRow{}, fail(CodeEvidence, err)
 	}
 	var value any
 	if err = json.Unmarshal(canonical, &value); err != nil {
-		return row, fmt.Errorf("decode pool row: %w", err)
+		return PoolRow{}, fail(CodeEvidence, err)
 	}
 	if !poolExactShape(value, reflect.TypeOf(row)) {
-		return row, fmt.Errorf("invalid pool row shape")
+		return row, errPoolEvidence
 	}
 	decoder := json.NewDecoder(bytes.NewReader(canonical))
 	decoder.DisallowUnknownFields()
 	if err = decoder.Decode(&row); err != nil {
-		return row, fmt.Errorf("decode pool row: %w", err)
+		return PoolRow{}, fail(CodeEvidence, err)
 	}
 	if row.Version != 1 || row.Release == "" || len(row.Bindings) == 0 || row.Membership == nil || row.RuntimeDeltas == nil || row.Snapshot.Versions == nil || row.Snapshot.Frameworks == nil || row.Snapshot.Membership == nil || row.Snapshot.LawBasis == nil || row.Snapshot.Mappings == nil || row.Snapshot.Unresolved == nil || row.Snapshot.Controls == nil || row.Snapshot.Chunks == nil {
-		return PoolRow{}, fmt.Errorf("incomplete pool row")
+		return PoolRow{}, errPoolEvidence
 	}
-	if ComparePools(row.Snapshot, row.Snapshot, nil) == PoolMembership {
-		return PoolRow{}, PoolMembership
+	if err = checkPoolDates(row.Snapshot); err != nil {
+		return PoolRow{}, err
 	}
 	if !validPoolRow(row) {
-		return PoolRow{}, fmt.Errorf("invalid pool row")
+		return PoolRow{}, errPoolEvidence
 	}
 	return row, nil
 }
@@ -88,7 +88,7 @@ func validPoolRow(row PoolRow) bool {
 		}
 		seen[k] = true
 	}
-	if len(seen) != len(row.Snapshot.Versions) || ComparePools(row.Snapshot, row.Snapshot, nil) != "" {
+	if len(seen) != len(row.Snapshot.Versions) {
 		return false
 	}
 	for _, v := range row.Snapshot.Versions {
@@ -278,17 +278,23 @@ func poolExactShape(v any, t reflect.Type) bool {
 	}
 }
 
+func checkPoolDates(snapshot PoolSnapshot) error {
+	for _, version := range snapshot.Versions {
+		if !validPoolDate(version.Released) {
+			return fail(CodeBinding, errors.New("release date is neither a date nor open"))
+		}
+	}
+	return nil
+}
+
 func validPoolDate(s string) bool {
 	_, ok := poolDateKey(s)
 	return ok
 }
 
 func poolDateKey(s string) (int64, bool) {
-	switch s {
-	case "-infinity":
+	if s == "-infinity" {
 		return math.MinInt64, true
-	case "infinity":
-		return math.MaxInt64, true
 	}
 	n, err := strconv.ParseInt(s, 10, 32)
 	return n, err == nil && strconv.FormatInt(n, 10) == s

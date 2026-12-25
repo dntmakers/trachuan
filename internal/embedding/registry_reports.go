@@ -84,6 +84,29 @@ func readReports(directory fs.FS, names []string) (map[string]Recipe, error) {
 	return reports, nil
 }
 
+func ValidatePair(document, query Recipe) error {
+	for _, side := range []struct {
+		name   string
+		report Recipe
+	}{{"document", document}, {"query", query}} {
+		if err := validateReport(side.report); err != nil {
+			return fmt.Errorf("%s report: %w", side.name, err)
+		}
+		if side.report.Runtime != side.name {
+			return broken(ruleReportSide, "the %s side holds a %s report", side.name, side.report.Runtime)
+		}
+	}
+	return checkSharedFields(document, query)
+}
+
+func checkSharedFields(document, query Recipe) error {
+	if document.Model != query.Model || document.ResolvedRevision != query.ResolvedRevision || document.TokenizerSHA256 != query.TokenizerSHA256 ||
+		document.Pooling != query.Pooling || document.Normalization != query.Normalization || document.Dimensions != query.Dimensions {
+		return broken(ruleSharedFields, "the document and query reports disagree")
+	}
+	return nil
+}
+
 func validateReport(r Recipe) error {
 	for _, field := range []struct {
 		name, value string
