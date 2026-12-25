@@ -1,0 +1,99 @@
+//go:build integration && frameworksproof
+
+package proof
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"github.com/jackc/pgx/v5"
+	"github.com/stretchr/testify/require"
+)
+
+const formerBenchmark = "cisbenchgcpfoundation-v5-0-1-pdf"
+
+func formerParseRecipe(t *testing.T, ids ...string) string {
+	t.Helper()
+	bindings := []steprecipe.Binding{}
+	for _, id := range ids {
+		entry, ok := parse.Default().Requirements(id)
+		require.True(t, ok)
+		bindings = append(bindings, steprecipe.BindingFor(id, entry))
+	}
+	raw, err := json.Marshal(steprecipe.NewParseRecipe(bindings, strings.Repeat("a", 64)))
+	require.NoError(t, err)
+	return string(raw)
+}
+
+func formerFixture(t *testing.T) *pgx.Conn {
+	t.Helper()
+	conn := poolFixture(t)
+	entry, ok := parse.Default().Requirements(formerBenchmark)
+	require.True(t, ok)
+	//nolint:misspell // Match the schema column.
+	for _, statement := range []struct {
+		sql  string
+		args []any
+	}{
+		{`UPDATE release SET parse_recipe=$1::text::jsonb`, []any{formerParseRecipe(t, "nist-oscal-800-53", formerBenchmark)}},
+		{`UPDATE framework SET aliases=ARRAY['Second','First']`, nil},
+		{`INSERT INTO framework VALUES (2,$1,'Invented','Invented','{}')`, []any{entry.EditionCode}},
+		{`INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,released,ordinal) VALUES (2,$1,$2,'en','licensed','invented','-infinity',1)`, []any{entry.EditionCode, entry.EditionVersion}},
+		{`INSERT INTO framework_version(id,framework_code,version,language,access,licence_kind,released,ordinal) VALUES (3,'alpha','2','en','licensed','invented','2099-01-01',2)`, nil},
+		{`INSERT INTO control(id,version_id,ordinal,citation,citation_norm,kind,title,status) VALUES (3,3,1,'a 1','A1','control','Three','active')`, nil},
+	} {
+		_, err := conn.Exec(t.Context(), statement.sql, statement.args...)
+		require.NoError(t, err)
+	}
+	return conn
+}
+
+func TestReadFormerPool_ReadsTheRestoredIdentity(t *testing.T) {
+	conn := formerFixture(t)
+	entry, _ := parse.Default().Requirements(formerBenchmark)
+	pool, err := ReadFormerPool(t.Context(), conn, parse.Default(), "20990101")
+	require.NoError(t, err)
+	want := FormerPoolIdentity{Release: "20990101", Versions: []FormerVersionIdentity{
+		{Code: "alpha", Version: "1", Handle: "fw:alpha:1", Access: "free", Released: strPtr("2099-01-01"), Ordinal: 1, Aliases: []string{"Second", "First"},
+			Controls: []FormerControlIdentity{{Handle: "fw:alpha:1#A", Norm: "A"}, {Handle: "fw:alpha:1#B", Norm: "B"}}},
+		{Code: "alpha", Version: "2", Handle: "fw:alpha:2", Access: "licensed", Released: strPtr("2099-01-01"), Ordinal: 2, Aliases: []string{"Second", "First"},
+			Controls: []FormerControlIdentity{{Handle: "fw:alpha:2#a%201", Norm: "A1"}}},
+		{Code: entry.EditionCode, Version: entry.EditionVersion, Handle: "fw:" + entry.EditionCode + ":" + entry.EditionVersion, Access: "licensed", Ordinal: 1,
+			Aliases: []string{}, CISBenchmark: true, Controls: []FormerControlIdentity{}},
+	}}
+	require.Equal(t, want, pool)
+	_, err = formerVerifyPool(pool, []string{"fw:alpha:1"}, []string{"fw:alpha:2", want.Versions[2].Handle})
+	require.NoError(t, err)
+}
+
+func TestReadFormerPool_RefusesUnusableMetadata(t *testing.T) {
+	for name, tc := range map[string]struct{ statement, code string }{
+		"open end date":            {`UPDATE framework_version SET released='infinity' WHERE id=3`, CodeBinding},
+		"date before the era":      {`UPDATE framework_version SET released='0044-01-01 BC' WHERE id=3`, CodeBinding},
+		"date beyond four digits":  {`UPDATE framework_version SET released='10000-01-01' WHERE id=3`, CodeBinding},
+		"benchmark not bound":      {`UPDATE release SET parse_recipe='` + formerParseRecipe(t, "nist-oscal-800-53") + `'`, CodeBinding},
+		"bound benchmark missing":  {`DELETE FROM framework_version WHERE id=2`, CodeBinding},
+		"unknown parser":           {`UPDATE release SET parse_recipe='{"parameters":{"parsers":[{"id":"invented"}]}}'`, CodeBinding},
+		"parse recipe wrong shape": {`UPDATE release SET parse_recipe='{"parameters":[]}'`, CodeBinding},
+		"another release":          {`UPDATE release SET rel='20990102'`, CodeBinding},
+		"missing table":            {`ALTER TABLE control RENAME TO invented_control`, CodeRestore},
+	} {
+		t.Run(name, func(t *testing.T) {
+			conn := formerFixture(t)
+			_, err := conn.Exec(t.Context(), `ALTER TABLE framework_version DISABLE TRIGGER USER; `+tc.statement)
+			require.NoError(t, err)
+			pool, err := ReadFormerPool(t.Context(), conn, parse.Default(), "20990101")
+			require.Equal(t, tc.code, Code(err))
+			require.Zero(t, pool)
+		})
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	conn := formerFixture(t)
+	_, err := ReadFormerPool(ctx, conn, parse.Default(), "20990101")
+	require.Equal(t, CodeCancelled, Code(err))
+}
