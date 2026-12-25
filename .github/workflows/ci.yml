@@ -62,7 +62,7 @@ jobs:
                 apps/agenteval/*|.github/workflows/*) agenteval=true ;;
               esac
               case "$path" in
-                apps/queryembed/*|internal/embedding/*|internal/exactjson/*|internal/jsonstrict/*|deploy/images/healthcheck/*|go.mod|go.sum|Makefile|scripts/queryembed-native.sh|.github/workflows/ci.yml) queryembed=true ;;
+                apps/queryembed/*|internal/embedding/*|internal/exactjson/*|internal/jsonstrict/*|internal/testwait/*|deploy/images/healthcheck/*|go.mod|go.sum|Makefile|scripts/queryembed-native.sh|.github/workflows/ci.yml) queryembed=true ;;
               esac
               case "$path" in
                 apps/web/*|packages/schema/*|.tool-versions|.github/workflows/ci.yml) web=true ;;
