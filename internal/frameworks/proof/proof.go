@@ -2,7 +2,9 @@ package proof
 
 func ImplementationFiles() []string {
 	return []string{
+		"apps/corpus/internal/cli/frameworks_proof_database.go",
 		"apps/corpus/internal/cli/frameworks_proof_enabled.go",
+		"apps/corpus/internal/cli/frameworks_proof_errors.go",
 		"apps/corpus/internal/proofdb/held.go",
 		"apps/corpus/internal/proofdb/identity.go",
 		"apps/corpus/internal/proofdb/journal.go",
@@ -54,6 +56,7 @@ func ImplementationFiles() []string {
 		"internal/frameworks/proof/replay_former_types.go",
 		"internal/frameworks/proof/replay_former_validate.go",
 		"internal/frameworks/proof/roots.go",
+		"internal/frameworks/proof/run_types.go",
 		"internal/frameworks/proof/vector_rows.go",
 		"internal/frameworks/serve/proof_vector.go",
 		"internal/frameworks/serve/trace.go",
