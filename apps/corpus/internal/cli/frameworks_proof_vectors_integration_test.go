@@ -18,8 +18,8 @@ import (
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/proof"
 	"danny.vn/trachuan/internal/frameworks/serve"
-	"danny.vn/trachuan/internal/frameworks/testfixture"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"danny.vn/trachuan/internal/frameworks/testfixture"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 )
