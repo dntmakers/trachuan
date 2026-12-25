@@ -34,7 +34,16 @@ func (r *Resources) Register(close func() error) error {
 	return nil
 }
 
+type PoolSettings struct {
+	MaxConns int32
+	Tracer   pgx.QueryTracer
+}
+
 func (r *Resources) OpenPool(ctx context.Context) (*pgxpool.Pool, error) {
+	return r.OpenPoolWith(ctx, PoolSettings{})
+}
+
+func (r *Resources) OpenPoolWith(ctx context.Context, settings PoolSettings) (*pgxpool.Pool, error) {
 	r.mu.Lock()
 	if r.closed || r.entry.Marker == "" {
 		r.mu.Unlock()
@@ -48,6 +57,10 @@ func (r *Resources) OpenPool(ctx context.Context) (*pgxpool.Pool, error) {
 		return nil, ErrCleanup
 	}
 	cfg.ConnConfig.Database = r.entry.Name
+	cfg.ConnConfig.Tracer = settings.Tracer
+	if settings.MaxConns != 0 {
+		cfg.MaxConns = settings.MaxConns
+	}
 	cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
 		if verifyErr := stagebuild.VerifyTemporaryConnection(ctx, conn, r.entry.Name, r.entry.Marker, r.entry.Cluster); verifyErr != nil {
 			return ErrCleanup

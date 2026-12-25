@@ -3,7 +3,6 @@
 package proof
 
 import (
-	"context"
 	"errors"
 	"io/fs"
 
@@ -12,16 +11,26 @@ import (
 )
 
 const (
-	CodeUsage        = "usage"
-	CodeUnsafePath   = "unsafe_path"
-	CodeLocked       = "locked"
-	CodeInputChanged = "input_changed"
-	CodeBinding      = "binding"
-	CodeRuntime      = "runtime"
-	CodeIO           = "io"
-	CodeCancelled    = "cancelled"
-	CodeFreeze       = "freeze"
-	CodeInternal     = "internal"
+	CodeUsage          = "usage"
+	CodeUnsafePath     = "unsafe_path"
+	CodeLocked         = "locked"
+	CodeInputChanged   = "input_changed"
+	CodeBinding        = "binding"
+	CodeRuntime        = "runtime"
+	CodeRestore        = "restore"
+	CodeCleanup        = "cleanup"
+	CodeIO             = "io"
+	CodeCancelled      = "cancelled"
+	CodeFreeze         = "freeze"
+	CodeBuild          = "build"
+	CodeEvidence       = "evidence"
+	CodeMembership     = "membership"
+	CodeControl        = "control"
+	CodeChunk          = "chunk"
+	CodeVector         = "vector"
+	CodeReplayMismatch = "replay_mismatch"
+	CodeFreeOnlyParity = "free_only_parity"
+	CodeInternal       = "internal"
 )
 
 type Failure struct {
@@ -29,31 +38,107 @@ type Failure struct {
 	cause error
 }
 
-func (f *Failure) Error() string { return f.code }
-func (f *Failure) Unwrap() error { return f.cause }
+func (f *Failure) Error() string     { return f.code }
+func (f *Failure) Unwrap() error     { return f.cause }
+func (f *Failure) ProofCode() string { return f.code }
+
+type codedSentinel struct{ message, code string }
+
+func (e codedSentinel) Error() string     { return e.message }
+func (e codedSentinel) ProofCode() string { return e.code }
 
 func fail(code string, err error) error { return &Failure{code: allowlistedCode(code), cause: err} }
+
+func WithCode(code string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return fail(code, err)
+}
 
 func Code(err error) string {
 	if err == nil {
 		return ""
 	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return CodeCancelled
+	return allowlistedCode(resolveCode(err))
+}
+
+func resolveCode(err error) string {
+	inner := ""
+	switch e := err.(type) {
+	case interface{ Unwrap() []error }:
+		for _, cause := range e.Unwrap() {
+			inner = strongerCode(inner, resolveCode(cause))
+		}
+	case interface{ Unwrap() error }:
+		if cause := e.Unwrap(); cause != nil {
+			inner = resolveCode(cause)
+		}
 	}
-	if code := build.ProofFailureCode(err); code == CodeUnsafePath {
+	if coded, ok := err.(build.ProofCoded); ok {
+		if code := coded.ProofCode(); allowlistedCode(code) == code {
+			return reclassifiedCode(code, inner)
+		}
+	}
+	switch code := build.ProofFailureCode(withoutCause{err}); code {
+	case CodeCancelled, CodeUnsafePath:
+		return strongerCode(code, inner)
+	}
+	return inner
+}
+
+type withoutCause struct{ err error }
+
+func (e withoutCause) Error() string { return e.err.Error() }
+func (e withoutCause) Is(target error) bool {
+	if e.err == target {
+		return true
+	}
+	matcher, ok := e.err.(interface{ Is(error) bool })
+	return ok && matcher.Is(target)
+}
+
+func strongerCode(first, second string) string {
+	if codeRank(second) < codeRank(first) {
+		return second
+	}
+	return first
+}
+
+func codeRank(code string) int {
+	switch code {
+	case CodeBinding:
+		return 0
+	case CodeCleanup:
+		return 1
+	case CodeCancelled:
+		return 2
+	case CodeUnsafePath:
+		return 3
+	case CodeBuild:
+		return 5
+	case "":
+		return 6
+	}
+	return 4
+}
+
+func reclassifiedCode(code, cause string) string {
+	switch {
+	case code == CodeCleanup:
 		return code
+	case cause == CodeCleanup, cause == CodeCancelled, cause == CodeUnsafePath:
+		return cause
+	case code == CodeBuild && cause != "":
+		return cause
 	}
-	var failure *Failure
-	if errors.As(err, &failure) {
-		return allowlistedCode(failure.code)
-	}
-	return allowlistedCode(build.ProofFailureCode(err))
+	return code
 }
 
 func allowlistedCode(code string) string {
 	switch code {
-	case CodeUsage, CodeUnsafePath, CodeLocked, CodeInputChanged, CodeBinding, CodeRuntime, CodeIO, CodeCancelled, CodeFreeze, CodeInternal:
+	case CodeUsage, CodeUnsafePath, CodeLocked, CodeInputChanged, CodeBinding, CodeRuntime, CodeRestore, CodeCleanup, CodeIO, CodeCancelled, CodeFreeze,
+		CodeBuild, CodeEvidence, CodeMembership, CodeControl, CodeChunk, CodeVector, CodeReplayMismatch, CodeFreeOnlyParity, CodeInternal:
 		return code
 	}
 	return CodeInternal

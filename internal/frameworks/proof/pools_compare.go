@@ -56,7 +56,8 @@ type PoolSnapshot struct {
 }
 type PoolCode string
 
-func (c PoolCode) Error() string { return string(c) }
+func (c PoolCode) Error() string     { return string(c) }
+func (c PoolCode) ProofCode() string { return string(c) }
 
 const (
 	PoolMembership PoolCode = "membership"

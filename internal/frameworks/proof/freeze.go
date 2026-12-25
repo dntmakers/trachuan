@@ -72,33 +72,46 @@ func OpenFrozen(ctx context.Context, env Env, opts VerifyOptions) (*Frozen, *Loc
 	if err != nil {
 		return nil, nil, err
 	}
-	raw, _, err := ReadBounded(work, stagePrefix(env.ID, "freeze")+"manifest.json", maxFreezeManifestBytes)
-	if err != nil {
-		locks.Close()
-		if errors.Is(err, errTooLarge) {
-			return nil, nil, fail(CodeInputChanged, err)
-		}
-		return nil, nil, err
-	}
-	if err = locks.verifyCommitted(work, env.ID, "freeze", raw); err != nil {
-		locks.Close()
-		return nil, nil, err
-	}
-	rec, stored, err := decodeFreezeRecord(raw, env.ID)
-	if err != nil {
-		locks.Close()
-		return nil, nil, err
-	}
-	if err = locks.LockReleases(stored.ReferencedReleases()); err != nil {
-		locks.Close()
-		return nil, nil, drift(err)
-	}
-	frozen, err := verifyFreezeDecoded(ctx, work, env, opts, rec, stored, raw)
+	frozen, err := OpenFrozenLocked(ctx, env, opts, locks)
 	if err != nil {
 		locks.Close()
 		return nil, nil, err
 	}
 	return frozen, locks, nil
+}
+
+func OpenFrozenLocked(ctx context.Context, env Env, opts VerifyOptions, locks *Locks) (*Frozen, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if !validID(env.ID) {
+		return nil, fail(CodeUsage, errors.New("invalid proof id"))
+	}
+	work, err := build.ProofWorkDir(env.Work)
+	if err != nil {
+		return nil, err
+	}
+	if err = locks.verifyProof(work, env.ID); err != nil {
+		return nil, err
+	}
+	raw, _, err := ReadBounded(work, stagePrefix(env.ID, "freeze")+"manifest.json", maxFreezeManifestBytes)
+	if err != nil {
+		if errors.Is(err, errTooLarge) {
+			return nil, fail(CodeInputChanged, err)
+		}
+		return nil, err
+	}
+	if err = locks.verifyCommitted(work, env.ID, "freeze", raw); err != nil {
+		return nil, err
+	}
+	rec, stored, err := decodeFreezeRecord(raw, env.ID)
+	if err != nil {
+		return nil, err
+	}
+	if err = locks.LockReleases(stored.ReferencedReleases()); err != nil {
+		return nil, drift(err)
+	}
+	return verifyFreezeDecoded(ctx, work, env, opts, rec, stored, raw)
 }
 
 func verifyFreezeDecoded(ctx context.Context, work string, env Env, opts VerifyOptions, rec Record, stored Frozen, raw []byte) (*Frozen, error) {

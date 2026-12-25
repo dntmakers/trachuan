@@ -28,7 +28,11 @@ func openJournal(work, proof string) (*journal, error) {
 	return openJournalWithSync(work, proof, (*os.File).Sync)
 }
 
-func openJournalWithSync(work, proof string, syncProof func(*os.File) error) (_ *journal, result error) {
+func openJournalWithSync(work, proof string, syncProof func(*os.File) error) (*journal, error) {
+	return openJournalWithLock(work, proof, acquireProofLock, syncProof)
+}
+
+func openJournalWithLock(work, proof string, lock func(*os.File) (int, error), syncProof func(*os.File) error) (_ *journal, result error) {
 	if !filepath.IsAbs(work) || filepath.Clean(work) != work || !validID(proof) {
 		return nil, fmt.Errorf("invalid proof identity")
 	}
@@ -55,27 +59,8 @@ func openJournalWithSync(work, proof string, syncProof func(*os.File) error) (_ 
 			_ = j.close()
 		}
 	}()
-	fd, err := unix.Openat(int(proofDir.Fd()), ".lock", unix.O_CREAT|unix.O_RDWR|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0600)
-	if err != nil {
-		return nil, fmt.Errorf("open proof lock: %w", err)
-	}
-	j.lock = fd
-	validationFD, err := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 0)
-	if err != nil {
-		return nil, fmt.Errorf("duplicate proof lock: %w", err)
-	}
-	validation := os.NewFile(uintptr(validationFD), "proof lock")
-	validationErr := releaseverify.ValidatePrivateFile(validation)
-	closeErr := validation.Close()
-	if validationErr != nil || closeErr != nil {
-		return nil, errors.Join(validationErr, closeErr)
-	}
-	var st unix.Stat_t
-	if err = unix.Fstat(fd, &st); err != nil || st.Nlink != 1 {
-		return nil, fmt.Errorf("invalid proof lock")
-	}
-	if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
-		return nil, fmt.Errorf("lock proof: %w", err)
+	if j.lock, err = lock(proofDir); err != nil {
+		return nil, err
 	}
 	if err = j.discardInitialization(); err != nil {
 		return nil, err
@@ -116,6 +101,45 @@ func openJournalWithSync(work, proof string, syncProof func(*os.File) error) (_ 
 		return nil, fmt.Errorf("sync proof directory: %w", err)
 	}
 	return j, nil
+}
+
+func acquireProofLock(proofDir *os.File) (int, error) {
+	fd, err := openProofLock(proofDir, unix.O_CREAT)
+	if err != nil {
+		return -1, err
+	}
+	if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		_ = unix.Close(fd)
+		return -1, fmt.Errorf("lock proof: %w", err)
+	}
+	return fd, nil
+}
+
+func openProofLock(proofDir *os.File, create int) (_ int, result error) {
+	fd, err := unix.Openat(int(proofDir.Fd()), ".lock", create|unix.O_RDWR|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0600)
+	if err != nil {
+		return -1, fmt.Errorf("open proof lock: %w", err)
+	}
+	defer func() {
+		if result != nil {
+			_ = unix.Close(fd)
+		}
+	}()
+	validationFD, err := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 0)
+	if err != nil {
+		return -1, fmt.Errorf("duplicate proof lock: %w", err)
+	}
+	validation := os.NewFile(uintptr(validationFD), "proof lock")
+	validationErr := releaseverify.ValidatePrivateFile(validation)
+	closeErr := validation.Close()
+	if validationErr != nil || closeErr != nil {
+		return -1, errors.Join(validationErr, closeErr)
+	}
+	var st unix.Stat_t
+	if err = unix.Fstat(fd, &st); err != nil || st.Nlink != 1 {
+		return -1, fmt.Errorf("invalid proof lock")
+	}
+	return fd, nil
 }
 
 func (j *journal) openDirectory(name string) error {

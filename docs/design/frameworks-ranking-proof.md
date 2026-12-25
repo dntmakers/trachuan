@@ -44,7 +44,9 @@ work root. Otherwise discard them. Use `usage`, `unsafe_path`, `locked`,
 or `internal` throughout, `snapshot` for capture, `freeze` for invalid
 selections, `build` for step failure, `evidence` for incomplete records and the
 gate codes below and in [case checks](frameworks-ranking-proof-cases.md).
-Unknown failures use `internal`.
+Unknown failures use `internal`. When causes are joined, `binding` wins, then
+`cleanup`, then `cancelled`, then `unsafe_path`. Use `build` only when no cause
+has its own code.
 
 ## Proof records
 
@@ -279,10 +281,11 @@ and verdicts from checked evidence. Reject missing or duplicate rows even if
 every supplied row passes. Require all
 [candidate gates](frameworks-ranking.md#proof-before-adoption) individually,
 including both calibrations, floors, restored edges, downstream, invariant and
-`quality_pass`, plus `free_only_parity` per pool, replay, trace coverage,
-comparisons, retention, growth and holdout. Missing, extra, unavailable,
-inconsistent or failed required evidence blocks the whole set. Build exit zero
-only means the steps completed.
+`quality_pass`, plus `pools`, `free_only_parity` per pool, replay, trace
+coverage, comparisons, retention, growth and holdout. A pool difference fails
+`pools` with its code as the reason. Pool data that cannot be read is an error.
+Missing, extra, unavailable, inconsistent or failed required evidence blocks the
+whole set. Build exit zero only means the steps completed.
 
 Publish `check/verdict.json` with freeze, run and holdout manifest hashes,
 required gate keys by pool or pair, individual pass and reason, and their

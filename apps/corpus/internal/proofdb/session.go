@@ -15,14 +15,15 @@ import (
 
 	stagebuild "danny.vn/trachuan/apps/corpus/internal/stage/build"
 	"danny.vn/trachuan/internal/builderurl"
+	frameworkproof "danny.vn/trachuan/internal/frameworks/proof"
 	"danny.vn/trachuan/internal/releaseverify"
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/sys/unix"
 )
 
-var ErrCleanup = errors.New("cleanup")
-var ErrLocked = errors.New("locked")
-var ErrBinding = errors.New("binding")
+var ErrCleanup = frameworkproof.WithCode(frameworkproof.CodeCleanup, errors.New("cleanup"))
+var ErrLocked = frameworkproof.WithCode(frameworkproof.CodeLocked, errors.New("locked"))
+var ErrBinding = frameworkproof.WithCode(frameworkproof.CodeBinding, errors.New("binding"))
 
 type Session struct {
 	mu           sync.Mutex
@@ -83,18 +84,22 @@ func singleSetting(query url.Values, key, authority string) (string, bool) {
 }
 
 func Acquire(ctx context.Context, work, proof string, cfg stagebuild.Config) (*Session, error) {
+	return acquire(ctx, cfg, func() (*journal, error) { return openJournal(work, proof) })
+}
+
+func acquire(ctx context.Context, cfg stagebuild.Config, open func() (*journal, error)) (*Session, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if !localDatabase(cfg.BuilderURL) {
 		return nil, ErrBinding
 	}
-	j, err := openJournal(work, proof)
+	j, err := open()
 	if err != nil {
 		if errors.Is(err, unix.EWOULDBLOCK) {
 			return nil, ErrLocked
 		}
-		if errors.Is(err, releaseverify.ErrUnsafePath) {
+		if errors.Is(err, releaseverify.ErrUnsafePath) || errors.Is(err, errHeldLock) {
 			return nil, err
 		}
 		return nil, ErrCleanup

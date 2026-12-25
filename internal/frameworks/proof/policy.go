@@ -70,6 +70,7 @@ func PolicyRules() Rules {
 			"growth",
 			"holdout",
 			"invariant",
+			"pools",
 			"quality_pass",
 			"replay",
 			"restored_edges",
