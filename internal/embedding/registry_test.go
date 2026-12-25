@@ -138,3 +138,24 @@ func TestRegistry_InOneApprovedClassAddsToExactEquality(t *testing.T) {
 		})
 	}
 }
+
+func TestRegistry_ZeroValueAcceptsNothing(t *testing.T) {
+	registry := &Registry{}
+	listed := PairHashes{Document: DocumentRecipe1().Hash(), Query: QueryRecipe1().Hash()}
+	for name, hashes := range map[string]PairHashes{"empty hashes": {}, "pinned hashes": listed} {
+		t.Run(name, func(t *testing.T) {
+			if pair, ok := registry.Lookup(hashes); ok || pair != (Pair{}) {
+				t.Errorf("Lookup = %+v, %v", pair, ok)
+			}
+			if registry.ServiceAccepts(hashes) {
+				t.Error("the service accepts the pair")
+			}
+			if registry.InOneApprovedClass(hashes, hashes) {
+				t.Error("the pair is in an approved class")
+			}
+		})
+	}
+	if registry.Service() != (Pair{}) || registry.Writer() != (Pair{}) || registry.Revision() != 0 {
+		t.Errorf("selections = %+v, %+v, revision %d", registry.Service(), registry.Writer(), registry.Revision())
+	}
+}

@@ -54,7 +54,8 @@ func (r *Registry) Lookup(hashes PairHashes) (Pair, bool) {
 }
 
 func (r *Registry) ServiceAccepts(stored PairHashes) bool {
-	return stored == r.service.hashes || r.InOneApprovedClass(stored, r.service.hashes)
+	_, listed := r.Lookup(stored)
+	return listed && (stored == r.service.hashes || r.InOneApprovedClass(stored, r.service.hashes))
 }
 
 func (r *Registry) InOneApprovedClass(first, second PairHashes) bool {
