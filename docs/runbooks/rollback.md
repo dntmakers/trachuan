@@ -28,6 +28,38 @@ After the first rollback publish, confirm the package is public: an anonymous
 `oras repo tags ghcr.io/dntmakers/trachuan-rollback` must list its tag. Until
 then the host logs `rollback channel unreadable` and withholds rollbacks.
 
+## Before the embedding bridge
+
+For the image that first ships the
+[embedding registry](../design/embedding-runtime-upgrades.md#release-order).
+Before pushing its tag:
+
+1. On the host, read the active image manifest digest, the `active` value:
+
+   ```sh
+   sudo /usr/local/libexec/trachuan/trachuan-deploy status
+   ```
+
+2. On the MacBook, list the pairs in the commit to tag:
+
+   ```sh
+   git show "${COMMIT}:deploy/host/embedding-rollback-pairs.json"
+   ```
+
+3. Require an entry whose `manifest_sha256` is that digest and whose `sequence`
+   is that release's. Require no other image tag in flight, and push none until
+   the bridge is active.
+
+If the entry is missing or wrong, do not tag; correct the list in a reviewed
+commit first. If the bridge was tagged without it and its deploy was
+interrupted, recovery stops and Caddy stays down. Fix forward with a new patch
+tag ([when the updater stops](deploy.md#when-the-updater-stops)).
+
+After a rollback from the bridge to an image without the registry, ship the
+bridge again under a new tag, with this check, and confirm it before any image
+that changes the query service's Go version
+([why](../design/embedding-rollback-pairs.md#after-a-rollback-to-a-listed-target)).
+
 ## While a floor rises
 
 From tagging a release that raises `release_floor` until `deploy_release_floor`
