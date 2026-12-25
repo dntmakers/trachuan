@@ -11,7 +11,6 @@ import (
 
 	"danny.vn/trachuan/internal/frameworks/lawinput"
 	"danny.vn/trachuan/internal/frameworks/parse"
-	"golang.org/x/sys/unix"
 )
 
 type runState struct {
@@ -27,6 +26,7 @@ type RunOptions struct {
 	snapshotOnly          bool
 	modeOverride          string
 	classifyFailure       func(string, error) error
+	heldLock              func(work, rel string) (string, *os.File, error)
 	state                 *runState
 	PDFRuntime            PDFRuntime
 	OCRCapture            OCRCapture
@@ -71,14 +71,11 @@ func RunWithOptions(ctx context.Context, rel string, out io.Writer, embedder Emb
 	if !contained(base, work) {
 		return unsafePathError{fmt.Errorf("release directory outside work directory")}
 	}
-	base, lock, err := OpenRelease(work, rel, true)
+	base, lock, err := options.openRunLock(work, rel)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = lock.Close() }()
-	if err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
-		return options.lockFailure(err)
-	}
 	entries, err := os.ReadDir(base)
 	if err != nil {
 		return hide("read release directory", err)

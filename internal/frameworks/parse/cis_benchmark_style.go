@@ -3,7 +3,7 @@ package parse
 import "fmt"
 
 type cisStyle struct {
-	computeWitness                                     int
+	computeWitness, fieldSubhead                       int
 	anchor                                             bool
 	marker, wide, inline, wrap, isolated, proportional bool
 	kind                                               cisBlockKind
@@ -12,6 +12,9 @@ type cisStyle struct {
 }
 
 func cisStyleKind(l cisLine, m cisMain, f *cisText) (cisStyle, error) {
+	if style, ok, err := f.subheadStyle(l, m); ok || err != nil {
+		return style, err
+	}
 	if f != nil && f.azureWords() {
 		s, err := f.azureStyle(l, m)
 		if err == nil && f.usesComputeHeadings() && s.kind == cisHeading {

@@ -102,8 +102,8 @@ requires null. `rollback_target` is always null from this workflow.
 `target` by manifest SHA-256. Require a lower target sequence and
 `rollback_target: null`. Apply [move](repository-move.md) decision 5 and the
 [floor](release-floor.md#rollback-authorizations). For images only,
-`manifest.py:rollback` will check both bundles' `service_pair` values for
-equality or a shared current class. Incompatible recipes need
+`manifest.py:rollback` will check both
+[service pairs](embedding-rollback-pairs.md). Incompatible recipes need
 [version 2](paired-activation-recovery.md#authorized-rollback-after-commit).
 Sign
 `{"kind":"trachuan.rollback","version":1,"current":...,"target":...,"sequence":<run_number>}`

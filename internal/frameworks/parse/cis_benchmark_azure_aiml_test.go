@@ -146,7 +146,7 @@ func TestCISBenchmark_AzureAIMLTitle(t *testing.T) {
 			rows = append(rows, r)
 			headings = append(headings, h)
 		}
-		nodes, err := cisBenchmarkInventory(rows, headings, sha, cisExceptions{})
+		nodes, err := cisBenchmarkInventory(rows, headings, sha, cisExceptions{}, false)
 		if mutation == "valid" {
 			if err != nil || nodes[len(nodes)-1].PublisherTitle != "Sky- blue dial" {
 				t.Fatalf("lost body hyphenation: %v", err)

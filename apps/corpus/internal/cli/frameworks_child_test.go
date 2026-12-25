@@ -12,6 +12,12 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	if path := os.Getenv("FRAMEWORKS_WORK_DIR_CHILD_PATH"); path != "" && os.Getenv(output.ChildEnvName()) != "" {
+		if err := os.WriteFile(path, []byte(os.Getenv("FRAMEWORKS_WORK_DIR")), 0600); err != nil {
+			os.Exit(4)
+		}
+		os.Exit(0)
+	}
 	if path := os.Getenv("FRAMEWORKS_UMASK_CHILD_PATH"); path != "" && os.Getenv(output.ChildEnvName()) != "" {
 		mask := unix.Umask(0)
 		unix.Umask(mask)

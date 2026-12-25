@@ -8,7 +8,8 @@ const cisDatabaseChecklistRight = 533.92
 
 func cisAzureDatabase201() cisProfile {
 	return cisProfile{
-		gridSHA: "a70dc150dd3400b289d1092d77782405f16d9641f07fc19f61935440238d4c43",
+		titleTokens: true,
+		gridSHA:     "a70dc150dd3400b289d1092d77782405f16d9641f07fc19f61935440238d4c43",
 		geometry: cisGeometry{
 			width:             612.0,
 			height:            792.0,

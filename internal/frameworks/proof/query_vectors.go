@@ -4,7 +4,6 @@ package proof
 
 import (
 	"context"
-	"errors"
 	"reflect"
 	"sync"
 
@@ -15,7 +14,7 @@ import (
 	"danny.vn/trachuan/internal/retrieval"
 )
 
-var ErrProofRuntime = errors.New("runtime")
+var ErrProofRuntime error = codedSentinel{message: "runtime", code: CodeRuntime}
 
 type proofRuntimeError struct{ cause error }
 
