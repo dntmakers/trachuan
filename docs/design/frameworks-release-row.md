@@ -48,10 +48,11 @@ and the frameworks embed validator.
 ## One release row reader
 
 Only [`releaserow.Read`](../../internal/frameworks/releaserow/read.go) reads a
-frameworks release row. It returns the row after both validators succeed, and
-`nil` with an error otherwise, so ignoring the error cannot yield recipe data.
-Build, downstream projection, serving, evaluation, release checks and the
-`corpus frameworks release-row` export all read through it.
+frameworks release row. It returns the row after both validators succeed and the
+embedding registry lists its pair, and `nil` with an error otherwise, so
+ignoring the error cannot yield recipe data. Build, downstream projection,
+serving, evaluation, release checks and the `corpus frameworks release-row`
+export all read through it.
 
 A source test parses every non-test Go file in the module with the standard
 library and inspects every string literal, including each operand of
