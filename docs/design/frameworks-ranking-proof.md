@@ -228,7 +228,8 @@ fails the same way on both sides, is `evidence`. Keep unverified rows diagnostic
 only. Require [free-only parity](frameworks-ranking.md#which-ranking-applies)
 between same-pool recipes including public calibration observations and
 threshold. Fail `free_only_parity` on any difference. A trace that disagrees
-with ordinary search is `evidence`.
+with ordinary search is `evidence`. A hard error of either search is `restore`,
+not a disagreement. A pool with no request to compare is `evidence`.
 
 Run the
 [traces, diagnostic replays and growth fixtures](frameworks-ranking-proof-cases.md)
