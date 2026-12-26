@@ -127,7 +127,9 @@ before measuring to prevent choosing pools, rules or cases from results.
   Require each snapshot's [predecessor](frameworks-snapshot.md) to match the
   same signed bytes. Bind each pool's golden CSV, review, mapped labels and
   targets, titles, law inputs and both unchanged floor files through its
-  snapshot. Verify mappings again against restored controls.
+  snapshot. Verify mappings again against restored controls. Refuse a trial
+  snapshot without `previous/golden.csv` when its golden CSV differs from the
+  signed one (`freeze`).
 - `recipes` binds each pool's build and retrieval drafts including families,
   calibration policy and step recipes. `runtime` binds the executable digest,
   complete document and query [runtime recipes](embedder.md#recipe-report) and
@@ -226,11 +228,14 @@ filters. Require the complete
 [evaluation grid](frameworks-evaluation.md#case-sets-and-callers) and exact
 recorded outcomes for every gated case, including rank or miss, near hits,
 errors and abstention. Reconcile rebuilt 2 against signed base and recorded
-expansions on unchanged cases. Fail `replay_mismatch`. Keep unverified rows
-diagnostic only. Require
-[free-only parity](frameworks-ranking.md#which-ranking-applies) between
-same-pool recipes including public calibration observations and threshold. Fail
-`free_only_parity` on any difference.
+expansions on unchanged cases. Fail `replay_mismatch`. A shared case with
+another question is `binding`. No unchanged accepted case, or a gated case that
+fails the same way on both sides, is `evidence`. Keep unverified rows diagnostic
+only. Require [free-only parity](frameworks-ranking.md#which-ranking-applies)
+between same-pool recipes including public calibration observations and
+threshold. Fail `free_only_parity` on any difference. A trace that disagrees
+with ordinary search is `evidence`. A hard error of either search is `restore`,
+not a disagreement. A pool with no request to compare is `evidence`.
 
 Run the
 [traces, diagnostic replays and growth fixtures](frameworks-ranking-proof-cases.md)
