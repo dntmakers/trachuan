@@ -19,6 +19,7 @@ from writer_services_test_support import (  # noqa: E402
     ServicesCase,
     checkout_registry,
     envelope,
+    running,
     writer_services,
 )
 
@@ -29,15 +30,23 @@ class Starting(ServicesCase):
         process = self.proven()
         document, query = self.call("document"), self.call("query")
         model = str(self.test / "models/bundle")
+        sync = self.call("sync")
+        self.assertEqual(sync["argv"], [
+            "sync", "--no-config", "--no-python-downloads", "--python", str(self.python), "--frozen",
+            "--no-install-project", "--no-build", "--group", "document"])
+        self.assertEqual(sync["cwd"], document["cwd"])
+        self.assertEqual(sync["env"]["UV_PROJECT_ENVIRONMENT"], document["env"]["UV_PROJECT_ENVIRONMENT"])
         self.assertEqual(document["argv"], [
-            "run", "--no-config", "--no-python-downloads", "--python", str(self.python), "--frozen", "--group",
-            "document", "python", "-m", "trachuan_docembed", "--model-dir", model,
+            "run", "--no-config", "--no-python-downloads", "--python", str(self.python), "--frozen", "--no-sync",
+            "python", "-m", "trachuan_docembed", "--model-dir", model,
             "--port", str(self.ports["document"])])
         self.assertEqual(document["cwd"], str(self.root / "apps/docembed"))
         environment = Path(document["env"]["UV_PROJECT_ENVIRONMENT"])
         self.assertEqual(environment.name, "python-3.14.10")
         self.assertTrue(environment.is_relative_to(self.test / ".local/share/trachuan/docembed"))
         self.assertNotIn("GOTOOLCHAIN", document["env"])
+        self.assertEqual(document["env"]["PYTHONPATH"], str(self.root / "apps/docembed/src"))
+        self.assertTrue((SCRIPTS.parent / "apps/docembed/src/trachuan_docembed/__main__.py").is_file())
         native = self.root / "work/native/darwin-arm64"
         self.assertEqual(query["argv"], [
             "run", "-tags", "ort", "./apps/queryembed/cmd/queryembed", "--model-dir", model,
@@ -65,9 +74,10 @@ class Starting(ServicesCase):
                 "UV_PROXY_INDEX_CORP_PROXY_FOR UV_PROXY_INDEX_CORP_ARTIFACT_BASE_URL").split()
         self.proven(environ={**{name: "hostile" for name in hostile}, **{name: "kept" for name in kept}})
         native = self.root / "work/native/darwin-arm64"
-        own = {"document": {"UV_PROJECT_ENVIRONMENT"},
+        own = {"document": {"UV_PROJECT_ENVIRONMENT", "PYTHONPATH"},
                "query": {"GOENV", "GOWORK", "GOTOOLCHAIN", "CGO_ENABLED", "CGO_LDFLAGS", "GOTMPDIR"}}
-        for side in SIDES:
+        own["sync"] = own["document"]
+        for side in (*SIDES, "sync"):
             environment = self.call(side)["env"]
             with self.subTest(side=side):
                 self.assertEqual([name for name in hostile if environment.get(name) == "hostile"], [])
@@ -79,6 +89,19 @@ class Starting(ServicesCase):
                          ["off", "off", "go1.27.3", "1"])
         self.assertEqual(query["CGO_LDFLAGS"], "-L%s" % native)
         self.assertTrue(Path(query["GOTMPDIR"]).is_relative_to(self.test / "tmp"))
+
+    def test_a_failed_environment_build_starts_no_service(self):
+        self.refused(self.launch(modes={"sync": "exit"}), "document environment could not be built (python 3.14.10, ")
+        self.assertFalse((self.test / "document.call").exists())
+        self.assertFalse((self.test / "query.call").exists())
+
+    def test_an_environment_build_that_never_ends_is_refused(self):
+        self.refused(self.launch(modes={"sync": "hang"}, ready=1), "document environment was not ready")
+        self.assertFalse((self.test / "query.call").exists())
+
+    def test_a_child_left_by_the_environment_build_is_stopped(self):
+        self.proven(modes={"sync": "leftover"})
+        self.assertFalse(running(self.pids("sync")[1]))
 
     def test_the_reports_are_read_without_a_proxy(self):
         proxy = "http://127.0.0.1:1"

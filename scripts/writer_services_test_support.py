@@ -95,6 +95,7 @@ def fetched(arguments, result):
 
 
 watch(script.Service, "start", started)
+watch(script.Service, "spawn", lambda arguments, result: note("spawn"))
 watch(script, "fetch", fetched)
 watch(script, "port_answers", lambda arguments, result: reached("probe"))
 watch(script, "difference", lambda arguments, result: reached("report"))
@@ -108,14 +109,24 @@ from pathlib import Path
 test = Path(os.environ["FAKE_DIR"])
 name = Path(sys.argv[0]).name
 side = "document" if name == "uv" else "query"
+modes = json.loads((test / "modes.json").read_text())
+record = {"argv": sys.argv[1:], "cwd": os.getcwd(), "env": dict(os.environ)}
+if sys.argv[1] == "sync":
+    (test / "sync.call").write_text(json.dumps(record))
+    mode = modes.get("sync")
+    if mode in ("hang", "leftover"):
+        child = subprocess.Popen(["/bin/sleep", "60"])
+        (test / "sync.pids").write_text(json.dumps([os.getpid(), child.pid]))
+        if mode == "hang":
+            child.wait()
+    sys.exit(3 if mode == "exit" else 0)
 flag = "--port" if side == "document" else "--listen"
 port = sys.argv[sys.argv.index(flag) + 1].rsplit(":", 1)[-1]
 if side == "query":
     scratch = os.environ.get("GOTMPDIR") or os.environ["TMPDIR"]
     os.makedirs(os.path.join(scratch, "go-build-fake"), exist_ok=True)
-record = {"argv": sys.argv[1:], "cwd": os.getcwd(), "env": dict(os.environ)}
 (test / (side + ".call")).write_text(json.dumps(record))
-mode = json.loads((test / "modes.json").read_text()).get(side, "serve")
+mode = modes.get(side, "serve")
 if mode == "exit":
     other = test / (("query" if side == "document" else "document") + ".pids")
     end = time.monotonic() + 10
@@ -238,7 +249,7 @@ class ServicesCase(unittest.TestCase):
             for stream in (process.stdout, process.stderr):
                 if stream:
                     stream.close()
-        for side in SIDES:
+        for side in (*SIDES, "sync"):
             for pid in self.pids(side):
                 if running(pid):
                     os.kill(pid, signal.SIGKILL)
@@ -322,7 +333,7 @@ class ServicesCase(unittest.TestCase):
         table = subprocess.run(["ps", "-A", "-o", "pgid=,stat="], capture_output=True, text=True).stdout.split()
         alive = {int(group) for group, state in zip(table[::2], table[1::2]) if not state.startswith("Z")}
         self.assertEqual([leader for leader in self.leaders() if leader in alive], [])
-        for side in SIDES:
+        for side in (*SIDES, "sync"):
             for pid in self.pids(side):
                 self.assertFalse(running(pid), "%s process %d survived" % (side, pid))
 
@@ -335,7 +346,7 @@ class ServicesCase(unittest.TestCase):
         return error
 
     def never_started(self):
-        for side in SIDES:
+        for side in (*SIDES, "sync"):
             self.assertFalse((self.test / (side + ".call")).exists())
 
     def bystander(self):

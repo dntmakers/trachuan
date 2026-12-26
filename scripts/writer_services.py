@@ -126,23 +126,43 @@ def interpreter(path):
 
 
 class Service:
-    def __init__(self, side, label, expected, command, directory, environment):
+    def __init__(self, side, label, expected, command, directory, environment, preparation=None):
         self.side, self.label, self.expected = side, label, expected
         self.command, self.directory, self.environment = command, directory, environment
+        self.preparation = preparation
         self.port = PORTS[side]
         self.process = None
         self.proven = False
 
     def start(self):
+        self.spawn(self.command)
+
+    def spawn(self, command):
         try:
-            self.process = subprocess.Popen(self.command, cwd=self.directory, stdin=subprocess.DEVNULL,
+            self.process = subprocess.Popen(command, cwd=self.directory, stdin=subprocess.DEVNULL,
                                             env=child_environment(os.environ, self.environment),
                                             start_new_session=True)
         except OSError:
-            raise Refusal("cannot run " + self.command[0]) from None
+            raise Refusal("cannot run " + command[0]) from None
+
+    def ended(self):
+        return os.waitid(os.P_PID, self.process.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+
+    def prepare(self, received, deadline):
+        self.spawn(self.preparation)
+        while self.ended() is None:
+            check_stop(received)
+            if time.monotonic() >= deadline:
+                raise Refusal("the %s environment was not ready within %s seconds" % (self.side, READY_SECONDS))
+            time.sleep(POLL_SECONDS)
+        signal_group(self, signal.SIGKILL)
+        status = self.process.wait()
+        self.process = None
+        if status:
+            raise Refusal("the %s environment could not be built (%s, status %d)" % (self.side, self.label, status))
 
     def require_running(self):
-        ended = os.waitid(os.P_PID, self.process.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+        ended = self.ended()
         if ended is not None:
             raise Refusal("the %s service exited (%s, status %d)" % (self.side, self.label, ended.si_status))
 
@@ -158,12 +178,15 @@ def services(root, python, model, scratch):
     native = root / "work/native" / platform
     python_version = version(writer.document, "python")
     go_version = version(writer.query, "go")
+    uv = ["--no-config", "--no-python-downloads", "--python", python, "--frozen"]
     document = Service(
         "document", "python " + python_version, writer.document,
-        ["uv", "run", "--no-config", "--no-python-downloads", "--python", python, "--frozen", "--group", "document",
-         "python", "-m", "trachuan_docembed", "--model-dir", model, "--port", str(PORTS["document"])],
+        ["uv", "run", *uv, "--no-sync", "python", "-m", "trachuan_docembed", "--model-dir", model,
+         "--port", str(PORTS["document"])],
         root / "apps/docembed",
-        {"UV_PROJECT_ENVIRONMENT": str(environment_directory(root.resolve(), python_version))})
+        {"UV_PROJECT_ENVIRONMENT": str(environment_directory(root.resolve(), python_version)),
+         "PYTHONPATH": str(root / "apps/docembed/src")},
+        ["uv", "sync", *uv, "--no-install-project", "--no-build", "--group", "document"])
     query = Service(
         "query", "go " + go_version, writer.query,
         ["go", "run", "-tags", "ort", "./apps/queryembed/cmd/queryembed", "--model-dir", model,
@@ -283,10 +306,14 @@ def supervise(pair, received):
         check_stop(received)
         if port_answers(service.port):
             raise Refusal("port %d already answers; stop that service first" % service.port)
+    deadline = time.monotonic() + READY_SECONDS
+    for service in pair:
+        check_stop(received)
+        if service.preparation:
+            service.prepare(received, deadline)
     for service in pair:
         check_stop(received)
         service.start()
-    deadline = time.monotonic() + READY_SECONDS
     while not all(service.proven for service in pair):
         check()
         for service in pair:

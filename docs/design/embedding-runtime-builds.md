@@ -107,9 +107,12 @@ for it.
 - **Query.** Set `GOTOOLCHAIN=go<version>` for that process only, with a private
   `GOTMPDIR` that the script deletes after stopping both services, so `go run`
   leaves no build directory.
-- **Document.** Require the absolute path of a Python interpreter and run
-  `uv run --no-python-downloads --python <path> --frozen --group document` with
-  a separate
+- **Document.** Require the absolute path of a Python interpreter. First run
+  `uv sync --no-python-downloads --python <path> --frozen --no-install-project --no-build --group document`,
+  then `uv run` with `--no-sync` and `PYTHONPATH` set to the checkout's
+  `apps/docembed/src`. The project is never installed, so no build backend or
+  source distribution runs, which `uv.lock` would not pin. `uv run` alone cannot
+  skip the project in uv 0.14.0. Both use a separate
   [UV_PROJECT_ENVIRONMENT](https://docs.astral.sh/uv/concepts/projects/config/#project-environment-path)
   per checkout and exact version. uv accepts an
   [executable path](https://docs.astral.sh/uv/concepts/python-versions/) as a

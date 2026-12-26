@@ -99,11 +99,22 @@ class Stopping(ServicesCase):
         self.assertEqual(trace.count("probe"), 1)
         self.assertEqual(self.leaders(), [])
 
+    def test_a_signal_during_the_last_port_probe_spawns_nothing(self):
+        self.assertNotIn("spawn", self.signalled("probe", 2))
+
     def test_a_signal_wins_over_a_refusal(self):
         with socket.socket() as stale:
             stale.bind(("127.0.0.1", self.ports["document"]))
             stale.listen()
             self.signalled("probe")
+
+    def test_a_signal_during_the_environment_build_stops_it_and_starts_nothing(self):
+        process = self.launch(modes={"sync": "hang"})
+        self.until(process, lambda: self.pids("sync"))
+        process.send_signal(signal.SIGTERM)
+        self.refused(process, "stopped by SIGTERM", 128 + signal.SIGTERM)
+        self.assertEqual(self.leaders(), [])
+        self.assertFalse((self.test / "query.call").exists())
 
     def test_a_signal_between_the_two_starts_leaves_the_second_unstarted(self):
         trace = self.signalled("start", 1)
