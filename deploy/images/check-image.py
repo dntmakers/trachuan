@@ -6,6 +6,8 @@ import subprocess
 import sys
 import tarfile
 
+import toolchain_check
+
 
 def inventory(stream, baseline=None, allowed=None):
     binaries = {}
@@ -94,6 +96,7 @@ def main():
     for name, checksum in sorted(binaries.items()):
         print(f"{checksum}  /{name}")
     print(f"{kind}: only pinned base binaries and approved production binaries")
+    toolchain_check.check(image, kind)
 
 
 if __name__ == "__main__":

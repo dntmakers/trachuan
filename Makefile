@@ -17,7 +17,7 @@ docs-fmt: ## Format human-read Markdown with Prettier
 	npx prettier --write "**/*.md" "!**/AGENTS.md" "!**/CLAUDE.md" "!**/CLAUDE.local.md" "!instructions/**" "!docs/plans/**" "!.claude/**" "!**/node_modules/**" "!**/.venv/**"
 
 EMBEDDER_MODEL_DIR ?= work/models/vi_v2-bundle
-override QUERYEMBED_GO_VERSION := $(shell awk '$$1 == "go" { print $$2; exit }' go.mod)
+override QUERYEMBED_GO_VERSION := 1.27.3
 
 queryembed-native: ## Install pinned native libraries for the host
 	@platform="$$(uname -s | tr '[:upper:]' '[:lower:]')-$$(uname -m)"; \

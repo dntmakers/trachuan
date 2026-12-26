@@ -1,8 +1,10 @@
 # Embedding runtime builds
 
 Which language version each image, CI job, default build and release build uses
-under [runtime upgrades](embedding-runtime-upgrades.md). Not implemented yet.
-The [registry](embedding-recipe-files.md#registry) selects both pairs. The
+under [runtime upgrades](embedding-runtime-upgrades.md). The toolchain
+selection, its tests and the image check are implemented. Choosing the writer
+pair for a release build and the writer script are not. The
+[registry](embedding-recipe-files.md#registry) selects both pairs. The
 Containerfile, the `Makefile` and CI keep literal versions, and one test refuses
 a literal that differs from the selected pair's report.
 
@@ -20,10 +22,9 @@ a literal that differs from the selected pair's report.
   `toolchain go1.27.5` as the
   [suggested toolchain](https://go.dev/doc/toolchain). The writer change raises
   the minimum to 1.27.5. Verify that both versions build the same source.
-- `QUERYEMBED_GO_VERSION` and the `queryembed` job's `GOTOOLCHAIN` become
-  literals; today both derive from the `go` line. Extend
-  `internal/embedding/recipe_test.go:TestQueryToolchain_MatchesRecipe` to
-  resolve `service_pair` to its query report and require its `language` in the
+- `QUERYEMBED_GO_VERSION` and the `queryembed` job's `GOTOOLCHAIN` are literals.
+  `internal/embedding/recipe_test.go:TestQueryToolchain_MatchesRecipe` resolves
+  `service_pair` to its query report and requires its `language` in the
   `Makefile`, `ci.yml` and the `queryembed.Containerfile` tag. The same test
   requires the `toolchain` version in `.tool-versions` and the
   `server.Containerfile` tag. A job that only passes `go-version-file: go.mod`
@@ -45,8 +46,10 @@ a literal that differs from the selected pair's report.
 - `images.yml` runs the script before pushing, so a difference or a missing
   report means nothing is pushed or signed. `ci.yml` builds the affected image
   and runs the script when `queryembed.Containerfile`, `server.Containerfile`,
-  `go.mod` or the registry changes, so an error appears before the tag. The host
-  still checks the complete live report after start.
+  `go.mod`, the registry, its reader, the script, the public test manifest, the
+  native build script or `ci.yml` itself changes, and on every push to `main`,
+  so an error appears before the tag. The host still checks the complete live
+  report after start.
 
 In the [bridge](embedding-runtime-upgrades.md#release-order) the service pair is
 the reference, so queryembed stays on Go 1.27.3 while the server is built with
