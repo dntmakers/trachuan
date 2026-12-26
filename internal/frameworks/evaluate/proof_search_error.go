@@ -9,5 +9,5 @@ import (
 )
 
 func ProofSearchOutcome(ctx context.Context, err error) bool {
-	return ctx.Err() == nil && err == serve.ErrInvalidRequest
+	return serve.SearchRefused(ctx, err)
 }

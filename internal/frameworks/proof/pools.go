@@ -13,6 +13,10 @@ import (
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
+const previousGolden = "previous/golden.csv"
+
+var errMissingPreviousGolden = codedSentinel{message: "trial snapshot lacks the signed golden CSV", code: CodeFreeze}
+
 type poolDraft struct {
 	name      string
 	baseline  FrozenPoolRelease
@@ -68,6 +72,9 @@ func bindPool(ctx context.Context, work string, env Env, p Pool, active FrozenAc
 	}
 	if !baseView.SameExceptMode(trialView) || baseView.MappedCasesSHA256 != trialView.MappedCasesSHA256 {
 		return poolDraft{}, fail(CodeFreeze, errors.New("pool snapshots differ beyond run mode"))
+	}
+	if _, frozen := trialView.Outputs[previousGolden]; !frozen && trialView.Outputs["trachuan/golden.csv"] != active.Golden.SHA256 {
+		return poolDraft{}, errMissingPreviousGolden
 	}
 	evidence[p.Baseline] = FrozenEvidence{Cases: baseView.Cases}
 	evidence[p.Trial] = FrozenEvidence{Cases: trialView.Cases}
