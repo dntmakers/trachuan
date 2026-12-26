@@ -56,13 +56,14 @@ during a build.
 
 ## Revision and proof
 
-Use revision 3 for GCP and revision 2 for AWS Foundations, OCI and Azure
-Foundations. AWS Compute, Database and Storage start at revision 1, each with
-its own signed limits and inventory hash. Retain sealed prior recipes for
-reading. Require a fresh parse and recipe for each changed binding and
-byte-identical canonical records on replay. Reuse the same word encoding with
-edition-specific signed limits for Azure AI and ML, Azure Compute, Azure
-Database and Azure Storage.
+These grid rules apply from revision 3 for GCP and revision 2 for AWS
+Foundations, OCI and Azure Foundations. The paragraph rule adds
+[GCP revision 4](frameworks-cis-label-lines.md#revisions). AWS Compute, Database
+and Storage start at revision 1, each with its own signed limits and inventory
+hash. Retain sealed prior recipes for reading. Require a fresh parse and recipe
+for each changed binding and byte-identical canonical records on replay. Reuse
+the same word encoding with edition-specific signed limits for Azure AI and ML,
+Azure Compute, Azure Database and Azure Storage.
 
 Test both endpoints and the first excluded value on each side, modulo overlap,
 ambiguous assignments, one-point shifts at fixed width, width-only changes,

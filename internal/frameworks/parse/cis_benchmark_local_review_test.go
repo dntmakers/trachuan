@@ -13,12 +13,13 @@ func TestCISBenchmark_AnchorsAfterOwnership(t *testing.T) {
 	in, f := cisLocalFixture()
 	p := &in.BBox[1]
 	raw := &in.Layout[1]
-	falseHeader := cisFixtureTable(102)[:5]
-	prefix := []pdftext.Block{cisFixtureBlock(30, 92, 8, "CIS Controls:")}
-	prefix = append(prefix, falseHeader...)
-	p.Blocks = slices.Insert(p.Blocks, 4, prefix...)
+	var falseHeader pdftext.Block
+	for _, b := range cisFixtureTable(102)[:5] {
+		falseHeader.Lines = append(falseHeader.Lines, b.Lines...)
+	}
+	p.Blocks = slices.Insert(p.Blocks, 4, cisFixtureBlock(30, 92, 8, "CIS Controls:"), falseHeader)
 	for j, y := range []int{125, 137, 149} {
-		b := &p.Blocks[10+j]
+		b := &p.Blocks[6+j]
 		for _, w := range b.Lines {
 			for k := range w.Words {
 				w.Words[k].YMin = strconv.Itoa(y)

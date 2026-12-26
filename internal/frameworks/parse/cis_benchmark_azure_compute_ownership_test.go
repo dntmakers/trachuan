@@ -36,7 +36,7 @@ func cisComputeWalkSample(t *testing.T) (cisProfile, [][]cisLine, []cisChecklist
 			offset := 1
 			for k, n := range []int{1, 3, 6, 4, 1} {
 				for j := range n {
-					y := 80 + float64(offset)*15
+					y := 80 + float64(offset)*15 + float64(k)*5
 					l := cisComputeSample(332, offset, k+1, pciBox{72.024, y, 150, y + 13.38}, "Cyan")
 					l.index = j
 					l.fragments[0].index = j
