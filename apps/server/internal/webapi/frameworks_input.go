@@ -29,6 +29,9 @@ func frameworkInput(r *http.Request, operation, handle string) (json.RawMessage,
 		allowed = append(allowed, "versions", "kind", "cursor")
 	}
 	in := map[string]any{"corpus": "frameworks"}
+	if operation == "outline" {
+		in["handle"] = handle
+	}
 	for name, values := range query {
 		if !slices.Contains(allowed, name) || len(values) == 0 {
 			return nil, invalidRequest()

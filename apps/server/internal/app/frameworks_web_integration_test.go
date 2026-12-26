@@ -69,6 +69,7 @@ func TestFrameworkWeb_LicensedTextInvariant(t *testing.T) {
 		}{
 			{"GET", "/api/v1/frameworks", "/api/v1/frameworks", nil, nil, false, false},
 			{"GET", "/api/v1/frameworks/versions/{handle}", "/api/v1/frameworks/versions/" + url.PathEscape("fw:fw-alpha:1"), nil, nil, false, false},
+			{"GET", "/api/v1/frameworks/versions/{handle}/outline", "/api/v1/frameworks/versions/" + url.PathEscape("fw:fw-alpha:1") + "/outline", nil, nil, false, false},
 			{"GET", "/api/v1/frameworks/controls/{handle}", "/api/v1/frameworks/controls/" + url.PathEscape("fw:fw-alpha:1#A-1"), nil, nil, true, true},
 			{"POST", "/api/v1/frameworks/search", "/api/v1/frameworks/search", nil, map[string]any{"corpus": "frameworks", "query": "quartz", "limit": 1}, false, true},
 			{"POST", "/api/v1/frameworks/search", "/api/v1/frameworks/search", nil, map[string]any{"corpus": "frameworks", "query": "FW-ALPHA A-1"}, true, false},
@@ -105,7 +106,7 @@ func TestFrameworkWeb_LicensedTextInvariant(t *testing.T) {
 					}
 					next, _ := value["next_cursor"].(string)
 					parameter := "cursor"
-					if strings.Contains(op.path, "{handle}") {
+					if strings.HasSuffix(op.path, "{handle}") {
 						item := value["items"].([]any)[0].(map[string]any)
 						next, _ = item["next"].(string)
 						parameter = "next"

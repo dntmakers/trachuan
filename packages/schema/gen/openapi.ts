@@ -3750,6 +3750,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/frameworks/versions/{handle}/outline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    release?: string;
+                };
+                header?: never;
+                path: {
+                    /** @description One URL-encoded segment, decoded once to a canonical version handle. */
+                    handle: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        "Cache-Control"?: "no-store";
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FrameworkOutlineResult"];
+                    };
+                };
+                /** @description Request failed */
+                400: {
+                    headers: {
+                        "Cache-Control"?: "no-store";
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Request failed */
+                401: {
+                    headers: {
+                        "Cache-Control"?: "no-store";
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Request failed */
+                404: {
+                    headers: {
+                        "Cache-Control"?: "no-store";
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Request failed */
+                409: {
+                    headers: {
+                        "Cache-Control"?: "no-store";
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Request failed */
+                429: {
+                    headers: {
+                        "Cache-Control"?: "no-store";
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Request failed */
+                503: {
+                    headers: {
+                        "Cache-Control"?: "no-store";
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/frameworks/controls/{handle}": {
         parameters: {
             query?: never;
@@ -5004,6 +5106,11 @@ export interface components {
             controls: number;
             edges_resolved: number;
             edges_unresolved: number;
+            name?: string;
+            publisher?: string;
+            /** Format: date */
+            released?: string;
+            position?: number;
             /** @enum {string} */
             access: "free" | "licensed";
             readable: boolean;
@@ -5116,6 +5223,9 @@ export interface components {
             /** @enum {string} */
             access: "free" | "licensed";
             text_withheld: boolean;
+            framework_name?: string;
+            previous?: components["schemas"]["FrameworkOutline"];
+            following?: components["schemas"]["FrameworkOutline"];
         };
         FrameworkOutline: {
             citation: string;
@@ -5150,6 +5260,18 @@ export interface components {
             access_set_version: string;
             access_unavailable?: boolean;
             items?: components["schemas"]["FrameworkReadItemResult"][];
+        };
+        FrameworkOutlineEntry: {
+            citation: string;
+            kind?: string;
+            title?: string;
+            depth: number;
+        };
+        FrameworkOutlineResult: {
+            release: string;
+            access_set_version: string;
+            access_unavailable?: boolean;
+            entries?: components["schemas"]["FrameworkOutlineEntry"][];
         };
         FrameworkSearchInput: {
             /** @enum {string} */

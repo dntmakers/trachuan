@@ -72,24 +72,32 @@ that only optional additions pass.
 
 ## Outline of an edition
 
-Proposed; the owner approves serving the whole tree in one response, to callers
-without access to the text as well. Each field is already an
+The whole tree comes in one response, to callers without access to the text as
+well. Each field is already an
 [approved public field](frameworks-access.md#reduced-record), and a caller can
-read the same tree today one level at a time.
+read the same tree one level at a time.
 
 `GET /api/v1/frameworks/versions/{handle}/outline` returns the whole edition in
 document order: `release`, `access_set_version`, `access_unavailable` when set,
 and `entries`, each `{citation, kind, title, depth}` with `depth` 0 for a root
-and `title` ours or absent. It reads public fields only, so two callers with the
-same access to the surface get the same entries. It carries no text, length,
-count or per-entry access field. It follows the session, `no-store`, flag and
-error rules of the other [routes](frameworks-results.md#web-api).
+and `title` ours or absent; a free edition without our title carries the
+publisher's, which is public there. It reads public fields only, so two callers
+with the same access to the surface get the same entries. It carries no text,
+length, count or per-entry access field. It follows the session, `no-store`,
+flag and error rules of the other [routes](frameworks-results.md#web-api).
 
 It is one response without a cursor. The largest registered edition expects
-1,216 controls ([registry](../../sources/frameworks.yaml)), an estimated 130 KB
-of JSON at about 110 bytes an entry; the implementation measures it. MCP has no
+1,216 controls ([registry](../../sources/frameworks.yaml)), about 132 KB of JSON
+on synthetic data with usual titles and 381 KB with very long ones. MCP has no
 such operation: the list would pass the read call cap, and an agent goes level
 by level or searches.
+
+A release does not open, like one past the partition bound, when an edition's
+encoded outline would pass 2,000,000 bytes, when a served title passes 3,000
+code points as encoded JSON, or when a control head would pass the read part
+size. So the route needs no cursor, and three titles at their limit still fit
+one head. A release date of `infinity` is refused the same way; `-infinity` is
+the only value for no date.
 
 ## Tests
 

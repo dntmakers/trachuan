@@ -40,6 +40,10 @@ func (f *frameworkAdapter) Read(_ context.Context, r serve.ReadRequest, c serve.
 	return serve.ReadResponse{Metadata: f.metadata(r, c), Items: []serve.ReadItemResult{{Complete: true, Units: f.readUnits}}}, nil
 }
 
+func (f *frameworkAdapter) Outline(r serve.OutlineRequest, c serve.Caller) (serve.OutlineResponse, error) {
+	return serve.OutlineResponse{Metadata: f.metadata(r, c)}, nil
+}
+
 func (f *frameworkAdapter) CorpusStatus(_ context.Context, r serve.StatusRequest, c serve.Caller) (serve.StatusResponse, error) {
 	return serve.StatusResponse{Metadata: f.metadata(r, c), RetrievalRecipeStatus: "placeholder"}, nil
 }
