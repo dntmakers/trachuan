@@ -54,6 +54,7 @@ func TestOperations_UnreadableTextInvariant(t *testing.T) {
 			assertMappingsInvariant(t, pair)
 			assertReadInvariant(t, pair)
 			assertGapsInvariant(t, pair)
+			assertNavigationInvariant(t, pair)
 		})
 	}
 	t.Run("entitled positive control", func(t *testing.T) {

@@ -2586,6 +2586,106 @@ paths:
           in: query
           required: false
           schema: *frameworkPath001
+  /api/v1/frameworks/versions/{handle}/outline:
+    get:
+      tags:
+        - frameworks
+      security:
+        - session: []
+      responses:
+        '200':
+          description: Success
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FrameworkOutlineResult'
+        '400':
+          description: Request failed
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Request failed
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Request failed
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Request failed
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Request failed
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Request failed
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+        - name: release
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: handle
+          in: path
+          required: true
+          description: One URL-encoded segment, decoded once to a canonical version handle.
+          schema:
+            type: string
   /api/v1/frameworks/controls/{handle}:
     get:
       tags:
@@ -4956,6 +5056,16 @@ components:
         edges_unresolved:
           type: integer
           minimum: 0
+        name:
+          type: string
+        publisher:
+          type: string
+        released:
+          type: string
+          format: date
+        position:
+          type: integer
+          minimum: 1
         access:
           type: string
           enum:
@@ -5241,6 +5351,12 @@ components:
             - free
             - licensed
         text_withheld: *frameworkSchema001
+        framework_name:
+          type: string
+        previous:
+          $ref: '#/components/schemas/FrameworkOutline'
+        following:
+          $ref: '#/components/schemas/FrameworkOutline'
       additionalProperties: false
       required:
         - handle
@@ -5331,6 +5447,36 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FrameworkReadItemResult'
+      additionalProperties: false
+      required:
+        - release
+        - access_set_version
+    FrameworkOutlineEntry:
+      type: object
+      properties:
+        citation:
+          type: string
+        kind:
+          type: string
+        title:
+          type: string
+        depth:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+      required:
+        - citation
+        - depth
+    FrameworkOutlineResult:
+      type: object
+      properties:
+        release: *frameworkSchema002
+        access_set_version: *frameworkSchema003
+        access_unavailable: *frameworkSchema001
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/FrameworkOutlineEntry'
       additionalProperties: false
       required:
         - release

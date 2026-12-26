@@ -12,6 +12,7 @@ import (
 
 	"danny.vn/trachuan/apps/corpus/internal/proofdb"
 	lawbuild "danny.vn/trachuan/apps/corpus/internal/stage/build"
+	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/evaluate"
 	"danny.vn/trachuan/internal/frameworks/parse"
@@ -199,11 +200,15 @@ func (d *proofDatabase) openEngine(ctx context.Context, conn *pgx.Conn, key []by
 	if err != nil {
 		return nil, nil, err
 	}
+	registry, err := embedding.EmbeddedRegistry()
+	if err != nil {
+		return nil, nil, err
+	}
 	pool, err := known.resources.OpenPoolWith(ctx, proofdb.PoolSettings{MaxConns: int32(maxConns), Tracer: proofTracer{failures: known.failures}})
 	if err != nil {
 		return nil, nil, err
 	}
-	engine, err := serve.Open(ctx, pool, proofQueryEmbedder{source: d.query, failures: known.failures}, serve.Options{CursorKey: key, ParserTable: d.table})
+	engine, err := serve.Open(ctx, pool, proofQueryEmbedder{source: d.query, failures: known.failures}, serve.Options{CursorKey: key, ParserTable: d.table, Pair: serve.PinWriter(registry)})
 	if err != nil {
 		pool.Close()
 		return nil, nil, err

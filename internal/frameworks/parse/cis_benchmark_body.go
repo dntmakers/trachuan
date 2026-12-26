@@ -174,16 +174,3 @@ func (m cisMain) heading(lines []cisLine, top cisBand) (cisBodyHeading, int, err
 	}
 	return h, n, nil
 }
-
-func (m cisMain) separator(prev, l cisLine) string {
-	if l.list {
-		return "\n"
-	}
-	if l.style.wrap {
-		return " "
-	}
-	if l.page == prev.page && (l.block != prev.block || l.ymin-prev.ymax > m.paragraphGap) {
-		return "\n\n"
-	}
-	return " "
-}

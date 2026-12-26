@@ -2,7 +2,6 @@ package serve
 
 import (
 	"context"
-	"slices"
 	"sort"
 
 	"github.com/jackc/pgx/v5"
@@ -31,7 +30,7 @@ func (e *Engine) readSequence(ctx context.Context, tx pgx.Tx, cursor continuatio
 		info.Readable = p.allowed[v.id]
 		units = append(units, ReadUnit{Kind: "head", Version: &info})
 	} else {
-		units = append(units, ReadUnit{Kind: "head", Head: &ReadHead{Handle: h.String(), Citation: target.citation, Kind: target.kind, Path: slices.Clone(target.path), Title: target.title, Status: target.status, Lineage: target.lineage, Access: v.info.Access, TextWithheld: !p.allowed[v.id]}})
+		units = append(units, ReadUnit{Kind: "head", Head: e.controlHead(v, target, p.allowed[v.id])})
 		if p.allowed[v.id] {
 			var title, body string
 			var notes, tables []string
@@ -65,7 +64,8 @@ func (e *Engine) readSequence(ctx context.Context, tx pgx.Tx, cursor continuatio
 	}
 	sort.Slice(children, func(i, j int) bool { return e.less(children[i], children[j]) })
 	for _, child := range children {
-		units = append(units, ReadUnit{Kind: "outline", Outline: &Outline{child.citation, child.kind, child.title}})
+		entry := child.outline()
+		units = append(units, ReadUnit{Kind: "outline", Outline: &entry})
 	}
 	return units, "", nil
 }

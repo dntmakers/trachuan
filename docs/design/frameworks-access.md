@@ -154,8 +154,9 @@ mapping edges, and `access: "licensed"` with `text_withheld: true`. It never
 carries the publisher's title, body text, notes, tables or any snippet cut from
 them. Paraphrased titles are ours (seeded from compliary's `control_title.csv`,
 reviewed to keep the standard terms) and are served to everyone. The approved
-public fields of a licensed version are exactly: citation, kind, tree position,
-our title, status, lineage and mapping edges.
+public fields of a licensed version are exactly: its release date from the
+registry and its lineage, and per control the citation, kind, tree position, our
+title, status, lineage and mapping edges.
 
 ## The invariant
 

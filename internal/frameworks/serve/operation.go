@@ -16,6 +16,7 @@ type Metadata struct {
 const (
 	ErrInvalidHandle failure = "invalid_handle"
 	ErrInvalidNext   failure = "invalid_next"
+	ErrNotFound      failure = "not_found"
 )
 
 func (e *Engine) metadata(p projection, caller Caller) Metadata {

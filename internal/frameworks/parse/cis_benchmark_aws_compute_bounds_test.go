@@ -4,7 +4,6 @@ import (
 	"math"
 	"slices"
 	"strconv"
-	"strings"
 	"testing"
 
 	"danny.vn/trachuan/internal/pdftext"
@@ -14,20 +13,41 @@ func TestCISBenchmark_AWSComputeBounds(t *testing.T) {
 	t.Run("bands", cisAWSComputeBandEdges)
 	t.Run("limits", cisAWSComputeLimits)
 	t.Run("grid", cisAWSComputeGrid)
-	t.Run("content and footer", cisAWSComputePageEdges)
-	t.Run("line styles", cisAWSComputeStyles)
 	p := cisAWSCompute201()
 	t.Run("tables", func(t *testing.T) {
 		cisAzureTableEdges(t, p)
 		cisAzureIGOffsets(t, p)
 		cisAzureMeasuredGaps(t, p)
-		cisAzureMeasuredAlignment(t, p)
-		cisAzurePhysicalColumns(t, p)
 	})
 	t.Run("gaps", func(t *testing.T) {
 		cisTestAzureHeaderAndWrapGaps(t, p, 0.4499999999999318, 3.3565200000000033, 4.530000000000086)
 	})
 	t.Run("boxes", cisAWSComputeBoxEdges)
+}
+
+func TestCISBenchmark_AWSComputeEdges(t *testing.T) {
+	cisTestAWSEdges(t, cisAWSCompute201(), cisAWSEdges{
+		contentX:  cisBand{72.024, 540.184},
+		contentY:  cisBand{53.964, 747.696},
+		footerX:   cisBand{501.58, 540.184},
+		footerY:   cisBand{759.015, 769.05},
+		top:       cisBand{54.3738, 54.6762},
+		prose:     cisBand{10.034999999999968, 14.652000000000044},
+		code:      cisBand{9.188999999999965, 9.189000000000078},
+		header:    cisBand{13.379999999999939, 13.38000000000011},
+		headings:  []cisBand{{15.654600000000002, 15.654600000000002}, {17.763479999999994, 17.76348000000001}, {17.7954, 17.795400000000008}},
+		checklist: [4]cisBand{{76.224, 106.272}, {160.46, 470.552}, {480.58, 501.988}, {515.86, 533.92}},
+		controls:  [5]cisBand{{84.864, 134.232}, {153.02, 421.888}, {435.31, 458.302}, {472.78, 495.652}, {510.22, 532.972}},
+		layout:    [2]cisBand{{5, 11}, {16, 87}},
+		ordinary:  2.7000000000000455,
+		split:     4.237500000000011,
+	})
+}
+
+func TestCISBenchmark_AWSComputeUnusedPins(t *testing.T) {
+	in, p := cisAWSComputeFixture(map[string][]string{"1.2": {"References:"}}, nil)
+	cisTestAWSUnusedHeaderBands(t, cisAWSCompute201SHA, in, p)
+	cisTestAWSUnusedHistoryLimit(t, cisAWSCompute201SHA, in, p)
 }
 
 func cisAWSComputeBandEdges(t *testing.T) {
@@ -129,9 +149,6 @@ func cisAWSComputeLimits(t *testing.T) {
 	for name, change := range map[string]func(*cisProfile){
 		"split reaches adjacent":    func(p *cisProfile) { p.text.mapping.splitTolerance = 5.1580000000000155 },
 		"ordinary reaches adjacent": func(p *cisProfile) { p.text.baseline = 5.1580000000000155 },
-		"single-line limit":         func(p *cisProfile) { p.text.mapping.singleTolerance = 4.2374999999999545 },
-		"title reaches Yes":         func(p *cisProfile) { p.summary.title.max = p.summary.yes.min },
-		"content reaches header":    func(p *cisProfile) { p.geometry.headerY.max = p.geometry.contentY.min },
 	} {
 		q := p
 		change(&q)
@@ -177,30 +194,6 @@ func cisAWSComputeGrid(t *testing.T) {
 	}
 }
 
-func cisAWSComputePageEdges(t *testing.T) {
-	g := cisAWSCompute201().geometry
-	inside := pciBox{72.024, 53.964, 540.184, 747.696}
-	footer := pciBox{501.58, 759.015, 540.184, 769.05}
-	down, up := math.Inf(-1), math.Inf(1)
-	for i, change := range []func(*pciBox){
-		func(*pciBox) {},
-		func(b *pciBox) { b.xmin = math.Nextafter(b.xmin, down) },
-		func(b *pciBox) { b.ymin = math.Nextafter(b.ymin, down) },
-		func(b *pciBox) { b.xmax = math.Nextafter(b.xmax, up) },
-		func(b *pciBox) { b.ymax = math.Nextafter(b.ymax, up) },
-	} {
-		a, b := inside, footer
-		change(&a)
-		change(&b)
-		if g.contentLine(cisLine{text: "Fern", words: []cisWord{{a, "Fern"}}}) != (i == 0) {
-			t.Errorf("content edge %d", i)
-		}
-		if g.validFooter(cisLine{text: "Page 19", words: []cisWord{{b, "Page 19"}}}, 20) != (i == 0) {
-			t.Errorf("footer edge %d", i)
-		}
-	}
-}
-
 func cisAWSComputeBoxEdges(t *testing.T) {
 	g := cisAWSCompute201().geometry
 	const baseline, overlap = 0.33600000000001273, 0.03599999999999426
@@ -223,40 +216,6 @@ func cisAWSComputeBoxEdges(t *testing.T) {
 		lines := []cisLine{{pciBox: pciBox{75, 0, 95, end}}, {pciBox: pciBox{80, top, 99, 1}}}
 		if cisIntersections(lines, g.lineOverlap) != (end > bottom) {
 			t.Errorf("line overlap %g", end-top)
-		}
-	}
-}
-
-func cisAWSComputeStyles(t *testing.T) {
-	p := cisAWSCompute201()
-	for _, tc := range []struct {
-		band cisBand
-		kind cisBlockKind
-	}{
-		{cisBand{9.188999999999965, 9.189000000000078}, cisLiteral},
-		{cisBand{10.034999999999968, 14.652000000000044}, cisProse},
-		{cisBand{15.654600000000002, 15.654600000000002}, cisHeading},
-		{cisBand{17.763479999999994, 17.76348000000001}, cisHeading},
-		{cisBand{17.7954, 17.795400000000008}, cisHeading},
-	} {
-		for i, height := range cisComputeEdges(tc.band) {
-			style, err := cisStyleKind(cisLine{words: []cisWord{{pciBox{90, 0, 120, height}, "Fern"}}}, p.main, &p.text)
-			if (err == nil) != (i != 0 && i != 4) || err == nil && style.kind != tc.kind {
-				t.Errorf("height %g: %v", height, err)
-			}
-		}
-	}
-	for i, height := range cisComputeEdges(cisBand{13.379999999999939, 13.38000000000011}) {
-		style, err := cisStyleKind(cisLine{words: []cisWord{{pciBox{85, 0, 125, height}, "Controls"}}}, p.main, &p.text)
-		if err != nil || style.header != (i != 0 && i != 4) {
-			t.Errorf("Controls header height %g: %v", height, err)
-		}
-	}
-	for _, top := range cisComputeEdges(cisBand{54.3738, 54.6762}) {
-		l := cisLine{page: 20, words: []cisWord{{pciBox{72.024, top, 80, top + 17}, "2"}, {pciBox{84, top, 120, top + 17}, "Fern"}}}
-		l.kind = cisHeading
-		if _, _, err := p.main.heading([]cisLine{l}, p.main.top); (err == nil) != (top >= 54.3738 && top <= 54.6762) || err != nil && strings.Contains(err.Error(), "Fern") {
-			t.Errorf("opening at %g: %v", top, err)
 		}
 	}
 }

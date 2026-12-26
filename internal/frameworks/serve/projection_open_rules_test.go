@@ -22,7 +22,8 @@ func openingProjectionRules() map[string]statementRule {
  WHERE r.relnamespace='public'::regnamespace AND c.contype='c'
  AND c.conname IN ('source_file_text_source_check','mapping_evidence_text_source_check','release_schema_version_check')`},
 		{"public", `SELECT v.id,v.framework_code,v.version,f.name,f.publisher,v.access,f.aliases,v.ordinal,
- coalesce('fw:'||s.framework_code||':'||s.version,''),coalesce('fw:'||a.framework_code||':'||a.version,'')
+ coalesce('fw:'||s.framework_code||':'||s.version,''),coalesce('fw:'||a.framework_code||':'||a.version,''),
+ CASE WHEN isfinite(v.released) THEN to_char(v.released,'YYYY-MM-DD') ELSE v.released::text END
  FROM framework_version v JOIN framework f ON f.code=v.framework_code
  LEFT JOIN framework_version s ON s.id=v.supersedes_id LEFT JOIN framework_version a ON a.id=v.amends_id
  ORDER BY v.framework_code COLLATE "C",v.released DESC,v.ordinal DESC`},

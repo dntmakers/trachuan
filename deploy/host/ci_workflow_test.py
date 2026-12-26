@@ -61,6 +61,29 @@ for path in json.loads(os.environ['CHANGED_PATHS']): sys.stdout.buffer.write(pat
                 self.assertEqual(self.preflight([path])['agenteval'], 'false')
         self.assertEqual(self.preflight([], event='push')['agenteval'], 'true')
 
+    def test_image_inputs_select_the_affected_image_on_pull_requests(self):
+        both = ('true', 'true')
+        server, queryembed, neither = ('true', 'false'), ('false', 'true'), ('false', 'false')
+        for path, wanted in {
+                'deploy/images/server.Containerfile': server,
+                'deploy/images/queryembed.Containerfile': queryembed,
+                'internal/embedding/recipes/compatibility.json': queryembed,
+                'internal/embedding/recipes/vi-v2-query.json': queryembed,
+                'deploy/github/embedding_registry.py': queryembed, 'deploy/github/embedding_pairs.py': queryembed,
+                'deploy/github/embedding_module.py': queryembed, 'deploy/github/manifest.py': neither,
+                '.github/workflows/ci.yml': both, '.github/workflows/images.yml': neither,
+                'apps/queryembed/internal/bundle/testdata/bundle.json': queryembed,
+                'apps/queryembed/internal/bundle/testdata/onnx/model_int8.onnx': queryembed,
+                'scripts/queryembed-native.sh': queryembed, 'apps/queryembed/internal/bundle/bundle.go': neither,
+                'go.mod': both, 'deploy/images/check-image.py': both, 'deploy/images/toolchain_check.py': both,
+                'deploy/images/web.Containerfile': neither, 'internal/embedding/recipe.go': neither,
+                'docs/design/embedding-runtime-builds.md': neither}.items():
+            with self.subTest(path=path):
+                outputs = self.preflight([path])
+                self.assertEqual((outputs['image_server'], outputs['image_queryembed']), wanted)
+        outputs = self.preflight([], event='push')
+        self.assertEqual((outputs['image_server'], outputs['image_queryembed']), both)
+
     def test_agenteval_job_uses_python_pins_and_the_required_gate(self):
         workflow = WORKFLOW.read_text()
         job = workflow.split('\n  agenteval:\n', 1)[1].split('\n  queryembed:\n', 1)[0]
@@ -85,14 +108,14 @@ for path in json.loads(os.environ['CHANGED_PATHS']): sys.stdout.buffer.write(pat
         static = workflow.split('\n  static:\n', 1)[1].split('\n  deploy:\n', 1)[0]
         deploy = workflow.split('\n  deploy:\n', 1)[1].split('\n  integration:\n', 1)[0]
         self.assertNotIn('python3 -m unittest', static)
-        commands = re.findall(r'      - run: (.+)', deploy)
+        commands = re.findall(r'(?m)^(?:      - |        )run: (.+)', deploy)
         for command in ["PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/host -p '*_test.py'",
                         "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/images -p '*_test.py'",
                         "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/github -p '*_test.py'",
                         'bash deploy/github/actionlint.sh',
                         'bash deploy/host/render-units-test.sh',
                         'python3 deploy/host/check-mounts.py deploy/host/deploy-policy.json']:
-            self.assertIn(command, commands)
+            self.assertEqual(commands.count(command), 1, command)
         self.assertIn("if: needs.preflight.outputs.go == 'true'", deploy)
         aggregate = workflow.split('\n  ci:\n', 1)[1]
         self.assertIn('DEPLOY: ${{ needs.deploy.result }}', aggregate)

@@ -11,7 +11,7 @@ import yaml
 WORKFLOW = Path(__file__).resolve().parents[2] / '.github/workflows/images.yml'
 JOB_HASHES = {
     'host-suite': '6a4dbeb44ca6ec9a61f7739abb6ca3b5799b4a1a19d8f2d77541eda6b02780f3',
-    'images': '0a220a0dd7772a1bb65e10ae69438cc2a7002d3904f40b1b9491a6c01fe0129e',
+    'images': 'c4f9c003aaf597d70f949b5987743ede22bf00644f5f2d2747add451d6c584de',
     'release': '47e07f19dbf0929edb3639e9068e40f31b1e247dabbfb28fef0bb20f5f64e158',
 }
 PERMITTED = {
