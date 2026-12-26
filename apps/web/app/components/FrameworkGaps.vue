@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { refDebounced } from '@vueuse/core'
 import type { components } from '@trachuan/schema/gen/openapi'
 import { frameworkMessages } from '../../i18n/frameworks'
 import { errorMessage } from '../../i18n'
@@ -13,6 +14,8 @@ const error = ref('')
 const notice = ref('')
 const unavailable = ref(false)
 const loading = ref(false)
+const slow = refDebounced(loading, 200)
+const waiting = computed(() => loading.value && slow.value)
 async function fetchPage(more = false): Promise<Page> {
   const response = await api.client.GET('/api/v1/frameworks/gaps', { params: { query: { versions: [props.handle], ...(more ? { cursor: cursor.value, release: release.value } : {}) } } })
   return { status: response.response.status, data: response.data, code: response.error?.error.code }
@@ -48,10 +51,12 @@ onBeforeUnmount(clear)
 await show(first.value)
 </script>
 <template>
-  <section v-if="gaps.length || error" class="container fw-content">
+  <section v-if="gaps.length || error || loading" class="container fw-content">
     <h2 class="fw-section-title">{{ labels.gaps }}</h2>
-    <p v-if="unavailable" class="notice">{{ labels.accessUnavailable }}</p><p v-if="notice" role="status">{{ notice }}</p>
+    <p v-if="unavailable" class="notice">{{ labels.accessUnavailable }}</p>
+    <div role="status"><p v-if="notice">{{ notice }}</p><div v-if="waiting" class="search-loading" :class="{ 'visually-hidden': gaps.length }"><span class="search-spinner" aria-hidden="true" />{{ labels.loading }}</div></div>
     <div v-for="(gap, index) in gaps" :key="index" class="fw-row"><span v-if="gap.subject" class="num">{{ gap.subject }}</span><p class="fw-title">{{ gapLabel(gap.kind) }}</p><p class="fw-meta">{{ gap.detail }}</p></div>
-    <p v-if="error" role="alert">{{ errorMessage(language, error) }}</p><button v-if="cursor" type="button" class="btn btn-secondary" :disabled="loading" @click="load(true)">{{ labels.more }}</button>
+    <p v-if="error" role="alert">{{ errorMessage(language, error) }}</p>
+    <div v-if="cursor" class="fw-more"><button type="button" class="btn btn-secondary" :disabled="loading" @click="load(true)">{{ labels.more }}</button><div v-if="waiting" class="search-loading" aria-hidden="true"><span class="search-spinner" aria-hidden="true" />{{ labels.loading }}</div></div>
   </section>
 </template>

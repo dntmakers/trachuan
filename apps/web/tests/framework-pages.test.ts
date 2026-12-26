@@ -49,7 +49,7 @@ function setup(mode: string, page: typeof List, unavailable = false, missing = f
   const wrapper = mount(root, { global: { components: { FrameworkRead, FrameworkGaps, FrameworkUnits }, stubs: { NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' }, CorpusControl: true } } })
   return { wrapper, get, post, clear, notFound }
 }
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
 for (const mode of ['reduced', 'mixed', 'full']) {
   it(`shows ${mode} data on the list, version, control and search pages`, async () => {
@@ -387,4 +387,61 @@ it('drops the restart notice when the next search page fails', async () => {
   expect(wrapper.find('[role="alert"]').exists()).toBe(true)
   expect(wrapper.text()).toContain('fresh')
   expect(wrapper.text()).not.toContain(reloaded)
+})
+
+function held() {
+  let finish: (value: unknown) => void = () => {}
+  const reply = new Promise((resolve) => { finish = resolve })
+  return { reply, finish: (value: unknown) => finish(value) }
+}
+async function wait(time: number) {
+  await vi.advanceTimersByTimeAsync(time)
+  await flushPromises()
+}
+
+it.each([
+  ['a result', searchResult('fresh'), 'fresh'],
+  ['an empty result', answer({ abstain: true, reason: 'no_hits' }), 'Không tìm thấy mục nào.'],
+  ['a weak result', answer({ abstain: true, reason: 'low_confidence', hits: [searchHit] }), 'Bằng chứng yếu'],
+  ['an error', failed, 'Bạn thử lại sau.'],
+] as const)('says that a slow search is loading until %s', async (_name, outcome, words) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const slow = held()
+  const { wrapper } = setup('mixed', Search, false, false, [slow.reply], 'vi')
+  await flushPromises()
+  const regions = wrapper.findAll('[role="status"]')
+  expect(regions).toHaveLength(1)
+  expect(regions[0]!.text()).toBe('')
+  await submitQuery(wrapper, 'slow')
+  await wait(150)
+  expect(regions[0]!.text()).toBe('')
+  await wait(100)
+  expect(regions[0]!.text()).toBe('Đang tải…')
+  expect(regions[0]!.get('.search-loading .search-spinner').attributes('aria-hidden')).toBe('true')
+  slow.finish(outcome)
+  await flushPromises()
+  expect(wrapper.findAll('[role="status"]')).toHaveLength(1)
+  expect(wrapper.get('[role="status"]').element).toBe(regions[0]!.element)
+  expect(regions[0]!.text()).toBe('')
+  expect(wrapper.text()).toContain(words)
+})
+
+it('keeps the hits and says by the button that more are loading', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const slow = held()
+  const { wrapper } = setup('mixed', Search, false, false, [searchResult('first', 'cursor-a'), slow.reply])
+  await flushPromises()
+  await submitQuery(wrapper, 'query')
+  await wrapper.get('button[type="button"]').trigger('click')
+  await wait(250)
+  expect(wrapper.get('article').text()).toContain('first')
+  expect(wrapper.get('button[type="button"]').attributes('disabled')).toBeDefined()
+  expect(wrapper.get('[role="status"]').text()).toBe('Loading…')
+  expect(wrapper.get('[role="status"] > div').classes()).toContain('visually-hidden')
+  expect(wrapper.get('.fw-more [aria-hidden="true"].search-loading').text()).toBe('Loading…')
+  slow.finish(searchResult('second'))
+  await flushPromises()
+  expect(wrapper.findAll('article')).toHaveLength(2)
+  expect(wrapper.find('.search-loading').exists()).toBe(false)
+  expect(wrapper.get('[role="status"]').text()).toBe('')
 })

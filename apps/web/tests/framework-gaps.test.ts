@@ -20,7 +20,7 @@ function setup(replies: unknown[], stored?: unknown) {
   const root = defineComponent({ render: () => h(Suspense, null, { default: () => h(FrameworkGaps, { handle }) }) })
   return { wrapper: mount(root), get, keys, clear }
 }
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
 it.each([[[]], [undefined]])('renders nothing for %j without an error', async (gaps) => {
   const { wrapper } = setup([page(gaps)])
@@ -79,4 +79,23 @@ it('drops the restart notice when the next page of gaps fails', async () => {
   expect(wrapper.find('[role="alert"]').exists()).toBe(true)
   expect(wrapper.text()).toContain('Synthetic gap')
   expect(wrapper.text()).not.toContain('The list was reloaded from the top.')
+})
+
+it('keeps the section and says it is loading while an expired list reloads', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  let finish: (value: unknown) => void = () => {}
+  const { wrapper } = setup([page([gap], 'cursor-a'), failure('cursor_expired'), new Promise((resolve) => { finish = resolve })])
+  await flushPromises()
+  const region = wrapper.get('[role="status"]')
+  expect(region.text()).toBe('')
+  await wrapper.get('button').trigger('click')
+  await flushPromises()
+  await vi.advanceTimersByTimeAsync(250)
+  expect(wrapper.get('section h2').text()).toBe('Data limits')
+  expect(wrapper.text()).not.toContain('Synthetic gap')
+  expect(region.text()).toBe('Loading…')
+  finish(page([gap]))
+  await flushPromises()
+  expect(wrapper.text()).toContain('Synthetic gap')
+  expect(region.text()).toBe('The list was reloaded from the top.')
 })

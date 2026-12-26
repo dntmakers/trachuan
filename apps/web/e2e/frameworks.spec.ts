@@ -227,6 +227,77 @@ test('words an empty and a weak search', async ({ page, context }) => {
   await expect(page.locator('article')).toHaveCount(2)
 })
 
+for (const [query, words] of [['Synthetic query', 'Tra theo số hiệu'], ['nothing', 'Không tìm thấy mục nào.'], ['weak', 'Bằng chứng yếu'], ['failed', 'Bạn thử lại sau.']] as const) {
+  test(`says that a slow search is loading until "${words}"`, async ({ page, context }) => {
+    await fixture(context, 'mixed')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    let answer: () => void = () => {}
+    const held = new Promise<void>((resolve) => { answer = resolve })
+    await page.route('**/api/v1/frameworks/search', async (route) => { await held; await (query === 'failed' ? route.fulfill({ status: 503, json: { error: { code: 'unavailable' } } }) : route.fallback()) })
+    await page.goto('/frameworks/search')
+    await page.waitForLoadState('networkidle')
+    const region = page.locator('main').getByRole('status')
+    await expect(region).toHaveCount(1)
+    await expect(region).toHaveText('')
+    await page.locator('form.fw-form input').fill(query)
+    await page.locator('form.fw-form input').press('Enter')
+    await expect(region).toHaveText('Đang tải…')
+    await expect(region.locator('.search-spinner')).toHaveCSS('animation-name', 'none')
+    const line = (await region.boundingBox())!
+    const form = (await page.locator('form.fw-form').boundingBox())!
+    expect(line.y).toBeGreaterThanOrEqual(form.y + form.height)
+    expect(line.y - form.y - form.height).toBeLessThan(40)
+    answer()
+    await expect(page.getByText(words).first()).toBeVisible()
+    await expect(region).toHaveText('')
+    await expect(page.locator('main .search-loading')).toHaveCount(0)
+  })
+}
+
+test('keeps the hits in place while more are loading', async ({ page, context }) => {
+  await fixture(context, 'mixed')
+  await page.setViewportSize({ width: 390, height: 844 })
+  let answer: () => void = () => {}
+  const held = new Promise<void>((resolve) => { answer = resolve })
+  await page.route('**/api/v1/frameworks/search', async (route) => { if (route.request().postDataJSON().cursor) await held; await route.fallback() })
+  await page.goto('/frameworks/search')
+  await page.waitForLoadState('networkidle')
+  await page.locator('form.fw-form input').fill('Synthetic query')
+  await page.locator('form.fw-form input').press('Enter')
+  const more = page.getByRole('button', { name: 'Xem thêm' })
+  await expect(more).toBeVisible()
+  const before = { button: await more.boundingBox(), page: await page.evaluate(() => document.documentElement.scrollHeight) }
+  await more.click()
+  await expect(page.locator('main').getByRole('status')).toHaveText('Đang tải…')
+  await expect(page.locator('.fw-more .search-loading')).toBeVisible()
+  await expect(page.locator('article')).toHaveCount(2)
+  expect({ button: await more.boundingBox(), page: await page.evaluate(() => document.documentElement.scrollHeight) }).toEqual(before)
+  answer()
+  await expect(page.locator('article')).toHaveCount(4)
+  await expect(page.locator('main .search-loading')).toHaveCount(0)
+})
+
+test('shows a loading line instead of an empty page while a control reloads', async ({ page, context }) => {
+  await fixture(context, 'full')
+  let answer: () => void = () => {}
+  const held = new Promise<void>((resolve) => { answer = resolve })
+  await page.route('**/api/v1/frameworks/controls/**', async (route) => {
+    if (new URL(route.request().url()).searchParams.has('next')) return route.fulfill({ json: { release: '20990101', items: [{ error: 'invalid_next', complete: false }] } })
+    await held
+    await route.fallback()
+  })
+  await page.goto(control)
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('button', { name: 'Xem tiếp' }).click()
+  await expect(page.getByText('Synthetic publisher body')).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1, name: 'A (1)/#%' })).toBeVisible()
+  await expect(page.locator('main').getByText('Đang tải…')).toBeVisible()
+  answer()
+  await expect(page.getByText('Synthetic publisher body')).toBeVisible()
+  await expect(page.getByText('Dữ liệu đã được cập nhật; trang hiện lại từ đầu.')).toBeVisible()
+  await expect(page.getByText('Đang tải…')).toHaveCount(0)
+})
+
 async function checkFrameworkPage(page: import('@playwright/test').Page, width: number) {
   await expect(page.locator('main')).toHaveCount(1)
   await expect(page.locator('h1')).toHaveCount(1)

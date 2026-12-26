@@ -29,7 +29,7 @@ async function more(wrapper: ReturnType<typeof mount>) {
   await wrapper.get('button').trigger('click')
   await flushPromises()
 }
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
 it('recognizes errors requiring a restart or a fixed 404', () => {
   expect(frameworkItemError('invalid_next')).toBe('restart')
@@ -145,9 +145,28 @@ it('drops the reload notice when the next continuation fails', async () => {
   const { wrapper } = setup([page({ units: [head], next: 'next-a' }), page({ error: 'invalid_next' }), page({ units: [head, body('Fresh line')], next: 'next-b' }), failure('unavailable')])
   await flushPromises()
   await more(wrapper)
-  expect(wrapper.findAll('[role="status"]')).toHaveLength(1)
+  expect(wrapper.text()).toContain('the page starts again from the top')
   await more(wrapper)
   expect(wrapper.find('[role="alert"]').exists()).toBe(true)
   expect(wrapper.text()).toContain('Fresh line')
-  expect(wrapper.find('[role="status"]').exists()).toBe(false)
+  expect(wrapper.text()).not.toContain('the page starts again from the top')
+})
+
+it.each([['a continuation', false], ['a reload after invalid_next', true]])('says that %s is loading', async (_name, reload) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  let finish: (value: unknown) => void = () => {}
+  const slow = new Promise((resolve) => { finish = resolve })
+  const { wrapper } = setup([page({ units: [head, body('First line')], next: 'next-a' }), ...(reload ? [page({ error: 'invalid_next' })] : []), slow])
+  await flushPromises()
+  const region = wrapper.get('[role="status"]')
+  expect(region.text()).toBe('')
+  await more(wrapper)
+  await vi.advanceTimersByTimeAsync(250)
+  expect(region.text()).toBe('Loading…')
+  expect(wrapper.text().includes('First line')).toBe(!reload)
+  expect(wrapper.find('button').exists()).toBe(!reload)
+  finish(page({ units: reload ? [head, body('Fresh line')] : [body('Fresh line')], complete: true }))
+  await flushPromises()
+  expect(region.text()).toBe('')
+  expect(wrapper.text()).toContain('Fresh line')
 })

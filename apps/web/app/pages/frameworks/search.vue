@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { refDebounced } from '@vueuse/core'
 import type { components } from '@trachuan/schema/gen/openapi'
 import { frameworkMessages } from '../../../i18n/frameworks'
 import { searchMessages } from '../../../i18n/search'
@@ -20,6 +21,8 @@ const result = ref<Result>()
 const error = ref('')
 const notice = ref('')
 const loading = ref(false)
+const slow = refDebounced(loading, 200)
+const waiting = computed(() => loading.value && slow.value)
 let action: Action | undefined
 const { data: status, clear } = await useAsyncData('framework-search-status', async () => {
   const response = await api.client.GET('/api/v1/frameworks')
@@ -70,7 +73,8 @@ async function search(more = false, restart: false | 'release' | 'cursor' = fals
     <h1>{{ labels.frameworks }}</h1>
     <form class="fw-form" @submit.prevent="search()"><CorpusControl current="frameworks" /><label>{{ labels.search }} <input v-model="query" class="input" autocomplete="off"></label><label>{{ labels.filter }} <select v-model="filter" class="input"><option value="">{{ labels.all }}</option><option v-for="code in codes" :key="code" :value="code">{{ code }}</option></select></label><button class="btn btn-primary" type="submit" :disabled="loading">{{ labels.search }}</button></form>
     <p v-if="(submitted ? result : status)?.access_unavailable" class="notice">{{ labels.accessUnavailable }}</p>
-    <p v-if="notice" role="status">{{ notice }}</p><p v-if="error" role="alert">{{ errorMessage(language, error) }}</p>
+    <div role="status"><p v-if="notice">{{ notice }}</p><div v-if="waiting" class="search-loading" :class="{ 'visually-hidden': result }"><span class="search-spinner" aria-hidden="true" />{{ labels.loading }}</div></div>
+    <p v-if="error" role="alert">{{ errorMessage(language, error) }}</p>
     <p v-if="result && !result.hits?.length" class="notice">{{ labels.nothingFound }}</p>
     <div v-else-if="result?.abstain" class="notice notice--warn search-state"><strong>{{ evidence.weak }}</strong><p>{{ evidence.weakDetail }}</p></div>
     <article v-for="hit in result?.hits" :key="hit.handle" class="fw-row">
@@ -78,7 +82,7 @@ async function search(more = false, restart: false | 'release' | 'cursor' = fals
       <p class="fw-meta">{{ [hit.kind, result?.frameworks?.[hit.handle.split('#')[0]!]?.name, hit.lookup ? labels.lookup : '', `${hit.mappings} ${labels.mappings}`].filter(Boolean).join(' · ') }}<template v-if="hit.text_withheld && result?.frameworks?.[hit.handle.split('#')[0]!]"><span> · </span><FrameworkAccess :access="result.frameworks[hit.handle.split('#')[0]!]!.access" /></template></p>
       <p v-if="hit.snippet" class="fw-source">{{ hit.snippet }}</p>
     </article>
-    <button v-if="result?.next_cursor" class="btn btn-secondary" type="button" :disabled="loading" @click="search(true)">{{ labels.more }}</button>
+    <div v-if="result?.next_cursor" class="fw-more"><button class="btn btn-secondary" type="button" :disabled="loading" @click="search(true)">{{ labels.more }}</button><div v-if="waiting" class="search-loading" aria-hidden="true"><span class="search-spinner" aria-hidden="true" />{{ labels.loading }}</div></div>
   </div>
 </template>
 <style scoped>
