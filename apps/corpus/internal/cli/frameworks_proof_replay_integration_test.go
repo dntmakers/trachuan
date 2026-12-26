@@ -58,7 +58,7 @@ func TestRestoredReleases_MatchTheirBindingsVectorsAndPools(t *testing.T) {
 			if err := proof.CheckRestoredRelease(ctx, restored.Conn, f.env.Table, release.Binding); err != nil {
 				return err
 			}
-			row, err := proof.ReadPoolRow(ctx, restored.Conn, release, runtime)
+			row, err := proof.ReadPoolRow(ctx, restored.Conn, f.env.Table, release, runtime)
 			if err != nil {
 				return err
 			}

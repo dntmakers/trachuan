@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"slices"
+
+	"danny.vn/trachuan/internal/frameworks/parse"
 )
 
 const poolsGate = "pools"
@@ -16,8 +18,8 @@ type poolEdge struct{ old, next string }
 
 func (e poolEdge) key() string { return e.old + ":" + e.next }
 
-func ReadPoolRow(ctx context.Context, db PoolDatabase, release ReplayRelease, runtime map[string]string) (PoolRow, error) {
-	snapshot, err := ReadPoolSnapshot(ctx, db)
+func ReadPoolRow(ctx context.Context, db PoolDatabase, table parse.Table, release ReplayRelease, runtime map[string]string) (PoolRow, error) {
+	snapshot, err := ReadPoolSnapshot(ctx, db, table)
 	if err != nil {
 		return PoolRow{}, restoredFailure(ctx, err)
 	}
@@ -71,10 +73,8 @@ func ComparePoolRows(f *Frozen, rows []PoolRow) ([]GateResult, error) {
 	gates := make([]GateResult, 0, len(edges))
 	for _, edge := range edges {
 		old, next := stored[edge.old], stored[edge.next]
-		code := ComparePools(old.Snapshot, next.Snapshot, poolEntrants(old.Membership, next.Membership))
-		if code == "" {
-			code = compareBaseBodyBlocks(f, old, next)
-		}
+		signed := readWithNullBlocks(f, edge, old.Snapshot, next.Snapshot)
+		code := ComparePools(signed, next.Snapshot, poolEntrants(old.Membership, next.Membership))
 		gates = append(gates, GateResult{Gate: poolsGate, Key: edge.key(), Pass: code == "", Reason: string(code)})
 	}
 	return gates, nil

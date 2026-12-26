@@ -788,10 +788,9 @@ func TestProject_RefusesInvalidDatabases(t *testing.T) {
 func TestProject_RecipeReader(t *testing.T) {
 	conn := openSchemaDB(t, 2)
 	seedFullSchema2(t, conn, syntheticSeedOptions{})
-	testfixture.CheckRecipeReader(t, false, func(t *testing.T, set testfixture.RecipeSet, _ string, _ int) error {
-		_, err := conn.Exec(t.Context(), testfixture.UpdateRecipes, set.Columns()...)
-		require.NoError(t, err)
-		_, err = projectReadOnly(t, conn, "20990102")
+	testfixture.CheckRecipeReader(t, false, func(t *testing.T, set testfixture.RecipeSet, step string, version int) error {
+		testfixture.StoreRecipes(t, conn, set, step, version)
+		_, err := projectReadOnly(t, conn, "20990102")
 		return err
 	})
 }

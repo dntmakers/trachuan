@@ -5,8 +5,6 @@ package releaserow_test
 import (
 	"context"
 	"encoding/json"
-	"maps"
-	"strings"
 	"testing"
 
 	"danny.vn/trachuan/internal/frameworks/parse"
@@ -39,9 +37,8 @@ func releaseDB(t *testing.T) *pgx.Conn {
 func TestReadRecipeReader(t *testing.T) {
 	db := releaseDB(t)
 	table := parse.Default()
-	testfixture.CheckRecipeReader(t, false, func(t *testing.T, set testfixture.RecipeSet, _ string, _ int) error {
-		_, err := db.Exec(t.Context(), testfixture.UpdateRecipes, set.Columns()...)
-		require.NoError(t, err)
+	testfixture.CheckRecipeReader(t, false, func(t *testing.T, set testfixture.RecipeSet, step string, version int) error {
+		testfixture.StoreRecipes(t, db, set, step, version)
 		row, err := releaserow.Read(t.Context(), db, table, releaserow.Metadata)
 		if err != nil {
 			require.Nil(t, row)
@@ -138,8 +135,7 @@ func TestRead_DiscardedErrorNeverReturnsARelease(t *testing.T) {
 func TestRead_ChecksTheWholeCombination(t *testing.T) {
 	db := releaseDB(t)
 	seven := testfixture.RecipeFixture(t, "parse", 7)
-	eight := maps.Clone(seven)
-	eight["parse"] = json.RawMessage(strings.NewReplacer(`"version":7`, `"version":8`, "controls/1", "controls/2").Replace(string(seven["parse"])))
+	eight := testfixture.RecipeFixture(t, "parse", 8)
 	for _, tc := range []struct {
 		name   string
 		schema int
