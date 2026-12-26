@@ -1,15 +1,19 @@
 import { expect, type Locator } from '@playwright/test'
+import { measureSome } from './measure'
 
 export async function checkControls(area: Locator) {
-  for (const link of await area.locator('a:not(.chip):not(.reader-relation-chip):visible').all()) {
-    await expect(link).toHaveCSS('text-decoration-line', 'underline')
-    await expect(link).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-    await expect(link).toHaveCSS('border-top-width', '0px')
-    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  const url = area.page().url()
+  for (const link of await measureSome(area.locator('a:not(.chip):not(.reader-relation-chip):visible'), url)) {
+    const message = `${url} ${link.element}`
+    expect(link.decoration, message).toBe('underline')
+    expect(link.background, message).toBe('rgba(0, 0, 0, 0)')
+    expect(link.borderTopWidth, message).toBe('0px')
+    expect(link.height, message).toBeGreaterThanOrEqual(44)
   }
-  for (const button of await area.locator('button:visible').all()) {
-    await expect(button).toHaveCSS('text-decoration-line', 'none')
-    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  for (const button of await measureSome(area.locator('button:visible'), url)) {
+    const message = `${url} ${button.element}`
+    expect(button.decoration, message).toBe('none')
+    expect(button.height, message).toBeGreaterThanOrEqual(44)
   }
 }
 

@@ -4,6 +4,7 @@ import { once } from 'node:events'
 import { createInterface } from 'node:readline'
 import { expect, test, type Page } from './test'
 import { openAccount } from './account-fixture'
+import { measure, measureSome } from './measure'
 
 async function withTopicSite(run: (origin: string) => Promise<void>) {
   const api = createServer((request, response) => {
@@ -33,13 +34,16 @@ async function withTopicSite(run: (origin: string) => Promise<void>) {
   }
 }
 
+const textOnlyPaths = ['/connect', '/sources', '/privacy', '/terms']
+
 async function checkChrome(page: Page, path: string, colorScheme: 'light' | 'dark', footerBand = true) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path).toBe(true)
   const pills = page.locator('.btn:visible:not(.google-button), .chip:visible, .topic-tree button:visible')
-  for (const pill of await pills.all()) {
-    const dimensions = await pill.evaluate(el => ({ height: el.getBoundingClientRect().height, radius: parseFloat(getComputedStyle(el).borderRadius) }))
-    expect(dimensions.height, path).toBeGreaterThanOrEqual(44)
-    expect(dimensions.radius, path).toBeGreaterThanOrEqual(dimensions.height / 2)
+  const hasPills = footerBand && (page.viewportSize()!.width >= 768 || !textOnlyPaths.includes(path))
+  for (const pill of hasPills ? await measureSome(pills, path) : await measure(pills)) {
+    const message = `${path} ${pill.element}`
+    expect(pill.height, message).toBeGreaterThanOrEqual(44)
+    expect(pill.radius, message).toBeGreaterThanOrEqual(pill.height / 2)
   }
   await page.keyboard.press('Tab')
   expect(await page.evaluate(() => {
@@ -52,8 +56,8 @@ async function checkChrome(page: Page, path: string, colorScheme: 'light' | 'dar
   const footer = page.locator('footer.site-footer')
   await expect(footer, path).toBeVisible()
   await expect(footer, path).toHaveCSS('background-color', colorScheme === 'light' ? 'rgb(15, 21, 36)' : 'rgb(19, 26, 46)')
-  for (const link of await page.locator('main a:visible:not(.btn):not(.chip), footer.site-footer a:visible:not(.site-logo)').all()) {
-    expect(await link.evaluate(element => getComputedStyle(element).textDecorationLine), path).toBe('underline')
+  for (const link of await measureSome(page.locator('main a:visible:not(.btn):not(.chip), footer.site-footer a:visible:not(.site-logo)'), path)) {
+    expect(link.decoration, `${path} ${link.element}`).toBe('underline')
   }
 }
 
@@ -74,6 +78,7 @@ for (const colorScheme of ['light', 'dark'] as const) for (const width of [360, 
     await withTopicSite(async origin => {
       await page.goto(`${origin}/vn/topics/1`)
       await expect(page.locator('main').getByText('Fixture topic').first()).toBeVisible()
+      await expect(page.locator('.site-header .account-link')).toBeAttached()
       await checkChrome(page, '/vn/topics/1', colorScheme)
     })
     const response = await page.goto('/no-such-page')

@@ -52,6 +52,9 @@ empty list. `null` means the parser does not know: every edition outside the
 `cis-benchmark` scheme starts there. A parser fills the list only from its own
 ownership result, never from the joined text.
 
+A list has at most 16,384 blocks, and its stored bytes are bounded from the
+body's line count before decoding.
+
 The same function runs in four places:
 
 | Where                                                        | On a bad list                                                                                                         |
@@ -154,7 +157,9 @@ bodies, chunks and vectors stay equal.
 
 The active signed release stays on schema 2, and the proof compares it with the
 rebuilt base pool. That comparison reads a schema 2 row as one with null blocks,
-and it requires null for every control of the base pool.
+and it requires null for every control of the base pool while the active release
+is on schema 2. From a schema 3 release on, schema and parse versions must be
+equal and blocks compare like the body.
 
 Rolling back the corpus activates the earlier schema 2 release, which the image
 still reads. An image below the floor is refused.

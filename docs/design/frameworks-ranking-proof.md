@@ -188,7 +188,9 @@ change never excuses vector drift. Rebuild with the frozen `writer_pair`.
 
 Freeze only after [text blocks](frameworks-text-blocks.md#order) are merged and
 the recorded runs are made again. No verdict from an earlier parse recipe or
-schema carries over. Read a schema 2 row as one with null blocks.
+schema carries over. Read a schema 2 row as one with null blocks. Each recorded
+run's step recipes must equal its pool's frozen baseline recipes, except the
+build's lexical runtime.
 
 Every dump in a proof, signed, recorded or rebuilt, uses the `writer_pair` of
 the compiled [registry](embedding-recipe-files.md#registry), today the

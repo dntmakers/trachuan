@@ -43,6 +43,8 @@ type PoolMapping struct {
 	EvidenceHash string     `json:"evidence_hash"`
 }
 type PoolSnapshot struct {
+	SchemaVersion   int               `json:"schema_version"`
+	ParseVersion    int               `json:"parse_version"`
 	Versions        []PoolVersion     `json:"versions"`
 	Frameworks      []PoolRecord      `json:"frameworks"`
 	Membership      []PoolRecord      `json:"membership"`
@@ -151,6 +153,9 @@ func ComparePools(old, next PoolSnapshot, entrants []VersionKey) PoolCode {
 		return PoolControl
 	}
 	if old.InvalidMappings || next.InvalidMappings || !samePoolMappings(old.Mappings, next.Mappings, declared) {
+		return PoolControl
+	}
+	if !samePoolRecipes(old, next) {
 		return PoolControl
 	}
 	if code := comparePoolRecords(old.Controls, next.Controls, a, b, PoolControl); code != "" {

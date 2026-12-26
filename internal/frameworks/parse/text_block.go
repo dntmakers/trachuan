@@ -3,6 +3,7 @@ package parse
 import (
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 
 	"danny.vn/trachuan/internal/exactjson"
@@ -13,6 +14,9 @@ const (
 	BlockText    = "text"
 	BlockLiteral = "literal"
 	BlockTable   = "table"
+
+	maxTextBlocks = 16384
+	storedBlock   = `{"last": , "first": , "format": "literal"}, `
 )
 
 type TextBlock struct {
@@ -26,6 +30,9 @@ func errTextBlocks() error { return errors.New("invalid text blocks") }
 func ValidateTextBlocks(body string, blocks []TextBlock) error {
 	if blocks == nil {
 		return nil
+	}
+	if len(blocks) > maxTextBlocks {
+		return errTextBlocks()
 	}
 	lines := strings.Split(body, "\n")
 	next := 0
@@ -62,9 +69,17 @@ func blankLines(lines []string) bool {
 	return true
 }
 
+func maxTextBlockBytes(body string) int {
+	last := strings.Count(body, "\n")
+	return len("[]") + min(last+1, maxTextBlocks)*(len(storedBlock)+2*len(strconv.Itoa(last)))
+}
+
 func DecodeTextBlocks(raw []byte, body string) ([]TextBlock, error) {
+	if len(raw) > maxTextBlockBytes(body) {
+		return nil, errTextBlocks()
+	}
 	var blocks []TextBlock
-	if json.Unmarshal(raw, &blocks) != nil || !exactjson.MatchesJSON(raw, blocks) || ValidateTextBlocks(body, blocks) != nil {
+	if json.Unmarshal(raw, &blocks) != nil || ValidateTextBlocks(body, blocks) != nil || !exactjson.MatchesJSON(raw, blocks) {
 		return nil, errTextBlocks()
 	}
 	return blocks, nil

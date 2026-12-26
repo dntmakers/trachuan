@@ -97,11 +97,18 @@ func decodeControl(marked bool, raw json.RawMessage) (Control, bool) {
 		}
 		return c, true
 	}
-	var row markedControl
-	if json.Unmarshal(raw, &row) != nil || !exactjson.MatchesJSON(raw, row) || parse.ValidateTextBlocks(row.Body, row.BodyBlocks) != nil {
+	var row struct {
+		Control
+		BodyBlocks json.RawMessage `json:"body_blocks"`
+	}
+	if json.Unmarshal(raw, &row) != nil {
 		return Control{}, false
 	}
-	row.Control.BodyBlocks = row.BodyBlocks
+	blocks, err := parse.DecodeTextBlocks(row.BodyBlocks, row.Body)
+	if err != nil || !exactjson.MatchesJSON(raw, markedControl{Control: row.Control, BodyBlocks: blocks}) {
+		return Control{}, false
+	}
+	row.Control.BodyBlocks = blocks
 	return row.Control, true
 }
 

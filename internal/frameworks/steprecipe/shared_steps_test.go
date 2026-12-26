@@ -163,8 +163,9 @@ func stepFixtures(t *testing.T, name string, version int) []stepFixture {
 			identity = strings.Repeat("a", 64)
 		}
 		params := steprecipe.NewParseParameters([]steprecipe.Binding{steprecipe.BindingFor(id, entry)}, identity).Map()
-		if version > 5 {
-			params["ocr_gate"], params["ocr_waivers"] = version-5, 1
+		params["schema"] = steprecipe.RecordSchema(version)
+		if gate := steprecipe.OCRGate(version); gate != 0 {
+			params["ocr_gate"], params["ocr_waivers"] = gate, 1
 			bindings := params["parsers"].([]map[string]any)
 			bindings[0]["ocr_pages"] = entry.OCRPages
 		}
@@ -193,8 +194,8 @@ func versionsUnknownToPython(name string) []int {
 }
 
 func TestParseEight_RefusesEveryChangedLeaf(t *testing.T) {
-	for _, fixture := range stepFixtures(t, "parse", 7) {
-		raw := strings.NewReplacer(`"version":7`, `"version":8`, `"schema":"controls/1"`, `"schema":"controls/2"`).Replace(string(fixture.raw))
+	for _, fixture := range stepFixtures(t, "parse", 8) {
+		raw := string(fixture.raw)
 		if !stepVerdict("parse", []byte(raw)) {
 			t.Fatal("Go rejected valid parse/8 " + fixture.name)
 		}

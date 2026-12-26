@@ -1,23 +1,23 @@
 import { expect, test, type Page } from './test'
 import { checkActionGeometry, checkControls } from './control-checks'
+import { measureSome } from './measure'
 
 async function navigate(page: Page, path: string) {
   await page.evaluate(path => (document.querySelector('#__nuxt') as unknown as { __vue_app__: { config: { globalProperties: { $router: { push: (path: string) => Promise<void> } } } } }).__vue_app__.config.globalProperties.$router.push(path), path)
 }
 
 async function shapes(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-  const buttons = page.locator('.search-header button:visible, .search-page button:visible, .reader-main button:visible')
-  expect(await buttons.count()).toBeGreaterThan(0)
-  for (const button of await buttons.all()) {
-    const box = await button.boundingBox()
-    expect(box!.height).toBeGreaterThanOrEqual(44)
-    if (!await button.evaluate(el => el.classList.contains('ghost-button'))) expect(parseFloat(await button.evaluate(el => getComputedStyle(el).borderTopLeftRadius))).toBeGreaterThanOrEqual(box!.height / 2)
+  const path = new URL(page.url()).pathname
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), path).toBe(true)
+  for (const button of await measureSome(page.locator('.search-header button:visible, .search-page button:visible, .reader-main button:visible'), path)) {
+    const message = `${path} ${button.element}`
+    expect(button.height, message).toBeGreaterThanOrEqual(44)
+    if (!button.ghost) expect(button.radius, message).toBeGreaterThanOrEqual(button.height / 2)
   }
-  for (const chip of await page.locator('.chip:visible, .reader-relation-chip:visible').all()) {
-    const box = await chip.boundingBox()
-    expect(box!.height).toBeGreaterThanOrEqual(24)
-    expect(parseFloat(await chip.evaluate(el => getComputedStyle(el).borderTopLeftRadius))).toBeGreaterThanOrEqual(box!.height / 2)
+  for (const chip of await measureSome(page.locator('.chip:visible, .reader-relation-chip:visible'), path)) {
+    const message = `${path} ${chip.element}`
+    expect(chip.height, message).toBeGreaterThanOrEqual(24)
+    expect(chip.radius, message).toBeGreaterThanOrEqual(chip.height / 2)
   }
 }
 
@@ -76,7 +76,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
         expect(actionsBox.y).toBeLessThan(statusBox.y + statusBox.height)
         expect(actionsBox.y + actionsBox.height).toBeGreaterThan(statusBox.y)
       }
-      for (const action of await page.locator('.result-card').first().locator('.result-actions a, .result-actions button').all()) expect(await action.evaluate(el => { const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); const tops = new Set<number>(); for (let node = walker.nextNode(); node; node = walker.nextNode()) { if (!node.textContent?.trim()) continue; const range = document.createRange(); range.selectNodeContents(node); for (const rect of range.getClientRects()) tops.add(Math.round(rect.top)) } return tops.size })).toBe(1)
+      for (const action of await measureSome(page.locator('.result-card').first().locator('.result-actions a, .result-actions button'), '/vn/search')) {
+        expect(action.textLines, `/vn/search ${action.element}`).toBe(1)
+      }
       const resultNumber = head.locator('.result-number')
       await expect(resultNumber).toHaveText(documentNumber)
       await expect(resultNumber).not.toHaveCSS('text-overflow', 'ellipsis')
@@ -95,11 +97,14 @@ for (const colorScheme of ['light', 'dark'] as const) {
       expect(fontSizes.length).toBeGreaterThan(0)
       for (const size of fontSizes) expect(size).toBeGreaterThanOrEqual(12)
       await expect(page.locator('.result-card-footer')).toHaveCount(0)
-      for (const area of await page.locator('.result-card-head, .result-card-body, .result-nodes').all()) await expect(area).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-      for (const action of await head.locator('.result-actions a, .result-actions button').all()) {
-        expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-        await expect(action).toHaveCSS('text-decoration-line', await action.evaluate(el => el.tagName === 'A' ? 'underline' : 'none'))
-        await expect(action).toHaveCSS('font-size', '13px')
+      for (const area of await measureSome(page.locator('.result-card-head, .result-card-body, .result-nodes'), '/vn/search')) {
+        expect(area.background, `/vn/search ${area.element}`).toBe('rgba(0, 0, 0, 0)')
+      }
+      for (const action of await measureSome(head.locator('.result-actions a, .result-actions button'), '/vn/search')) {
+        const message = `/vn/search ${action.element}`
+        expect(action.height, message).toBeGreaterThanOrEqual(44)
+        expect(action.decoration, message).toBe(action.tag === 'A' ? 'underline' : 'none')
+        expect(action.fontSize, message).toBe('13px')
       }
       if (width === 1366) {
         const text = page.locator('.result-text')
