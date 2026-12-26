@@ -3,9 +3,12 @@
 package serve
 
 import (
+	"context"
 	"slices"
 	"testing"
 
+	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/retrieval"
 	"github.com/stretchr/testify/require"
 )
 
@@ -89,13 +92,34 @@ func TestTraceSearch_MatchesSearchErrorsOnFixture(t *testing.T) {
 		for _, filters := range []map[string][]string{nil, {"frameworks": {"fw-beta"}}} {
 			r := Request{Query: "quartz", Filters: filters}
 			traced, traceErr := e.TraceSearch(t.Context(), r, caller)
-			require.NoError(t, traceErr)
-			response, searchErr := e.Search(t.Context(), r, caller)
-			require.ErrorIs(t, searchErr, ErrUnavailable)
-			require.Equal(t, searchErr, traced.Err)
-			require.Equal(t, response, traced.Response)
-			require.Nil(t, traced.Order)
+			require.Equal(t, ErrUnavailable, traceErr)
+			require.Zero(t, traced)
 		}
+	}
+}
+
+type nthQueryFails struct {
+	retrieval.Embedder
+	fails, calls int
+}
+
+func (q *nthQueryFails) Embed(ctx context.Context, text string) (embedding.Vector, error) {
+	q.calls++
+	if q.calls == q.fails {
+		return embedding.Vector{}, ErrUnavailable
+	}
+	return q.Embedder.Embed(ctx, text)
+}
+
+func TestTraceSearch_ReturnsAFailureOfOneSearch(t *testing.T) {
+	base, _ := buildFixture(t, false)
+	e, err := openFourFixture(t, base, fourWire(t))
+	require.NoError(t, err)
+	source := e.embedder
+	for fails, want := range map[int]error{1: ErrUnavailable, 2: ErrUnavailable, 3: nil} {
+		e.embedder = &nthQueryFails{Embedder: source, fails: fails}
+		_, traceErr := e.TraceSearch(t.Context(), Request{Query: "quartz", Limit: 1}, fakeCaller())
+		require.Equal(t, want, traceErr, fails)
 	}
 }
 
