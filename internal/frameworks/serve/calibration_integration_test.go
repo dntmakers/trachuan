@@ -40,7 +40,7 @@ func openFixtureCalibration(ctx context.Context, conn *pgx.Conn) (build.Calibrat
 	if err != nil {
 		return nil, nil, err
 	}
-	engine, err := Open(ctx, pool, syntheticQuery{}, Options{ParserTable: parse.Default(), CursorKey: []byte(strings.Repeat("c", 32))})
+	engine, err := Open(ctx, pool, syntheticQuery{}, Options{Pair: writerPin(), ParserTable: parse.Default(), CursorKey: []byte(strings.Repeat("c", 32))})
 	if err != nil {
 		pool.Close()
 		return nil, nil, err

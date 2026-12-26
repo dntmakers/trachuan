@@ -57,7 +57,11 @@ func TestCISBenchmark_FieldInventory(t *testing.T) {
 			in.Layout[9] = strings.Replace(in.Layout[9], "  Still.\n", "", 1)
 		}},
 		{"missing first label", cisTestFieldHash(noReferences &^ 1), "missing benchmark profile", func(in *PDFInputs) { cisDropField(in, 8, "Profile Applicability:") }},
-		{"missing last label", cisTestFieldHash(noReferences &^ (1 << 9)), "missing benchmark field", func(in *PDFInputs) { cisChangeText(in, 9, 8, "CIS Controls:", "Extra words") }},
+		{"missing last label", cisTestFieldHash(noReferences &^ (1 << 9)), "missing benchmark field", func(in *PDFInputs) {
+			cisChangeText(in, 9, 8, "CIS Controls:", "Extra words")
+			in.BBox[9].Blocks = slices.Delete(in.BBox[9].Blocks, 9, len(in.BBox[9].Blocks)-1)
+			in.Layout[9] = strings.Replace(in.Layout[9], cisFixtureTableLayout, "", 1)
+		}},
 		{"no middle label", cisTestFieldHash(1 | 1<<9), "missing benchmark field", func(in *PDFInputs) {
 			for _, label := range []string{"Description:", "Rationale:", "Impact:"} {
 				cisDropField(in, 8, label)

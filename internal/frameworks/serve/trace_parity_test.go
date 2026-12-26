@@ -38,6 +38,11 @@ func TestTraceSearch_MatchesSearchErrors(t *testing.T) {
 			} {
 				t.Run(rc.name, func(t *testing.T) {
 					traced, traceErr := e.TraceSearch(context.Background(), rc.request, tc.caller)
+					if !SearchRefused(context.Background(), rc.want) {
+						require.Equal(t, rc.want, traceErr)
+						require.Zero(t, traced)
+						return
+					}
 					require.NoError(t, traceErr)
 					response, searchErr := e.Search(context.Background(), rc.request, tc.caller)
 					require.ErrorIs(t, searchErr, rc.want)

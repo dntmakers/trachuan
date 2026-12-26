@@ -41,6 +41,12 @@ recipe hash; Go is their only value validator, so a released updater never
 refuses a later release because a parser was added. The shared vectors mark
 those mutations as Go-only.
 
+For `dense` and `embed` the two sides differ until the Python readers use the
+[embedding registry](embedding-registry-rules.md): Go accepts any well-formed
+pair at decoding and requires a listed one when it reads the row, while Python
+accepts only the reference pair. Python signs and gates the host, so the
+stricter side decides.
+
 The law embed stage recipe hash has one implementation in
 [`embedding`](../../internal/embedding/stage_recipe.go), used by the law writer
 and the frameworks embed validator.
@@ -48,10 +54,11 @@ and the frameworks embed validator.
 ## One release row reader
 
 Only [`releaserow.Read`](../../internal/frameworks/releaserow/read.go) reads a
-frameworks release row. It returns the row after both validators succeed, and
-`nil` with an error otherwise, so ignoring the error cannot yield recipe data.
-Build, downstream projection, serving, evaluation, release checks and the
-`corpus frameworks release-row` export all read through it.
+frameworks release row. It returns the row after both validators succeed and the
+embedding registry lists its pair, and `nil` with an error otherwise, so
+ignoring the error cannot yield recipe data. Build, downstream projection,
+serving, evaluation, release checks and the `corpus frameworks release-row`
+export all read through it.
 
 A source test parses every non-test Go file in the module with the standard
 library and inspects every string literal, including each operand of

@@ -116,6 +116,8 @@ Record schemas, named in each manifest and versioned with its recipe:
 - `controls/1`: `code`, `version`, `citation`, `citation_norm`, `kind`, `parent`
   (citation or null), `ordinal`, `status`, `title` (ours), `title_original`,
   `body`, `notes[]`, `tables[]`, `supersedes`, `amends`.
+- `controls/2` (proposed): `controls/1` plus
+  [`body_blocks`](frameworks-text-blocks.md#storage).
 - `edges/1`, `edges/2` and `edges/3`: edge records. Choose the closed decoder
   from the sealed artifact recipe. See the
   [relate recipe and provenance rules](frameworks-links.md#mapping-evidence-provenance).
@@ -215,11 +217,12 @@ therefore whole or absent, and never modified afterwards.
 A rerun validates and skips each existing step directory. It checks its
 manifest, output hashes and recorded inputs against the sealed recipes. Older
 artifacts remain readable for resume validation. Build and evaluation require
-amended snapshot 4 and [schema 2](frameworks.md#data-model). Follow the
-[signing rollout](frameworks-release.md#signing-workflow) for older unsigned
-runs. For other step failures, remove the failed directory and every later one,
-or start a new `<rel>`. A step that fails before publication leaves only its
-temporary directory, removed on the next run.
+amended snapshot 4 and [schema 2](frameworks.md#data-model), and after the
+[proposed change](frameworks-text-blocks.md#storage) schema 3 with parse 8.
+Follow the [signing rollout](frameworks-release.md#signing-workflow) for older
+unsigned runs. For other step failures, remove the failed directory and every
+later one, or start a new `<rel>`. A step that fails before publication leaves
+only its temporary directory, removed on the next run.
 
 Once `snapshot` exists, verify each frozen law manifest and bundle through the
 shared verifier and check the hashes of the frozen inputs. A retry may omit

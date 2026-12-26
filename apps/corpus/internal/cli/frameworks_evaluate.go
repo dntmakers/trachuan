@@ -7,6 +7,7 @@ import (
 	"regexp"
 
 	"danny.vn/trachuan/internal/builderurl"
+	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/parse"
 
 	lawbuild "danny.vn/trachuan/apps/corpus/internal/stage/build"
@@ -79,6 +80,10 @@ func (d *frameworkDatabase) restore(ctx context.Context, req build.DatabaseReque
 }
 
 func openFrameworkEvaluation(ctx context.Context, conn *pgx.Conn, key []byte, query retrieval.Embedder, table parse.Table) (evaluate.Engine, func(), error) {
+	registry, err := embedding.EmbeddedRegistry()
+	if err != nil {
+		return nil, nil, fmt.Errorf("load embedding registry: %w", err)
+	}
 	config, err := builderurl.PoolConfigFromConn(conn.Config())
 	if err != nil {
 		return nil, nil, fmt.Errorf("configure evaluation database: %w", &frameworkEmbedError{cause: err})
@@ -90,7 +95,7 @@ func openFrameworkEvaluation(ctx context.Context, conn *pgx.Conn, key []byte, qu
 		return nil, nil, fmt.Errorf("open evaluation database: %w", &frameworkEmbedError{cause: err})
 	}
 	engine, err := evaluate.OpenWithFailureCauses(ctx, func(ctx context.Context) (evaluate.Engine, error) {
-		return serve.Open(ctx, pool, query, serve.Options{CursorKey: key, ParserTable: table})
+		return serve.Open(ctx, pool, query, serve.Options{CursorKey: key, ParserTable: table, Pair: serve.PinWriter(registry)})
 	})
 	if err != nil {
 		pool.Close()

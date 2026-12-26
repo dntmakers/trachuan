@@ -66,38 +66,63 @@ func caseOutcome(c GoldenCase, response serve.Response, err error, controls map[
 	return o
 }
 
+type caseSearch func(serve.Request, serve.Caller) (serve.Response, error)
+
 func scoreCases(ctx context.Context, e EvaluationEngine, request EvaluationRequest) []CaseResult {
-	controls := map[string]Control{}
-	for _, c := range request.Controls {
-		controls[controlHandle(c)] = c
-	}
+	controls := controlIndex(request.Controls)
 	results := make([]CaseResult, 0, len(request.Cases))
 	for _, c := range request.Cases {
-		r := CaseResult{ID: c.ID, Adjudication: c.Adjudication, Target: c.Target, Code: c.Code, Version: c.Version, Access: c.Access, Negative: c.Negative, Results: map[string]map[string]CaseOutcome{}, Filter: map[string]string{}}
-		if c.Adjudication == "accepted" || c.Adjudication == "unverified" {
-			for _, name := range []string{"free-only", "full"} {
-				caller := freeCaller()
-				if name == "full" {
-					caller = fullCaller()
-				}
-				r.Results[name] = map[string]CaseOutcome{}
-				for _, mode := range []string{"open", "filtered"} {
-					if c.Negative && mode == "filtered" {
-						continue
-					}
-					response, err := e.Search(ctx, caseRequest(c, mode), caller)
-					r.Results[name][mode] = caseOutcome(c, response, err, controls)
-				}
-			}
-		}
-		r.CaseSets = map[string]map[string]CaseOutcome{}
-		for _, caseSet := range []string{"public", "licensed"} {
-			if len(r.Results) > 0 && (caseSet == "licensed" || r.Access == "free" || r.Negative) {
-				r.CaseSets[caseSet] = r.Results[caseSetCaller(caseSet)]
-			}
-			r.Filter[caseSet] = build.CaseFilter(r, caseSet)
-		}
-		results = append(results, r)
+		results = append(results, scoreCase(c, controls, func(r serve.Request, caller serve.Caller) (serve.Response, error) {
+			return e.Search(ctx, r, caller)
+		}))
 	}
 	return results
+}
+
+func controlIndex(controls []Control) map[string]Control {
+	index := map[string]Control{}
+	for _, c := range controls {
+		index[controlHandle(c)] = c
+	}
+	return index
+}
+
+func scoreCase(c GoldenCase, controls map[string]Control, search caseSearch) CaseResult {
+	results := map[string]map[string]CaseOutcome{}
+	if modes := caseModes(c); len(modes) > 0 {
+		for _, name := range []string{"free-only", "full"} {
+			caller := freeCaller()
+			if name == "full" {
+				caller = fullCaller()
+			}
+			results[name] = map[string]CaseOutcome{}
+			for _, mode := range modes {
+				response, err := search(caseRequest(c, mode), caller)
+				results[name][mode] = caseOutcome(c, response, err, controls)
+			}
+		}
+	}
+	return caseResult(c, results)
+}
+
+func caseModes(c GoldenCase) []string {
+	switch {
+	case c.Adjudication != "accepted" && c.Adjudication != "unverified":
+		return nil
+	case c.Negative:
+		return []string{"open"}
+	}
+	return []string{"open", "filtered"}
+}
+
+func caseResult(c GoldenCase, results map[string]map[string]CaseOutcome) CaseResult {
+	r := CaseResult{ID: c.ID, Adjudication: c.Adjudication, Target: c.Target, Code: c.Code, Version: c.Version, Access: c.Access, Negative: c.Negative, Results: results, Filter: map[string]string{}}
+	r.CaseSets = map[string]map[string]CaseOutcome{}
+	for _, caseSet := range []string{"public", "licensed"} {
+		if len(r.Results) > 0 && (caseSet == "licensed" || r.Access == "free" || r.Negative) {
+			r.CaseSets[caseSet] = r.Results[caseSetCaller(caseSet)]
+		}
+		r.Filter[caseSet] = build.CaseFilter(r, caseSet)
+	}
+	return r
 }
