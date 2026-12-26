@@ -106,8 +106,8 @@ func checkRelease(ctx context.Context, tx pgx.Tx, rel string, table parse.Table)
 	if row.Rel != rel {
 		return errors.New("release rel mismatch")
 	}
-	if err = schema.CheckSchema(ctx, tx, requiredSchemaVersion); err != nil {
-		return hideProjectErr(ctx, "verify schema version 2", err)
+	if err = schema.CheckSchema(ctx, tx, row.SchemaVersion); err != nil {
+		return hideProjectErr(ctx, "verify schema version", err)
 	}
 	return nil
 }

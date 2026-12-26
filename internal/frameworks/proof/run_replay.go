@@ -16,7 +16,7 @@ func ReplayRestored(ctx context.Context, restored RestoredDatabase, table parse.
 	}
 	replay := ReleaseReplay{Release: release, Vectors: NewVectorLog(release.Binding.Rel)}
 	var err error
-	if replay.Pool, err = ReadPoolRow(ctx, restored.Conn, release, runtime); err != nil {
+	if replay.Pool, err = ReadPoolRow(ctx, restored.Conn, table, release, runtime); err != nil {
 		return err
 	}
 	if replay.Former, err = ReadFormerPool(ctx, restored.Conn, table, release.Binding.Rel); err != nil {

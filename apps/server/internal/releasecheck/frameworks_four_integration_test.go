@@ -75,10 +75,10 @@ func TestFrameworksSmoke_ExactSteps(t *testing.T) {
 	client := embedding.NewClient("http://embedder", &http.Client{Transport: &smokeTransport{}})
 	for _, reader := range []string{"serve", "releasecheck"} {
 		t.Run(reader, func(t *testing.T) {
-			testfixture.CheckRecipeReader(t, false, func(t *testing.T, set testfixture.RecipeSet, _ string, _ int) error {
+			testfixture.CheckRecipeReader(t, false, func(t *testing.T, set testfixture.RecipeSet, step string, version int) error {
 				ctx := t.Context()
-				_, err := admin.Exec(ctx, testfixture.UpdateRecipes, set.Columns()...)
-				require.NoError(t, err)
+				testfixture.StoreRecipes(t, admin, set, step, version)
+				var err error
 				if reader == "serve" {
 					q := embedding.QueryRecipe1()
 					_, err = serve.Open(ctx, db, embedding.Query{Client: client, RecipeHash: q.Hash(), ExpectedRecipe: &q}, serve.Options{Pair: serve.PinService(testfixture.EmbeddedRegistry()), CursorKey: make([]byte, 32), ParserTable: parse.Default()})

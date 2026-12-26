@@ -108,10 +108,9 @@ func TestOrderedExportRecipeReader(t *testing.T) {
 	base, data := databaseFixture(t)
 	conn := frameworkDB(t)
 	require.NoError(t, loadDatabase(t.Context(), conn, base, "20990101", data, fakeEmbedder{}))
-	testfixture.CheckRecipeReader(t, false, func(t *testing.T, set testfixture.RecipeSet, _ string, _ int) error {
-		_, err := conn.Exec(t.Context(), testfixture.UpdateRecipes, set.Columns()...)
-		require.NoError(t, err)
-		_, err = OrderedExport(t.Context(), conn)
+	testfixture.CheckRecipeReader(t, false, func(t *testing.T, set testfixture.RecipeSet, step string, version int) error {
+		testfixture.StoreRecipes(t, conn, set, step, version)
+		_, err := OrderedExport(t.Context(), conn)
 		return err
 	})
 }

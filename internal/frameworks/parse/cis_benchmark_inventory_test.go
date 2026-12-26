@@ -30,7 +30,7 @@ func TestCISBenchmark_Inventory(t *testing.T) {
 		{Citation: "2", CitationNorm: "2", Kind: "section", Parent: -1, Ordinal: 2, PublisherTitle: "Second branch", Body: "Standalone prose.", Status: "active"},
 		{Citation: "2.1", CitationNorm: "2.1", Kind: "section", Parent: 2, Ordinal: 3, PublisherTitle: "Introduction", Status: "active"},
 	}
-	if !reflect.DeepEqual(nodes, want) {
+	if !reflect.DeepEqual(cisWithoutBlocks(t, nodes), want) {
 		t.Fatalf("inventory mismatch: %#v", nodes)
 	}
 }

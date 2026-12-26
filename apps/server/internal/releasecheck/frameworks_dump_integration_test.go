@@ -72,7 +72,7 @@ func TestFrameworksDump_SignerReadsTheSchemaFromTheArchive(t *testing.T) {
 			config := source.Config().ConnConfig
 			dump := filepath.Join(t.TempDir(), "frameworks.dump")
 			pgCommand(t, config, dumpPath, nil, "-Fc", "-Z", "zstd:1", "--no-owner", "--no-privileges", "--no-comments", "--file", dump, config.Database)
-			for version, want := range map[int]string{1: unsupported, 2: tc.wantTwo} {
+			for version, want := range map[int]string{1: unsupported, 2: tc.wantTwo, 3: unsupported} {
 				if got := frameworksDumpCheck(t, restorePath, dump, version, retrieval); got != want {
 					t.Fatalf("dump of %s checked as schema %d: got %q, want %q", tc.name, version, got, want)
 				}

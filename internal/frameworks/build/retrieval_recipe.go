@@ -49,7 +49,7 @@ func validBuildVersions(root map[string]json.RawMessage) bool {
 	if version == 4 {
 		expected = expectedFourBuild(r.Families)
 	}
-	if !exactjson.MatchesJSON(root["recipe"], expected) {
+	if !matchesBuildRecipe(expected, func(r recipe) bool { return exactjson.MatchesJSON(root["recipe"], r) }) {
 		return false
 	}
 	if r.Status == "placeholder" {

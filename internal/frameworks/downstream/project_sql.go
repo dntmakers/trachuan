@@ -1,7 +1,5 @@
 package downstream
 
-const requiredSchemaVersion = 2
-
 const (
 	lawBasisSQL = `SELECT b.country, b.rel
 FROM public.mapping_law_basis b

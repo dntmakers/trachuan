@@ -258,9 +258,8 @@ func TestFrameworksReleaseRow_RecipeReader(t *testing.T) {
 	if _, statErr := os.Stat(filepath.Join(work, rel, "release", "release.json")); !os.IsNotExist(statErr) {
 		t.Error("published invalid row")
 	}
-	testfixture.CheckRecipeReader(t, false, func(t *testing.T, set testfixture.RecipeSet, _ string, _ int) error {
-		_, updateErr := conn.Exec(t.Context(), testfixture.UpdateRecipes, set.Columns()...)
-		require.NoError(t, updateErr)
+	testfixture.CheckRecipeReader(t, false, func(t *testing.T, set testfixture.RecipeSet, step string, version int) error {
+		testfixture.StoreRecipes(t, conn, set, step, version)
 		_, readErr := releaserow.Read(t.Context(), conn, parse.Default(), releaserow.Metadata)
 		return readErr
 	})

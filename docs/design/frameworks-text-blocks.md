@@ -1,9 +1,8 @@
 # Control frameworks: text blocks
 
-Proposed; the owner approves [schema 3](#storage). This note owns how a stored
-control body keeps the difference between a field label, prose, fixed-pitch text
-and a table, from the parser to the read result. The page side is
-[framework text on the website](web-frameworks-text.md).
+This note owns how a stored control body keeps the difference between a field
+label, prose, fixed-pitch text and a table, from the parser to the read result.
+The page side is [framework text on the website](web-frameworks-text.md).
 
 ## What is known and where it is lost
 
@@ -53,6 +52,9 @@ empty list. `null` means the parser does not know: every edition outside the
 `cis-benchmark` scheme starts there. A parser fills the list only from its own
 ownership result, never from the joined text.
 
+A list has at most 16,384 blocks, and its stored bytes are bounded from the
+body's line count before decoding.
+
 The same function runs in four places:
 
 | Where                                                        | On a bad list                                                                                                         |
@@ -90,10 +92,10 @@ error, because no other served query reads the column.
   The readers are the Go step and release row readers, the signer
   (`deploy/github/frameworks_steps.py`, `frameworks_release.py`) and the host
   (`deploy/host/updater/deploy_frameworks_step_recipes.py`,
-  `deploy_frameworks_verify.py`). Today they check the snapshot and parse pair
-  apart from the schema version. With schema 3 the signer, the host and the Go
-  release row reader check the whole row. One shared case file holds each valid
-  row and each row with one value changed.
+  `deploy_frameworks_verify.py`). The signer and the host still check the
+  snapshot and parse pair apart from the schema version. With schema 3 the
+  signer, the host and the Go release row reader check the whole row. One shared
+  case file holds each valid row and each row with one value changed.
 
 - The column holds no text but describes licensed text, so it is licensed
   material. It is read only by the query that reads `body`, under the same
@@ -143,7 +145,9 @@ publication, so the marks need no rebuild of a served release.
    their snapshot digests, then freeze and run the proof.
 3. Ship an image whose engine, `server frameworks-schema`, `release-check` and
    host verifier accept the combinations above, with the matching OpenAPI and
-   page. The signer pins the schema 3 DDL digest.
+   page. The signer pins the schema 3 DDL digest. The block check in
+   `release-check` and `read` lands before the signer or the host accepts parse
+   recipe 8.
 4. Raise and verify the [release floor](release-floor.md) at that image.
 5. Build, evaluate, sign and activate a schema 3 release.
 
@@ -155,7 +159,9 @@ bodies, chunks and vectors stay equal.
 
 The active signed release stays on schema 2, and the proof compares it with the
 rebuilt base pool. That comparison reads a schema 2 row as one with null blocks,
-and it requires null for every control of the base pool.
+and it requires null for every control of the base pool while the active release
+is on schema 2. From a schema 3 release on, schema and parse versions must be
+equal and blocks compare like the body.
 
 Rolling back the corpus activates the earlier schema 2 release, which the image
 still reads. An image below the floor is refused.

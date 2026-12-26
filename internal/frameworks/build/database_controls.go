@@ -9,6 +9,10 @@ import (
 )
 
 func loadControls(ctx context.Context, tx pgx.Tx, d databaseInputs, ids *databaseIDs) error {
+	marked, err := marksControls(d.steps["parse"].Recipe.Version)
+	if err != nil {
+		return err
+	}
 	for i, c := range d.controls {
 		key := relate.Key{Code: c.Code, Version: c.Version, Citation: c.Citation}
 		if _, ok := ids.controls[key]; ok {
@@ -34,7 +38,15 @@ func loadControls(ctx context.Context, tx pgx.Tx, d databaseInputs, ids *databas
 		if tables == nil {
 			tables = []string{}
 		}
-		if _, err = tx.Exec(ctx, `INSERT INTO control_text(control_id,title_original,body,notes,tables) VALUES($1,$2,$3,$4,$5)`, id, c.TitleOriginal, c.Body, notes, tables); err != nil {
+		text, values := `INSERT INTO control_text(control_id,title_original,body,notes,tables) VALUES($1,$2,$3,$4,$5)`, []any{id, c.TitleOriginal, c.Body, notes, tables}
+		if marked {
+			blocks, blocksErr := bodyBlocksValue(c)
+			if blocksErr != nil {
+				return blocksErr
+			}
+			text, values = `INSERT INTO control_text(control_id,title_original,body,notes,tables,body_blocks) VALUES($1,$2,$3,$4,$5,$6)`, append(values, blocks)
+		}
+		if _, err = tx.Exec(ctx, text, values...); err != nil {
 			return hide("load control text", err)
 		}
 	}

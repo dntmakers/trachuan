@@ -116,11 +116,11 @@ func cisWalkPrepared(g cisGeometry, m cisMain, f *cisText, pages [][]cisLine) ([
 			return nil, fmt.Errorf("missing benchmark profile")
 		}
 		if h.Assessment == "" && f == nil {
-			body, err := (cisText{}).text(h.lines, m)
-			h.Body = body
-			if err != nil {
+			w := newCISBodyWriter()
+			if err := (cisText{}).write(w, h.lines, m, false); err != nil {
 				return nil, err
 			}
+			h.Body, h.blocks = w.text.String(), w.blocks
 		}
 	}
 	return headings, nil

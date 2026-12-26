@@ -32,7 +32,7 @@ func readCalibration(raw []byte, m buildManifest, caseHash string) (*Calibration
 	if r.Version == 4 {
 		expected = expectedFourBuild(r.Families)
 	}
-	if !sameRecipe(m.Recipe, expected) {
+	if !matchesBuildRecipe(expected, func(r recipe) bool { return sameRecipe(m.Recipe, r) }) {
 		return nil, nil, fmt.Errorf("calibration draft mismatch")
 	}
 	if m.CalibrationSHA256 == "" {
@@ -102,7 +102,7 @@ func validRecord(record CalibrationRecord, caseHash, engineHash string) bool {
 }
 
 func validateCalibrationCases(base string, frozen *snapshotParseInputs, record *CalibrationRecord, m buildManifest) error {
-	controls, err := readStepRows[Control](frozen, base, "parse", "controls.jsonl")
+	controls, err := readControls(frozen, base)
 	if err != nil {
 		return err
 	}

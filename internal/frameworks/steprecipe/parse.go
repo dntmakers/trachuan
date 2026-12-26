@@ -55,7 +55,7 @@ func NewParseParameters(bindings []Binding, identity string) ParseParameters {
 	if bindings == nil {
 		bindings = []Binding{}
 	}
-	return ParseParameters{Schema: "controls/1", Normalization: "trim-replace-linebreaks/1", ExtractorVersion: pdftext.Version, LayoutFlags: pdftext.LayoutFlags(), BBoxFlags: pdftext.BBoxFlags(), Parsers: bindings, RuntimeSHA: identity}
+	return ParseParameters{Schema: controlsOne, Normalization: "trim-replace-linebreaks/1", ExtractorVersion: pdftext.Version, LayoutFlags: pdftext.LayoutFlags(), BBoxFlags: pdftext.BBoxFlags(), Parsers: bindings, RuntimeSHA: identity}
 }
 func NewParseRecipe(bindings []Binding, identity string) ParseRecipe {
 	return ParseRecipe{Name: "parse", Version: ParseVersion, Parameters: NewParseParameters(bindings, identity)}
@@ -113,6 +113,10 @@ func required(raw map[string]json.RawMessage, keys ...string) bool {
 	return true
 }
 func ValidateParseParameters(raw []byte, table parse.Table) error {
+	return validateParseParameters(raw, table, controlsOne)
+}
+
+func validateParseParameters(raw []byte, table parse.Table, record string) error {
 	invalid := func() error { return fmt.Errorf("invalid parse recipe") }
 	if !exactjson.ValidRecipe(raw) {
 		return invalid()
@@ -132,7 +136,7 @@ func ValidateParseParameters(raw []byte, table parse.Table) error {
 		return invalid()
 	}
 	want := NewParseParameters(nil, "")
-	if p.Schema != want.Schema || p.Normalization != want.Normalization || (p.ExtractorVersion != "26.11.0" && p.ExtractorVersion != want.ExtractorVersion) || !reflect.DeepEqual(p.LayoutFlags, want.LayoutFlags) || !reflect.DeepEqual(p.BBoxFlags, want.BBoxFlags) {
+	if p.Schema != record || p.Normalization != want.Normalization || (p.ExtractorVersion != "26.11.0" && p.ExtractorVersion != want.ExtractorVersion) || !reflect.DeepEqual(p.LayoutFlags, want.LayoutFlags) || !reflect.DeepEqual(p.BBoxFlags, want.BBoxFlags) {
 		return invalid()
 	}
 	var rawBindings []map[string]json.RawMessage
@@ -208,11 +212,11 @@ func ValidateParseRecipeWithTable(raw []byte, table parse.Table) error {
 	if json.Unmarshal(raw, &header) != nil {
 		return invalid()
 	}
-	if header.Name == "parse" && (header.Version == 6 || header.Version == 7) {
+	if gate := OCRGate(header.Version); header.Name == "parse" && gate != 0 {
 		if len(fields) != 3 {
 			return invalid()
 		}
-		return validateParse6(fields["parameters"], table, strconv.Itoa(header.Version-5))
+		return validateParseOCR(fields["parameters"], table, strconv.Itoa(gate), RecordSchema(header.Version))
 	}
 	var p ParseRecipe
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -240,7 +244,7 @@ func ValidateParseRecipeWithTable(raw []byte, table parse.Table) error {
 	return nil
 }
 
-func validateParse6(raw []byte, table parse.Table, gate string) error {
+func validateParseOCR(raw []byte, table parse.Table, gate, record string) error {
 	invalid := func() error { return fmt.Errorf("invalid parse recipe") }
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(raw, &fields) != nil || fields == nil {
@@ -283,7 +287,7 @@ func validateParse6(raw []byte, table parse.Table, gate string) error {
 		return invalid()
 	}
 	normalized, err := json.Marshal(fields)
-	if err != nil || ValidateParseParameters(normalized, table) != nil {
+	if err != nil || validateParseParameters(normalized, table, record) != nil {
 		return invalid()
 	}
 	return nil

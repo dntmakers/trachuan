@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/releaserow"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -16,13 +18,18 @@ type PoolDatabase interface {
 	BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error)
 }
 
-func ReadPoolSnapshot(ctx context.Context, db PoolDatabase) (PoolSnapshot, error) {
+func ReadPoolSnapshot(ctx context.Context, db PoolDatabase, table parse.Table) (PoolSnapshot, error) {
 	out := PoolSnapshot{Versions: []PoolVersion{}, Membership: []PoolRecord{}, Controls: []PoolRecord{}, Chunks: []PoolChunkRecord{}}
 	tx, err := db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return out, fmt.Errorf("begin pool snapshot: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	stored, err := releaserow.Read(ctx, tx, table, releaserow.Recipes)
+	if err != nil {
+		return out, fmt.Errorf("read pool release: %w", err)
+	}
+	out.SchemaVersion, out.ParseVersion = stored.SchemaVersion, stored.Steps[1].Version
 	if err = tx.QueryRow(ctx, `WITH roster AS (SELECT v.id,v.framework_code,v.version FROM framework_version v JOIN framework f ON f.code=v.framework_code) SELECT EXISTS (SELECT 1 FROM source_file s LEFT JOIN roster v ON v.id=s.version_id WHERE v.id IS NULL) OR EXISTS (SELECT 1 FROM quality_gap g LEFT JOIN roster v ON v.id=g.version_id WHERE v.id IS NULL) OR EXISTS (SELECT 1 FROM control_mapping m LEFT JOIN roster v ON v.framework_code=m.from_code AND v.version=m.from_version WHERE v.id IS NULL) OR EXISTS (SELECT 1 FROM mapping_evidence e LEFT JOIN control_mapping m ON m.id=e.mapping_id WHERE m.id IS NULL)`).Scan(&out.InvalidOwners); err != nil {
 		return out, fmt.Errorf("validate pool owners: %w", err)
 	}
@@ -63,8 +70,11 @@ func ReadPoolSnapshot(ctx context.Context, db PoolDatabase) (PoolSnapshot, error
 		return out, err
 	}
 	out.Membership = append(out.Membership, gaps...)
-	controls := `SELECT v.framework_code,v.version,c.citation,jsonb_build_array(c.ordinal,c.citation_norm,c.kind,c.title,c.status,p.citation,sv.framework_code,sv.version,s.citation,av.framework_code,av.version,a.citation,t.title_original,t.body,t.notes,t.tables)::text FROM control c JOIN framework_version v ON v.id=c.version_id LEFT JOIN control p ON p.id=c.parent_id LEFT JOIN control s ON s.id=c.supersedes_id LEFT JOIN framework_version sv ON sv.id=s.version_id LEFT JOIN control a ON a.id=c.amends_id LEFT JOIN framework_version av ON av.id=a.version_id LEFT JOIN control_text t ON t.control_id=c.id`
+	controls := `SELECT v.framework_code,v.version,c.citation,jsonb_build_array(c.ordinal,c.citation_norm,c.kind,c.title,c.status,p.citation,sv.framework_code,sv.version,s.citation,av.framework_code,av.version,a.citation,t.title_original,t.body,t.notes,t.tables,to_jsonb(t)->'body_blocks')::text FROM control c JOIN framework_version v ON v.id=c.version_id LEFT JOIN control p ON p.id=c.parent_id LEFT JOIN control s ON s.id=c.supersedes_id LEFT JOIN framework_version sv ON sv.id=s.version_id LEFT JOIN control a ON a.id=c.amends_id LEFT JOIN framework_version av ON av.id=a.version_id LEFT JOIN control_text t ON t.control_id=c.id`
 	if out.Controls, err = readPoolRecords(ctx, tx, controls, false); err != nil {
+		return out, err
+	}
+	if out.BodyBlocks, err = readPoolBodyBlocks(ctx, tx, out.SchemaVersion); err != nil {
 		return out, err
 	}
 	if out.Mappings, err = readPoolMappings(ctx, tx); err != nil {

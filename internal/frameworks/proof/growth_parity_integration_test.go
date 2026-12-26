@@ -138,7 +138,7 @@ func TestGrowthFixture_BuildPrefixesParityAndFamilies(t *testing.T) {
 		require.NotNil(t, b4.Retrieval.Abstention.Threshold)
 		require.Equal(t, *b2.Retrieval.Abstention.Threshold, *b4.Retrieval.Abstention.Threshold)
 
-		require.NoError(t, VerifySameGrowthCorpus(ctx, conn2, conn4))
+		require.NoError(t, VerifySameGrowthCorpus(ctx, conn2, conn4, b2.ParserTable))
 
 		wantFamilies, famErr := fixture.ExpectedFamilies(prefix.Name)
 		require.NoError(t, famErr)
@@ -214,10 +214,10 @@ func TestGrowthCorpus_RejectsDifferences(t *testing.T) {
 			})
 			require.NoError(t, err4)
 			t.Cleanup(b4.Close)
-			require.NoError(t, VerifySameGrowthCorpus(ctx, conn2, conn4))
+			require.NoError(t, VerifySameGrowthCorpus(ctx, conn2, conn4, b2.ParserTable))
 			_, execErr := conn4.Exec(ctx, tc.mutate)
 			require.NoError(t, execErr)
-			require.Error(t, VerifySameGrowthCorpus(ctx, conn2, conn4))
+			require.Error(t, VerifySameGrowthCorpus(ctx, conn2, conn4, b2.ParserTable))
 		})
 	}
 }

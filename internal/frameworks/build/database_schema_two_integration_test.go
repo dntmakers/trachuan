@@ -105,9 +105,8 @@ func TestCorrectedOCRBuild_WritesTheAppliedSchemaAndSigns(t *testing.T) {
 			require.EqualValues(t, buildSchemaVersion, m.Recipe.Parameters["schema_version"])
 			require.Equal(t, hash, m.Recipe.Parameters["schema_sha256"])
 			dump := filepath.Join(base, "build", "frameworks.dump")
-			const differs = "frameworks dump schema differs from release schema version"
 			for _, version := range schema.SupportedSchemaVersions() {
-				want := differs
+				want := "unsupported frameworks schema version"
 				if version == buildSchemaVersion {
 					want = "ok"
 				}
