@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -135,4 +136,58 @@ func TestPreviousGolden_OptionalBoundInput(t *testing.T) {
 	require.NoError(t, os.Symlink(p+".old", p))
 	_, err = previousGolden(work, rel, digest(gold))
 	require.Error(t, err)
+}
+
+func TestCompareRelease_ChangedQuestionFailsBeforeExclusions(t *testing.T) {
+	header := "id,question,framework_code,version_label,citation_norm,expect_abstain,expect_fail,notes,adjudication,reason\n"
+	csv := []byte(header + "p,private-p,,,,false,false,,accepted,\nq,private-q,,,,false,false,,accepted,\nl,private-l,,,,false,false,,accepted,\nn,private-n,,,,true,false,,accepted,\n")
+	rows := func() []CaseResult {
+		extra := pairedRows()[0]
+		extra.ID = "q"
+		return append(pairedRows(), extra)
+	}
+	for _, tc := range []struct {
+		name   string
+		edit   func(*CaseResult, *GoldenCase)
+		reason string
+	}{
+		{"same questions", func(*CaseResult, *GoldenCase) {}, ""},
+		{"one added and one removed", func(r *CaseResult, c *GoldenCase) { r.ID, c.ID, c.Question = "new", "new", "private-new" }, ""},
+		{"question", func(_ *CaseResult, c *GoldenCase) { c.Question += " " }, "Shared case question changed."},
+		{"question and target", func(r *CaseResult, c *GoldenCase) { r.Target, c.Question = "other", "changed" }, "Shared case question changed."},
+		{"question and label", func(r *CaseResult, c *GoldenCase) { r.Adjudication, c.Question = "rejected", "changed" }, "Shared case question changed."},
+		{"unprovable question", func(_ *CaseResult, c *GoldenCase) { c.Question = "" }, "Incomplete frozen question evidence."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			frozen := &snapshotParseInputs{loaded: map[string]bool{previousGoldenInput: true}, outputs: map[string]string{previousGoldenInput: digest(csv)}, files: map[string][]byte{previousGoldenInput: csv}}
+			before := previousReport{Cases: rows(), CaseFileSHA256: digest(csv)}
+			report := EvaluationReport{CaseFileSHA256: digest([]byte("current")), EvaluationResult: EvaluationResult{Cases: rows()}, Previous: &previousReference{}}
+			cases := []GoldenCase{{ID: "p", Question: "private-p"}, {ID: "l", Question: "private-l"}, {ID: "n", Question: "private-n"}, {ID: "q", Question: "private-q"}}
+			tc.edit(&report.Cases[3], &cases[3])
+			evidence := compareRelease(frozen, before, &report, cases, true)
+			require.Equal(t, tc.reason, evidence.Reason)
+			require.Equal(t, tc.reason == "", evidence.Pass)
+			require.Equal(t, tc.reason, report.PreviousDiff.Reason)
+			require.Equal(t, tc.reason == "", report.PreviousDiff.Pass)
+			if tc.reason == "" {
+				require.Len(t, evidence.Sets, 2)
+				require.Equal(t, tc.name == "one added and one removed", slices.Equal(report.PreviousDiff.Changes.Added, []string{"new"}) && slices.Equal(report.PreviousDiff.Changes.Removed, []string{"q"}))
+			} else {
+				require.Equal(t, map[string]abstentionSet{}, evidence.Sets)
+			}
+			require.Nil(t, compareRelease(frozen, before, &report, cases, false))
+			require.True(t, report.PreviousDiff.Pass)
+		})
+	}
+}
+
+func TestCompareRelease_PreviousCaseMissingFromGolden(t *testing.T) {
+	csv := []byte("id,question,framework_code,version_label,citation_norm,expect_abstain,expect_fail,notes,adjudication,reason\np,private-p,,,,false,false,,accepted,\nl,private-l,,,,false,false,,accepted,\n")
+	frozen := &snapshotParseInputs{loaded: map[string]bool{previousGoldenInput: true}, outputs: map[string]string{previousGoldenInput: digest(csv)}, files: map[string][]byte{previousGoldenInput: csv}}
+	report := EvaluationReport{CaseFileSHA256: digest([]byte("current")), EvaluationResult: EvaluationResult{Cases: pairedRows()}, Previous: &previousReference{}}
+	cases := []GoldenCase{{ID: "p", Question: "private-p"}, {ID: "l", Question: "private-l"}, {ID: "n", Question: "private-n"}}
+	evidence := compareRelease(frozen, previousReport{Cases: pairedRows(), CaseFileSHA256: digest(csv)}, &report, cases, true)
+	require.False(t, evidence.Pass)
+	require.Equal(t, "Incomplete frozen question evidence.", evidence.Reason)
+	require.False(t, report.PreviousDiff.Pass)
 }
