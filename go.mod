@@ -2,6 +2,8 @@ module danny.vn/trachuan
 
 go 1.27.3
 
+toolchain go1.27.5
+
 require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.9.0
 	github.com/coreos/go-oidc/v3 v3.21.0

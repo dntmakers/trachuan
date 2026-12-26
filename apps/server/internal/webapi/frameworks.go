@@ -31,6 +31,7 @@ func newFrameworkRoutes(cfg Config) http.Handler {
 	}{
 		{"GET /api/v1/frameworks", "corpus_status", "", limits.Read},
 		{"GET /api/v1/frameworks/versions/{handle}", "read", "version", limits.Read},
+		{"GET /api/v1/frameworks/versions/{handle}/outline", "outline", "version", limits.Read},
 		{"GET /api/v1/frameworks/controls/{handle}", "read", "control", limits.Read},
 		{"POST /api/v1/frameworks/search", "search", "", limits.Search},
 		{"GET /api/v1/frameworks/mappings", "mappings", "", limits.Read},

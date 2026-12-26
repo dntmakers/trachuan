@@ -22,8 +22,14 @@ type traceVersion struct {
 
 func (e *Engine) TraceSearch(ctx context.Context, request Request, caller Caller) (SearchTrace, error) {
 	run, err := e.search(ctx, request, caller, nil)
+	if err != nil && !SearchRefused(ctx, err) {
+		return SearchTrace{}, err
+	}
 	traced := e.observe(run, err)
 	response, searchErr := e.Search(ctx, request, caller)
+	if searchErr != nil && !SearchRefused(ctx, searchErr) {
+		return SearchTrace{}, searchErr
+	}
 	if disagreement := e.agreeTrace(traced, request, caller, response, searchErr); disagreement != nil {
 		return SearchTrace{}, disagreement
 	}

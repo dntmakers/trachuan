@@ -64,6 +64,14 @@ type ReplayRelease struct {
 	Report         build.EvaluationReport
 }
 
+type ReleaseReplay struct {
+	Release ReplayRelease
+	Scored  []build.CaseResult
+	Vectors *VectorLog
+	Pool    PoolRow
+	Former  FormerPoolIdentity
+}
+
 type GateResult struct {
 	Gate   string `json:"gate"`
 	Key    string `json:"key"`

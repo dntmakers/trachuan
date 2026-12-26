@@ -47,6 +47,20 @@ class InventoryTest(unittest.TestCase):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "unexpected binary: " + re.escape(name) + "$"):
                 self.scan_postgres(name)
 
+    def test_go_images_are_checked_for_their_version_after_the_inventory(self):
+        for kind, binaries in (("server", ["app/server", "app/healthcheck"]), ("queryembed", [
+                "app/queryembed", "app/healthcheck", "opt/native/libonnxruntime.so", "opt/native/libtokenizers.a"])):
+            with self.subTest(kind=kind):
+                module = importlib.util.module_from_spec(SPEC)
+                SPEC.loader.exec_module(module)
+                with patch.object(module.sys, "argv", ["check-image.py", "local", kind]), \
+                     patch.object(module.subprocess, "run"), \
+                     patch.object(module, "image_inventory", return_value=dict.fromkeys(binaries, "hash")), \
+                     patch.object(module.toolchain_check, "check", side_effect=ValueError("wrong go")) as check, \
+                     redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, "wrong go"):
+                    module.main()
+                check.assert_called_once_with("local", kind)
+
     def scan_postgres(self, extra=None):
         module = importlib.util.module_from_spec(SPEC)
         SPEC.loader.exec_module(module)

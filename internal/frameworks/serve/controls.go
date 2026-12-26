@@ -11,7 +11,7 @@ import (
 type control struct {
 	id, versionID               int64
 	parent                      *int64
-	ordinal, mappings           int
+	ordinal, mappings, position int
 	citation, norm, kind, title string
 	status                      string
 	supersedes, amends          *int64
