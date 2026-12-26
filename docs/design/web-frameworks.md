@@ -31,14 +31,15 @@ field to another.
 
 Search has its own path, so a law search link never becomes a frameworks search.
 `/vn/search` and `/frameworks/search` carry two links, "Văn bản pháp luật" /
-"Legal documents" and "Khung kiểm soát" / "Control frameworks", in one `nav`
-named "Kho tra cứu" / "Collection", the current one marked
-`aria-current="page"`. The `nav` stands in the query form. On `/vn/search` from
-768 px, where the form is in the site header, it stands in the page content
-above the filters and results, in a row reserved before the probe answers. They
-move between the two paths without the query; the query text never enters a URL
-on either. They are links because they navigate: a select that moves the page
-when its value changes breaks
+"Legal documents" and "Khung kiểm soát" / "Control frameworks", in a `nav` named
+"Kho tra cứu" / "Collection", the current one marked `aria-current="page"`. The
+`nav` stands in the query form. On `/vn/search` from 768 px, where the form is
+in the site header, it stands in the page content above the filters and results.
+The law search renders both places and CSS shows one, because the server does
+not know the width; focus moves to the same link when the layout changes. The
+links move between the two paths without the query; the query text never enters
+a URL on either. They are links because they navigate: a select that moves the
+page when its value changes breaks
 [WCAG 3.2.2](https://www.w3.org/WAI/WCAG22/Understanding/on-input.html), and
 arrow keys would leave the page.
 
@@ -213,13 +214,16 @@ reader's layout.
 - The server renders the first read of a page once, and hydration reuses it
   without a second request. That data leaves memory with the page.
 - With `SERVER_FRAMEWORKS` off every route answers 404, so every page renders
-  the fixed 404. Each time the law search mounts, it asks
-  `GET /api/v1/frameworks` and shows the corpus control only for a 200 response.
-  Concurrent calls during that mount share one request; no result is stored,
+  the fixed 404. The law search asks `GET /api/v1/frameworks` before its first
+  paint: in the server render with the reader's session, reused at hydration, or
+  in the browser on a client navigation. It shows the corpus control only for a
+  200 response within 300 ms, one round trip on a phone network. Any other
+  answer, a failure or a late answer means no control, no empty row and no
+  error, and a late answer is never inserted. Nothing is stored beyond the page,
   because the answer depends on the account when the flag is `entitled`. If the
-  page detects an account change while open, it hides the control and asks
-  again. Any failure hides the control and shows no error on the law search. The
-  header has no frameworks link until the flag is on in production.
+  page detects an account change while open, it hides the control and asks again
+  under the same limit. The header has no frameworks link until the flag is on
+  in production.
 
 ## Tests
 

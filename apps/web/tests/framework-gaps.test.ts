@@ -37,12 +37,16 @@ it('shows the section with its heading for a gap or an error', async () => {
   }
 })
 
-it('renders nothing when a reload finds no gap left', async () => {
+it('keeps the section with its notice when a reload finds no gap left', async () => {
   const { wrapper } = setup([page([gap], 'cursor-a'), failure('cursor_expired'), page([])])
   await flushPromises()
+  const region = wrapper.get('[role="status"]')
   await wrapper.get('button').trigger('click')
   await flushPromises()
-  expect(wrapper.find('section').exists()).toBe(false)
+  expect(wrapper.get('section h2').text()).toBe('Data limits')
+  expect(wrapper.findAll('[role="status"]')).toHaveLength(1)
+  expect(wrapper.get('[role="status"]').element).toBe(region.element)
+  expect(region.text()).toBe('The list was reloaded from the top.')
 })
 
 it('reuses the server read without a request and drops it with the page', async () => {

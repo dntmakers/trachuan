@@ -14,6 +14,7 @@ function render(scriptMode: string) {
       if (url.pathname === '/api/v1/me') return mode === 'signed-out'
         ? new Response(null, { status: 204 })
         : new Response(JSON.stringify({ id: 1, email: 'synthetic@example.invalid', csrf_token: 'synthetic' }), { headers: { 'content-type': 'application/json' } });
+      if (url.pathname === '/api/v1/frameworks' && mode.startsWith('law-')) return new Response('{}', { status: Number(mode.slice(4)), headers: { 'content-type': 'application/json' } });
       if (mode === 'available') {
         const version = { code: 'fw-alpha', version: '2.1', name: 'Synthetic fw-alpha', publisher: 'Synthetic publisher', access: 'licensed', readable: false };
         const data = url.pathname.endsWith('/gaps') ? { release: '20990101', gaps: [{ kind: 'title_missing', version: 'fw:fw-alpha:2.1', detail: 'Synthetic gap' }] } : { release: '20990101', items: [{ complete: true, units: [{ kind: 'head', version }] }] };
@@ -22,16 +23,16 @@ function render(scriptMode: string) {
       return new Response(JSON.stringify({ error: { code: 'not_found', message: 'missing' } }), { status: 404, headers: { 'content-type': 'application/json' } });
     };
     const { nitroApp: app } = await import('./tests/nitro-app.mjs');
-    const paths = mode === 'available' ? ['/frameworks/fw-alpha/2.1'] : mode === 'signed-out' ? ['/frameworks/fw-alpha/2.1/control?citation=A+%281%29%2F%23%25', '/frameworks/fw-alpha/2.1/control?citation=A%5C1', '/frameworks/' + 'a'.repeat(512) + '/2.1/control?citation=A'] : ['/frameworks', '/frameworks/search', '/frameworks/fw-alpha/2.1', '/frameworks/fw-alpha/2.1/control?citation=A'];
+    const paths = mode.startsWith('law-') ? ['/vn/search'] : mode === 'available' ? ['/frameworks/fw-alpha/2.1'] : mode === 'signed-out' ? ['/frameworks/fw-alpha/2.1/control?citation=A+%281%29%2F%23%25', '/frameworks/fw-alpha/2.1/control?citation=A%5C1', '/frameworks/' + 'a'.repeat(512) + '/2.1/control?citation=A'] : ['/frameworks', '/frameworks/search', '/frameworks/fw-alpha/2.1', '/frameworks/fw-alpha/2.1/control?citation=A'];
     const results = [];
     for (const path of paths) {
       const response = await app.localFetch(path, { redirect: 'manual', headers: { cookie: 'synthetic=1' } });
       const body = await response.text();
-      results.push({ status: response.status, location: response.headers.get('location'), fixed404: body.includes('Không có trang này.'), name: body.includes('Synthetic fw-alpha'), mains: body.split('<main').length - 1, payload: Buffer.from(/<meta id="__NUXT_CSP_DATA__"[^>]*? content="([^"]+)"/.exec(body)?.[1] || '', 'base64').toString('utf8') });
+      results.push({ status: response.status, location: response.headers.get('location'), fixed404: body.includes('Không có trang này.'), name: body.includes('Synthetic fw-alpha'), links: body.split('fw-corpus--').length - 1, store: response.headers.get('cache-control'), mains: body.split('<main').length - 1, payload: Buffer.from(/<meta id="__NUXT_CSP_DATA__"[^>]*? content="([^"]+)"/.exec(body)?.[1] || '', 'base64').toString('utf8') });
     }
     console.log(JSON.stringify({ results, calls }));
   `
-  return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script, scriptMode], { encoding: 'utf8' })) as { results: { status: number, location: string | null, fixed404: boolean, name: boolean, mains: number, payload: string }[], calls: { path: string, cookie: string | null }[] }
+  return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script, scriptMode], { encoding: 'utf8' })) as { results: { status: number, location: string | null, fixed404: boolean, name: boolean, links: number, store: string | null, mains: number, payload: string }[], calls: { path: string, cookie: string | null }[] }
 }
 
 it('preserves a valid encoded citation in the SSR sign-in redirect', () => {
@@ -71,4 +72,10 @@ it('uses the version and index fallbacks for unsafe sign-in destinations', () =>
   const next = results.map(result => new URL(result.location!, 'http://localhost').searchParams.get('next'))
   expect(next[1]).toBe('/frameworks/fw-alpha/2.1')
   expect(next[2]).toBe('/frameworks')
+})
+
+it.each([[200, 2], [404, 0], [401, 0], [503, 0]])('asks for the frameworks once in the law search render and handles %i', (status, links) => {
+  const { results: [result], calls } = render(`law-${status}`)
+  expect(result).toMatchObject({ status: 200, links, store: 'no-store' })
+  expect(calls.filter(call => call.path === '/api/v1/frameworks')).toEqual([{ path: '/api/v1/frameworks', cookie: 'synthetic=1' }])
 })

@@ -68,11 +68,12 @@ await show(first.value, 'first')
 </script>
 <template>
   <div>
+    <p role="status" class="visually-hidden">{{ waiting ? labels.loading : notice }}</p>
     <header v-if="!named" class="reader-identity fw-identity"><div class="container reader-identity-inner"><h1><span class="num">{{ pageName }}</span></h1></div></header>
-    <FrameworkUnits :units="units" :handle="handle"><template #notices><p v-if="unavailable" class="notice">{{ labels.accessUnavailable }}</p><p v-if="notice" role="status">{{ notice }}</p></template></FrameworkUnits>
+    <FrameworkUnits :units="units" :handle="handle"><template #notices><p v-if="unavailable" class="notice">{{ labels.accessUnavailable }}</p><p v-if="notice" aria-hidden="true">{{ notice }}</p></template></FrameworkUnits>
     <div class="container fw-content" :class="{ 'fw-continue': error || next || waiting }">
       <p v-if="error" class="notice" role="alert">{{ error === 'unit_too_large' || error === 'invalid_item' ? labels[error] : errorMessage(language, error) }}</p>
-      <div class="fw-more"><button v-if="next" class="btn btn-secondary" :disabled="loading" type="button" @click="load('more')">{{ labels.next }}</button><div role="status"><div v-if="waiting" class="search-loading"><span class="search-spinner" aria-hidden="true" />{{ labels.loading }}</div></div></div>
+      <div class="fw-more"><button v-if="next" class="btn btn-secondary" :disabled="loading" type="button" @click="load('more')">{{ labels.next }}</button><div v-if="waiting" class="search-loading" aria-hidden="true"><span class="search-spinner" aria-hidden="true" />{{ labels.loading }}</div></div>
     </div>
   </div>
 </template>

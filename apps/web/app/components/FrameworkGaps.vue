@@ -51,7 +51,7 @@ onBeforeUnmount(clear)
 await show(first.value)
 </script>
 <template>
-  <section v-if="gaps.length || error || loading" class="container fw-content">
+  <section v-if="gaps.length || error || loading || notice" class="container fw-content">
     <h2 class="fw-section-title">{{ labels.gaps }}</h2>
     <p v-if="unavailable" class="notice">{{ labels.accessUnavailable }}</p>
     <div role="status"><p v-if="notice">{{ notice }}</p><div v-if="waiting" class="search-loading" :class="{ 'visually-hidden': gaps.length }"><span class="search-spinner" aria-hidden="true" />{{ labels.loading }}</div></div>

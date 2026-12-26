@@ -1,5 +1,7 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { createFrameworkProbe } from '../app/utils/framework-probe'
+
+afterEach(() => vi.useRealTimers())
 
 it('checks again after availability changes', async () => {
   const request = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false)
@@ -57,4 +59,28 @@ it('shares an in-flight request', async () => {
   expect(request).toHaveBeenCalledOnce()
   finish(true)
   expect(await Promise.all([first, second])).toEqual([true, true])
+})
+
+it('gives up after the limit, stops the request and drops its late answer', async () => {
+  vi.useFakeTimers()
+  let finish!: (available: boolean) => void
+  let signal!: AbortSignal
+  const { probe } = createFrameworkProbe((given) => { signal = given; return new Promise<boolean>((resolve) => { finish = resolve }) })
+  const settled = vi.fn()
+  void probe().then(settled)
+  await vi.advanceTimersByTimeAsync(299)
+  expect(settled).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(settled).toHaveBeenCalledWith(false)
+  expect(signal.aborted).toBe(true)
+  finish(true)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(settled).toHaveBeenCalledOnce()
+})
+
+it('leaves no timer after an answer in time', async () => {
+  vi.useFakeTimers()
+  const { probe } = createFrameworkProbe(async () => true)
+  expect(await probe()).toBe(true)
+  expect(vi.getTimerCount()).toBe(0)
 })

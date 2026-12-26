@@ -71,7 +71,7 @@ async function search(more = false, restart: false | 'release' | 'cursor' = fals
 <template>
   <div class="page-content fw-page">
     <h1>{{ labels.frameworks }}</h1>
-    <form class="fw-form" @submit.prevent="search()"><CorpusControl current="frameworks" /><label>{{ labels.search }} <input v-model="query" class="input" autocomplete="off"></label><label>{{ labels.filter }} <select v-model="filter" class="input"><option value="">{{ labels.all }}</option><option v-for="code in codes" :key="code" :value="code">{{ code }}</option></select></label><button class="btn btn-primary" type="submit" :disabled="loading">{{ labels.search }}</button></form>
+    <form class="fw-form" @submit.prevent="search()"><CorpusControl current="frameworks" /><label class="fw-query">{{ labels.search }} <input v-model="query" class="input" autocomplete="off"></label><label>{{ labels.filter }} <select v-model="filter" class="input"><option value="">{{ labels.all }}</option><option v-for="code in codes" :key="code" :value="code">{{ code }}</option></select></label><button class="btn btn-primary" type="submit" :disabled="loading">{{ labels.search }}</button></form>
     <p v-if="(submitted ? result : status)?.access_unavailable" class="notice">{{ labels.accessUnavailable }}</p>
     <div role="status"><p v-if="notice">{{ notice }}</p><div v-if="waiting" class="search-loading" :class="{ 'visually-hidden': result }"><span class="search-spinner" aria-hidden="true" />{{ labels.loading }}</div></div>
     <p v-if="error" role="alert">{{ errorMessage(language, error) }}</p>

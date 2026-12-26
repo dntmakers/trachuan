@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { useMediaQuery } from '@vueuse/core'
 import type { components } from '@trachuan/schema/gen/openapi'
 import { ApiError, type Action } from '../../api/client'
 import { isNodeCode } from '../../utils/node-code'
+import { keepCorpusFocus } from '../../utils/corpus-focus'
 import { createFrameworkProbe } from '../../utils/framework-probe'
 import { appendSearchPage } from '../../utils/search-results'
 import { errorMessage, messagesFor, shellMessages, type Language } from '../../../i18n'
@@ -25,7 +25,12 @@ const filterButton = ref<HTMLButtonElement | null>(null)
 const dialogOpen = ref(false)
 const api = useApi({ userAction: true, localUnavailable: true })
 const filterApi = useApi({ localUnavailable: true })
-const frameworkProbe = createFrameworkProbe(async () => (await filterApi.client.GET('/api/v1/frameworks')).response.status === 200)
+const route = useRoute()
+const probeApi = useApi({ localUnavailable: true, route: { path: route.path, fullPath: route.fullPath, meta: {} } })
+const frameworkProbe = createFrameworkProbe(async signal => (await probeApi.client.GET('/api/v1/frameworks', { signal })).response.status === 200)
+const { data: available, clear: clearAvailable } = await useAsyncData('law-search-frameworks', async () => await frameworkProbe.probe() === true)
+onBeforeUnmount(clearAvailable)
+const showCorpus = ref(available.value === true)
 let probeGeneration = 0
 function refreshCorpus() {
   const generation = probeGeneration
@@ -40,7 +45,6 @@ function accountChanged() {
   frameworkProbe.invalidate()
   refreshCorpus()
 }
-const route = useRoute()
 const router = useRouter()
 const searchMain = ref<HTMLElement | null>(null)
 const initialNode = typeof route.query.node === 'string' && isNodeCode(route.query.node) ? route.query.node : ''
@@ -48,8 +52,8 @@ const nodes = ref<string[]>(initialNode ? [initialNode] : [])
 const nodeLabels = ref<Record<string, string>>({})
 const docTypes = ref<string[]>([])
 const issuers = ref<string[]>([])
-const showCorpus = ref(false)
-const phone = useMediaQuery('(max-width: 767px)')
+let stopFocus = () => {}
+onBeforeUnmount(() => stopFocus())
 const facets = ref<components['schemas']['CorpusStatus'] | null>(null)
 const facetsFailed = ref(false)
 const query = ref('')
@@ -91,7 +95,7 @@ onMounted(() => {
     router.replace({ query: route.query.node === undefined ? {} : { node: route.query.node }, hash: route.hash })
   }
   loadFacets()
-  refreshCorpus()
+  stopFocus = keepCorpusFocus()
   if (draft.draft) {
     query.value = draft.draft.query
     inForce.value = draft.draft.inForceOnly
@@ -209,7 +213,7 @@ async function runRequest(input: SearchInput, more: boolean) {
     <template #header>
       <div class="search-header">
         <form class="search-box" @submit.prevent="search()">
-          <CorpusControl v-if="showCorpus && phone" current="law" />
+          <CorpusControl v-if="showCorpus" class="fw-corpus--band" current="law" />
           <label for="search-query" class="visually-hidden">{{ messages.searchQuery }}</label>
           <textarea id="search-query" ref="queryInput" v-model="query" class="input" rows="1" autocomplete="off" :placeholder="messages.searchQuery" @keydown="onQueryKeydown" />
           <button class="btn btn-primary" type="submit" :disabled="loading">{{ messages.searchSubmit }}</button>
@@ -227,7 +231,7 @@ async function runRequest(input: SearchInput, more: boolean) {
         </div>
       </div>
     </template>
-    <div class="fw-corpora"><CorpusControl v-if="showCorpus && !phone" current="law" /></div>
+    <CorpusControl v-if="showCorpus" class="fw-corpus--page" current="law" />
     <div class="search-page">
       <dialog ref="dialog" class="search-dialog" :aria-label="labels.filters" @cancel.prevent="closeFilters" @close="dialogClosed">
         <button type="button" class="btn btn-secondary search-dialog-close" @click="closeFilters">{{ labels.close }}</button>

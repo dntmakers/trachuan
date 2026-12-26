@@ -15,11 +15,13 @@ export function frameworkFixture(request, response) {
   const mode = /framework-fixture=([^;]+)/.exec(cookies)?.[1] || 'mixed'
   const send = (status, value) => { response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }); response.end(JSON.stringify(value)); return true }
   if (mode === 'off') return send(404, error('not_found'))
+  if (url.pathname === '/api/v1/frameworks' && mode === 'broken') return send(503, error('unavailable'))
   const alphaReadable = mode === 'full'
   const betaReadable = true
   const versions = { [alpha]: versionStatus(alphaReadable, 'licensed'), [beta]: versionStatus(betaReadable, 'free') }
   const frameworks = { [alpha]: version('fw-alpha', '2.1', alphaReadable), [beta]: version('fw-beta', '1.0', betaReadable) }
   if (mode === 'reduced') { delete versions[beta]; delete frameworks[beta] }
+  if (url.pathname === '/api/v1/frameworks' && mode === 'held') { setTimeout(() => send(200, { ...base, versions }), 3000); return true }
   if (url.pathname === '/api/v1/frameworks' && request.method === 'GET') return send(200, { ...base, versions, totals: { controls: mode === 'reduced' ? 1 : 2, edges_resolved: 0, edges_unresolved: 0 }, ...(mode === 'unavailable' ? { access_unavailable: true } : {}) })
   if (url.pathname === '/api/v1/frameworks/gaps') return send(200, { ...base, gaps: url.searchParams.getAll('versions').includes(alpha) ? [{ kind: 'title_missing', version: alpha, detail: 'Synthetic gap' }] : [] })
   if (url.pathname.startsWith('/api/v1/frameworks/versions/')) {
@@ -35,9 +37,9 @@ export function frameworkFixture(request, response) {
     if (!entry) return send(200, { ...base, items: [{ error: 'not_found', complete: false }] })
     if (url.searchParams.get('next')) return send(200, { ...base, items: [{ handle, complete: true, units: [{ kind: 'outline', outline: { citation: 'A (1)/#%.2', kind: 'control', title: 'Synthetic later child' } }] }] })
     const head = { handle, citation: 'A (1)/#%', kind: 'control', title: 'Synthetic title', path: ['A', 'A (1)'], access: entry.access, text_withheld: !entry.readable, lineage: { supersedes: `${earlier}#${encoded}` } }
-    const from = { handle, citation: 'A (1)/#%', version: '2.1', title: 'Synthetic title' }
+    const from = { handle, citation: 'A (1)/#%', version: alpha, title: 'Synthetic title' }
     const edges = [
-      { kind: 'cross_version', from, to: { handle: `${beta}#B`, citation: 'B', version: '1.0', title: 'Synthetic mapped title' }, relation: 'related', source: 'Synthetic mapping', resolved: true },
+      { kind: 'cross_version', from, to: { handle: `${beta}#B`, citation: 'B', version: beta, title: 'Synthetic mapped title' }, relation: 'related', source: 'Synthetic mapping', resolved: true },
       { kind: 'cross_version', from, to: { code: 'fw-delta', citation: 'C', version: '3' }, relation: 'intersects', source: 'Synthetic mapping', resolved: false },
       { kind: 'control_law', from, to: { country: 'vn', key: 'vn:vbpl:invented-1', anchor: 'dieu-5/khoan-2', release: '20990101' }, relation: 'related', source: 'Synthetic mapping', resolved: true },
     ].map(edge => ({ kind: 'mapping', edge }))

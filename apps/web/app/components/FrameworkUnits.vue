@@ -31,7 +31,7 @@ function isResolvedEnd(end: ControlEnd): end is ResolvedEnd { return 'handle' in
 function isCurrentEnd(end: End) { return !isLawEnd(end) && isResolvedEnd(end) && end.handle === props.handle }
 function endPath(end: ControlEnd) { return isResolvedEnd(end) ? controlPath(end.handle, end.citation) : undefined }
 function endName(end: ControlEnd) {
-  return handleName({ ...(isResolvedEnd(end) ? handleParts(end.handle) : end), citation: end.citation })
+  return handleName({ ...(isResolvedEnd(end) ? handleParts(end.handle.split('#')[0]!) : end), citation: end.citation })
 }
 function lawPath(end: LawEnd) { return lawProvisionPath(end.country, end.key, end.anchor, end.release) }
 </script>

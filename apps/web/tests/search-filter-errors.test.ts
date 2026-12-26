@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 import { computed, defineComponent, h, onBeforeUnmount, onMounted, ref } from 'vue'
 import { createApi } from '../app/api/client'
 import { createPinia, setActivePinia } from 'pinia'
 import Search from '../app/pages/vn/search.vue'
+import { mountPage } from './mount-page'
 import SearchNodePicker from '../app/components/SearchNodePicker.vue'
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } })
@@ -36,7 +37,7 @@ it.each(['status', 'taxonomy'])('keeps search state after %s fails and retries l
   vi.stubGlobal('useApi', (options: { localUnavailable?: boolean } = {}) => createApi({ origin: 'http://localhost', session, fetch: fetcher, onUnavailable: options.localUnavailable ? undefined : () => { unavailable.value = true } }))
   const Shell = defineComponent({ setup: () => () => unavailable.value ? h('p', 'global unavailable') : h(Search) })
   setActivePinia(createPinia())
-  const wrapper = mount(Shell, { global: { components: { SearchNodePicker }, stubs: { NuxtLayout: { template: '<div><slot name="header" /><slot /></div>' }, SearchResults: { props: ['result'], template: '<div>{{ result.hits[0].citation }}</div>' } } } })
+  const wrapper = await mountPage(Shell, { global: { components: { SearchNodePicker }, stubs: { NuxtLayout: { template: '<div><slot name="header" /><slot /></div>' }, SearchResults: { props: ['result'], template: '<div>{{ result.hits[0].citation }}</div>' } } } })
   await flushPromises()
   await wrapper.get('textarea').setValue('fixture query')
   await wrapper.get('input[type="date"]').setValue('2024-01-01')

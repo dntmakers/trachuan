@@ -243,8 +243,8 @@ it.each([
 
 it('names the framework, version and citation of both mapping ends', () => {
   vi.stubGlobal('useState', () => ({ value: 'en' }))
-  const from = { handle: 'fw:fw-alpha:2.1#5.1', citation: '5.1', version: '2.1' }
-  const edges = ['fw-beta', 'fw-gamma'].map(code => ({ kind: 'cross_version' as const, from, to: { handle: `fw:${code}:2022#5.1`, citation: '5.1', version: '2022', title: `Synthetic ${code}` }, relation: 'related' as const, source: 'Synthetic source', resolved: true }))
+  const from = { handle: 'fw:fw-alpha:2.1#5.1', citation: '5.1', version: 'fw:fw-alpha:2.1' }
+  const edges = ['fw-beta', 'fw-gamma'].map(code => ({ kind: 'cross_version' as const, from, to: { handle: `fw:${code}:2022#5.1`, citation: '5.1', version: `fw:${code}:2022`, title: `Synthetic ${code}` }, relation: 'related' as const, source: 'Synthetic source', resolved: true }))
   const wrapper = mount(FrameworkUnits, { props: { handle: from.handle, units: edges.map(edge => ({ kind: 'mapping', edge })) }, global: { stubs: linkStub } })
   expect(wrapper.findAll('a').map(link => link.text())).toEqual(['fw-beta 2022 · 5.1 Synthetic fw-beta', 'fw-gamma 2022 · 5.1 Synthetic fw-gamma'])
   expect(wrapper.text()).toContain('fw-alpha 2.1 · 5.1 · this control')
@@ -274,5 +274,14 @@ it('puts the title of a child control inside its link', () => {
   const units = [{ kind: 'outline' as const, outline: { citation: 'A 1', kind: 'control', title: 'Synthetic child' } }, { kind: 'outline' as const, outline: { citation: 'A 2', kind: 'control' } }]
   const wrapper = mount(FrameworkUnits, { props: { handle: 'fw:fw-alpha:2.1', units }, global: { stubs: linkStub } })
   expect(wrapper.findAll('a').map(link => link.text())).toEqual(['A 1 Synthetic child', 'A 2'])
+  vi.unstubAllGlobals()
+})
+
+it.each(['A%20(1)', '%ZZ', '%C3%28'])('names a mapping end from its version and served citation, whatever follows the hash (%s)', (fragment) => {
+  vi.stubGlobal('useState', () => ({ value: 'en' }))
+  const from = { handle: 'fw:fw-alpha:2.1#A', citation: 'A', version: 'fw:fw-alpha:2.1' }
+  const to = { handle: `fw:fw-beta:1.0#${fragment}`, citation: 'A (1)', version: 'fw:fw-beta:1.0', title: 'Synthetic end' }
+  const wrapper = mount(FrameworkUnits, { props: { handle: from.handle, units: [{ kind: 'mapping', edge: { kind: 'cross_version' as const, from, to, relation: 'related' as const, source: 'Synthetic source', resolved: true } }] }, global: { stubs: linkStub } })
+  expect(wrapper.get('a').text()).toBe('fw-beta 1.0 · A (1) Synthetic end')
   vi.unstubAllGlobals()
 })
