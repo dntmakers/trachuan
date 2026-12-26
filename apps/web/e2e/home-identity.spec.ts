@@ -1,5 +1,6 @@
 import { expect, test } from './test'
 import { checkActionGeometry, checkControls } from './control-checks'
+import { measureSome } from './measure'
 
 for (const width of [320, 360, 390, 768, 1024, 1366]) {
   for (const colorScheme of ['light', 'dark'] as const) {
@@ -16,10 +17,8 @@ for (const width of [320, 360, 390, 768, 1024, 1366]) {
       expect(sample.x + sample.width).toBeLessThanOrEqual(width)
       expect(sample.y).toBeLessThan(heroBox.y + heroBox.height)
       expect(sample.y + sample.height).toBeGreaterThan(heroBox.y + heroBox.height)
-      for (const pill of await page.locator('.home-page .btn, .home-page button, .home-page .chip').all()) {
-        if (await pill.isVisible()) {
-          expect((await pill.boundingBox())!.height).toBeGreaterThanOrEqual(await pill.evaluate(el => el.matches('.chip') || el.closest('.result-card') ? 44 : 52))
-        }
+      for (const pill of await measureSome(page.locator('.home-page .btn:visible, .home-page button:visible, .home-page .chip:visible'), '/')) {
+        expect(pill.height, `/ ${pill.element}`).toBeGreaterThanOrEqual(pill.chip || pill.inResultCard ? 44 : 52)
       }
       const citation = page.locator('.home-citation')
       await expect(citation).toHaveText('Điều 19 Luật 91/2025/QH15')
