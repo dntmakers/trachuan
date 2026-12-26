@@ -87,8 +87,9 @@ shares a block with other text, lies off the label edge, or sits closer to its
 neighbors than every known label. Cover these at binding with private font
 evidence. All known labels use one bold font in every bound edition. List every
 line set wholly in that font, whatever its shape, and review it with the label
-lines. Leave out known labels and headings. List the header rows of the Controls
-table apart: they hold only the fixed header words that the parser requires.
+lines. Leave out headings and the labels that own a field, by ownership and
+never by text. List the header rows of the Controls table apart: they hold only
+the fixed header words that the parser requires.
 
 ## Review
 
