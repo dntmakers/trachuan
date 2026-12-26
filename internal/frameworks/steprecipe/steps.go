@@ -55,12 +55,17 @@ func Chunk() Step {
 	return Step{"chunk", 1, map[string]any{"schema": "chunks/1", "limit": 512, "prefix_format_version": 1}}
 }
 
-func Embed() Step {
-	doc := embedding.DocumentRecipe1()
-	return Step{"embed", 1, map[string]any{"embedding_recipe_hash": doc.Hash(), "law_stage_recipe_hash": embedding.StageRecipeHash(doc)}}
+func Embed() Step { return embedFor(embedding.DocumentRecipe1()) }
+
+func embedFor(document embedding.Recipe) Step {
+	return Step{"embed", 1, map[string]any{"embedding_recipe_hash": document.Hash(), "law_stage_recipe_hash": embedding.StageRecipeHash(document)}}
 }
 
 func DecodeStep(name string, raw []byte, table parse.Table) (Step, error) {
+	return decodeStep(name, raw, table, embedding.DocumentRecipe1())
+}
+
+func decodeStep(name string, raw []byte, table parse.Table, document embedding.Recipe) (Step, error) {
 	var step Step
 	invalid := fmt.Errorf("unsupported %s recipe", name)
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -94,7 +99,7 @@ func DecodeStep(name string, raw []byte, table parse.Table) (Step, error) {
 		}
 		expected = Chunk()
 	case "embed":
-		expected = Embed()
+		expected = embedFor(document)
 	default:
 		return Step{}, invalid
 	}
@@ -104,10 +109,10 @@ func DecodeStep(name string, raw []byte, table parse.Table) (Step, error) {
 	return step, nil
 }
 
-func DecodeSteps(raw [5]json.RawMessage, table parse.Table) ([5]Step, error) {
+func DecodeSteps(raw [5]json.RawMessage, table parse.Table, document embedding.Recipe) ([5]Step, error) {
 	var steps [5]Step
 	for i, name := range []string{"snapshot", "parse", "relate", "chunk", "embed"} {
-		step, err := DecodeStep(name, raw[i], table)
+		step, err := decodeStep(name, raw[i], table, document)
 		if err != nil {
 			return [5]Step{}, err
 		}

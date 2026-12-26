@@ -89,10 +89,10 @@ error, because no other served query reads the column.
   The readers are the Go step and release row readers, the signer
   (`deploy/github/frameworks_steps.py`, `frameworks_release.py`) and the host
   (`deploy/host/updater/deploy_frameworks_step_recipes.py`,
-  `deploy_frameworks_verify.py`). Today they check the snapshot and parse pair
-  apart from the schema version. With schema 3 the signer, the host and the Go
-  release row reader check the whole row. One shared case file holds each valid
-  row and each row with one value changed.
+  `deploy_frameworks_verify.py`). The signer and the host still check the
+  snapshot and parse pair apart from the schema version. With schema 3 the
+  signer, the host and the Go release row reader check the whole row. One shared
+  case file holds each valid row and each row with one value changed.
 
 - The column holds no text but describes licensed text, so it is licensed
   material. It is read only by the query that reads `body`, under the same

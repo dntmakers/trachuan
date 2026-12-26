@@ -56,6 +56,35 @@ func TestReadRecipeReader(t *testing.T) {
 	})
 }
 
+func TestRead_EmbeddingPairs(t *testing.T) {
+	db := releaseDB(t)
+	want := map[string]error{
+		testfixture.PairReadable: nil, testfixture.PairUnlisted: releaserow.ErrPair,
+		testfixture.PairBadStep: releaserow.ErrSteps, testfixture.PairBadDense: releaserow.ErrIndex,
+	}
+	for _, tc := range testfixture.PairCases(t) {
+		t.Run(tc.Name, func(t *testing.T) {
+			set := testfixture.RecipeFixture(t, "retrieval", 2)
+			set["dense"], set["embed"] = json.RawMessage(tc.Dense), json.RawMessage(tc.Embed)
+			_, err := db.Exec(t.Context(), testfixture.UpdateRecipes, set.Columns()...)
+			require.NoError(t, err)
+			for _, projection := range []releaserow.Projection{releaserow.Recipes, releaserow.Metadata, releaserow.Ordered} {
+				row, err := releaserow.Read(t.Context(), db, parse.Default(), projection)
+				if cause := want[tc.Verdict]; cause != nil {
+					require.ErrorIs(t, err, cause)
+					require.Nil(t, row)
+					continue
+				}
+				require.NoError(t, err)
+				stored, err := json.Marshal(row.Index.Dense)
+				require.NoError(t, err)
+				require.JSONEq(t, tc.Dense, string(stored))
+				require.Equal(t, row.Index.Dense.DocumentHash, row.Steps[4].Parameters["embedding_recipe_hash"])
+			}
+		})
+	}
+}
+
 func TestRead_ProjectionsAndCardinality(t *testing.T) {
 	db := releaseDB(t)
 	ctx := t.Context()

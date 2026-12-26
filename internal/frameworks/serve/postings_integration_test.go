@@ -20,7 +20,7 @@ func TestOpen_RejectsIncompletePostingStream(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := e.db.Exec(t.Context(), partitionBoundaryFixtureSQL+";"+tc.sql)
 			require.NoError(t, err)
-			loaded, err := Open(t.Context(), e.db, syntheticQuery{}, Options{ParserTable: parse.Default(), CursorKey: e.key})
+			loaded, err := Open(t.Context(), e.db, syntheticQuery{}, Options{Pair: writerPin(), ParserTable: parse.Default(), CursorKey: e.key})
 			require.ErrorIs(t, err, ErrUnavailable)
 			require.Nil(t, loaded)
 		})
@@ -98,7 +98,7 @@ func TestOpen_CountsRetainedVectorsAgainstLaterScratch(t *testing.T) {
 	_, err := e.db.Exec(t.Context(), `DELETE FROM body_posting; DELETE FROM body_chunk`)
 	require.NoError(t, err)
 	open := func(limit int64) (*Engine, error) {
-		return openWithPartitionLimit(t.Context(), e.db, syntheticQuery{}, Options{ParserTable: parse.Default(), CursorKey: e.key}, limit)
+		return openWithPartitionLimit(t.Context(), e.db, syntheticQuery{}, Options{Pair: writerPin(), ParserTable: parse.Default(), CursorKey: e.key}, limit)
 	}
 	populate := func(first, second int) {
 		t.Helper()

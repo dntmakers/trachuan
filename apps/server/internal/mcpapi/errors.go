@@ -36,6 +36,7 @@ func ErrorMessage(err error) (string, string) {
 		{serve.ErrReleaseExpired, "release_expired", "Release expired."},
 		{serve.ErrCursorExpired, "cursor_expired", "Cursor expired."},
 		{serve.ErrInvalidNext, "invalid_next", "Invalid continuation."},
+		{serve.ErrNotFound, "not_found", "Not found."},
 		{serve.ErrRateLimited, "rate_limited", "Rate limited."},
 		{serve.ErrUnavailable, "unavailable", "Service unavailable."},
 	} {

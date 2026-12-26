@@ -269,7 +269,7 @@ func TestOperationOwnership_CoversContract(t *testing.T) {
 				}
 			case "frameworks":
 				switch method + " " + path {
-				case "get /api/v1/frameworks", "get /api/v1/frameworks/versions/{handle}", "get /api/v1/frameworks/controls/{handle}", "post /api/v1/frameworks/search", "get /api/v1/frameworks/mappings", "get /api/v1/frameworks/gaps":
+				case "get /api/v1/frameworks", "get /api/v1/frameworks/versions/{handle}", "get /api/v1/frameworks/versions/{handle}/outline", "get /api/v1/frameworks/controls/{handle}", "post /api/v1/frameworks/search", "get /api/v1/frameworks/mappings", "get /api/v1/frameworks/gaps":
 				default:
 					t.Errorf("%s %s is not covered by framework handlers", method, path)
 				}

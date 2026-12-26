@@ -17,9 +17,11 @@ import (
 )
 
 type frameworkEngine struct {
-	read  serve.ReadRequest
-	edges []serve.MappingEdge
-	err   error
+	read    serve.ReadRequest
+	outline serve.OutlineRequest
+	entries []serve.OutlineEntry
+	edges   []serve.MappingEdge
+	err     error
 }
 
 func (*frameworkEngine) FrameworkCodes() []string { return []string{"fw-alpha"} }
@@ -28,10 +30,21 @@ func (e *frameworkEngine) Search(context.Context, serve.Request, serve.Caller) (
 }
 func (e *frameworkEngine) Read(_ context.Context, r serve.ReadRequest, _ serve.Caller) (serve.ReadResponse, error) {
 	e.read = r
-	return serve.ReadResponse{Metadata: frameworkMetadata(), Items: []serve.ReadItemResult{{Handle: "fw:fw-alpha:1#A", Complete: true, Units: []serve.ReadUnit{{Kind: "head", Head: &serve.ReadHead{Handle: "fw:fw-alpha:1#A", Citation: "A", Kind: "control", Access: "licensed"}}, {Kind: "body", Text: "Invented text", TextSource: "ocr"}}}}}, e.err
+	return serve.ReadResponse{Metadata: frameworkMetadata(), Items: []serve.ReadItemResult{{Handle: "fw:fw-alpha:1#A", Complete: true, Units: []serve.ReadUnit{{Kind: "head", Head: &serve.ReadHead{Handle: "fw:fw-alpha:1#A", Citation: "A", Kind: "control", Access: "licensed", FrameworkName: "Invented framework", Previous: &serve.Outline{Citation: "0", Kind: "section"}, Following: &serve.Outline{Citation: "B", Kind: "control", Title: "Invented next"}}}, {Kind: "body", Text: "Invented text", TextSource: "ocr"}}}}}, e.err
+}
+func (e *frameworkEngine) Outline(r serve.OutlineRequest, _ serve.Caller) (serve.OutlineResponse, error) {
+	e.outline = r
+	entries := e.entries
+	if entries == nil {
+		entries = []serve.OutlineEntry{{Outline: serve.Outline{Citation: "A", Kind: "section"}}, {Outline: serve.Outline{Citation: "A.1", Kind: "control", Title: "Invented title"}, Depth: 1}}
+	}
+	return serve.OutlineResponse{Metadata: frameworkMetadata(), Entries: entries}, e.err
 }
 func (e *frameworkEngine) CorpusStatus(context.Context, serve.StatusRequest, serve.Caller) (serve.StatusResponse, error) {
-	return serve.StatusResponse{Metadata: frameworkMetadata(), RetrievalRecipeStatus: "placeholder", Versions: map[string]serve.VersionStatus{"fw:fw-alpha:1": {Access: "licensed"}}}, e.err
+	return serve.StatusResponse{Metadata: frameworkMetadata(), RetrievalRecipeStatus: "placeholder", Versions: map[string]serve.VersionStatus{
+		"fw:fw-alpha:1": {Name: "Invented framework", Publisher: "Invented", Released: "2099-01-01", Position: 1, Access: "licensed"},
+		"fw:fw-alpha:0": {Name: "Invented framework", Publisher: "Invented", Position: 2, Access: "licensed"},
+	}}, e.err
 }
 func (e *frameworkEngine) QualityGaps(context.Context, serve.GapsRequest, serve.Caller) (serve.GapsResponse, error) {
 	return serve.GapsResponse{Metadata: frameworkMetadata(), RetrievalRecipeStatus: "placeholder", Gaps: []serve.Gap{{Kind: "title_missing", Version: "fw:fw-alpha:1", Detail: "1"}}}, e.err
@@ -78,6 +91,7 @@ func frameworkRoutes() []frameworkRoute {
 	return []frameworkRoute{
 		{"GET", "/api/v1/frameworks", "/api/v1/frameworks", ""},
 		{"GET", "/api/v1/frameworks/versions/{handle}", "/api/v1/frameworks/versions/" + url.PathEscape("fw:fw-alpha:1"), ""},
+		{"GET", "/api/v1/frameworks/versions/{handle}/outline", "/api/v1/frameworks/versions/" + url.PathEscape("fw:fw-alpha:1") + "/outline", ""},
 		{"GET", "/api/v1/frameworks/controls/{handle}", "/api/v1/frameworks/controls/" + url.PathEscape("fw:fw-alpha:1#A"), ""},
 		{"POST", "/api/v1/frameworks/search", "/api/v1/frameworks/search", `{"corpus":"frameworks","query":"invented"}`},
 		{"GET", "/api/v1/frameworks/mappings", "/api/v1/frameworks/mappings?handle=" + url.QueryEscape("fw:fw-alpha:1#A"), ""},

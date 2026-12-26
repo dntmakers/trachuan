@@ -16,12 +16,18 @@ func Dense() retrieval.DenseRecipe {
 }
 
 func DecodeDense(raw []byte) (retrieval.DenseRecipe, error) {
-	expected := Dense()
-	var typed retrieval.DenseRecipe
-	if !exactjson.ValidRecipe(raw) || !exactjson.MatchesJSON(raw, expected) || json.Unmarshal(raw, &typed) != nil {
+	dense, err := retrieval.DecodeDenseRecipe(raw)
+	if err != nil {
+		return retrieval.DenseRecipe{}, err
+	}
+	if dense.Version != 1 || dense.DocumentHash != dense.Document.Hash() || dense.QueryHash != dense.Query.Hash() ||
+		dense.Model != dense.Document.Model || dense.Dimensions != dense.Document.Dimensions {
 		return retrieval.DenseRecipe{}, fmt.Errorf("invalid dense recipe")
 	}
-	return expected, nil
+	if err = embedding.ValidatePair(dense.Document, dense.Query); err != nil {
+		return retrieval.DenseRecipe{}, fmt.Errorf("invalid dense recipe: %w", err)
+	}
+	return dense, nil
 }
 
 func DecodeLexical(raw []byte) (lexical.Recipe, error) {

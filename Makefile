@@ -17,7 +17,7 @@ docs-fmt: ## Format human-read Markdown with Prettier
 	npx prettier --write "**/*.md" "!**/AGENTS.md" "!**/CLAUDE.md" "!**/CLAUDE.local.md" "!instructions/**" "!docs/plans/**" "!.claude/**" "!**/node_modules/**" "!**/.venv/**"
 
 EMBEDDER_MODEL_DIR ?= work/models/vi_v2-bundle
-override QUERYEMBED_GO_VERSION := $(shell awk '$$1 == "go" { print $$2; exit }' go.mod)
+override QUERYEMBED_GO_VERSION := 1.27.3
 
 queryembed-native: ## Install pinned native libraries for the host
 	@platform="$$(uname -s | tr '[:upper:]' '[:lower:]')-$$(uname -m)"; \
@@ -53,6 +53,7 @@ server-run: ## Start the local server
 	go run ./apps/server/cmd/server serve
 
 test: ## Run unit tests
+	PYTHONDONTWRITEBYTECODE=1 python3 scripts/heavy_slot_test.py
 	go test ./...
 	go test -tags frameworksproof -count=1 ./apps/corpus/cmd/corpus ./apps/corpus/internal/cli ./apps/corpus/internal/proofdb ./internal/frameworks/...
 	@tmp="$$(mktemp -d)" || exit $$?; trap 'rm -rf "$$tmp"' EXIT; go build -tags frameworksproof -o "$$tmp/corpus" ./apps/corpus/cmd/corpus

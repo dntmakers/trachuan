@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"slices"
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
+	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"github.com/jackc/pgx/v5"
@@ -31,6 +33,7 @@ var (
 	ErrSchema   = errors.New("unsupported schema version")
 	ErrSteps    = errors.New("invalid frameworks step recipes")
 	ErrIndex    = errors.New("invalid frameworks index recipes")
+	ErrPair     = errors.New("unlisted frameworks embedding pair")
 	releaseName = regexp.MustCompile(`^[0-9]{8}(_[0-9]{1,2})?$`)
 )
 
@@ -45,11 +48,26 @@ type Row struct {
 	JSON          json.RawMessage
 }
 
+func (r *Row) Pair() embedding.PairHashes {
+	return embedding.PairHashes{Document: r.Index.Dense.DocumentHash, Query: r.Index.Dense.QueryHash}
+}
+
 const columns = `SELECT singleton,kind,rel,schema_version,versions_sealed,
  snapshot_recipe,parse_recipe,relate_recipe,chunk_recipe,embed_recipe,
  dense_recipe,lexical_recipe,retrieval_recipe`
 
 func Read(ctx context.Context, db Queryer, table parse.Table, projection Projection) (*Row, error) {
+	registry, err := embedding.EmbeddedRegistry()
+	if err != nil {
+		return nil, fmt.Errorf("load embedding registry: %w", err)
+	}
+	return ReadListed(ctx, db, table, projection, registry)
+}
+
+func ReadListed(ctx context.Context, db Queryer, table parse.Table, projection Projection, registry *embedding.Registry) (*Row, error) {
+	if registry == nil {
+		return nil, errors.New("missing embedding registry")
+	}
 	var row Row
 	var singleton, sealed bool
 	var kind string
@@ -108,14 +126,17 @@ func Read(ctx context.Context, db Queryer, table parse.Table, projection Project
 	if err = validateIdentity(kind, row.Rel, row.SchemaVersion, sealed); err != nil {
 		return nil, err
 	}
-	if row.Steps, err = steprecipe.DecodeSteps(row.Recipes, table); err != nil {
+	if row.Index, err = steprecipe.DecodeIndex(dense, lex, row.Retrieval); err != nil {
+		return nil, ErrIndex
+	}
+	if row.Steps, err = steprecipe.DecodeSteps(row.Recipes, table, row.Index.Dense.Document); err != nil {
 		return nil, ErrSteps
 	}
 	if err = validateCombination(row.SchemaVersion, row.Steps); err != nil {
 		return nil, err
 	}
-	if row.Index, err = steprecipe.DecodeIndex(dense, lex, row.Retrieval); err != nil {
-		return nil, ErrIndex
+	if _, listed := registry.Lookup(row.Pair()); !listed {
+		return nil, ErrPair
 	}
 	return &row, nil
 }

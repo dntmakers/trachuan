@@ -26,3 +26,12 @@ condition = "AND"
 paths = ['''internal/embedding/recipes/.*\.json''', '''^deploy/host/updater/fixtures/(corpus|frameworks)-manifest\.json$''', '''^deploy/github/testdata/frameworks-recipe-vectors\.json$''']
 regexes = ['''(tokenizer|weights)_sha256"\s*:\s*"[0-9a-f]{64}"''', '''(resolved|tokenizer)_revision"\s*:\s*"[0-9a-f]{40}"''']
 regexTarget = "line"
+
+# The generated updater module carries the same recipe reports as nested
+# base64, which gitleaks decodes before it matches.
+[[allowlists]]
+description = "Model file hashes in the generated embedding registry module"
+condition = "AND"
+paths = ['''^deploy/host/updater/deploy_embedding_registry\.py$''']
+regexes = ['''^tokenizer_sha256"\s*:\s*"[0-9a-f]{64}"$''', '''^tokenizer_revision"\s*:\s*"[0-9a-f]{40}"$''']
+regexTarget = "match"

@@ -232,7 +232,7 @@ func TestFrameworkRoutes_EntitledMatchesModes(t *testing.T) {
 		if value {
 			expected = on
 		}
-		for _, route := range []struct{ method, path string }{{"GET", "/api/v1/frameworks"}, {"GET", "/api/v1/frameworks/versions/fw:fw-alpha:1"}, {"GET", "/api/v1/frameworks/controls/fw:fw-alpha:1%23A"}, {"POST", "/api/v1/frameworks/search"}, {"GET", "/api/v1/frameworks/mappings"}, {"GET", "/api/v1/frameworks/gaps"}, {"GET", "/api/v1/frameworks//bad"}} {
+		for _, route := range []struct{ method, path string }{{"GET", "/api/v1/frameworks"}, {"GET", "/api/v1/frameworks/versions/fw:fw-alpha:1"}, {"GET", "/api/v1/frameworks/versions/fw:fw-alpha:1/outline"}, {"GET", "/api/v1/frameworks/controls/fw:fw-alpha:1%23A"}, {"POST", "/api/v1/frameworks/search"}, {"GET", "/api/v1/frameworks/mappings"}, {"GET", "/api/v1/frameworks/gaps"}, {"GET", "/api/v1/frameworks//bad"}} {
 			for _, cookie := range []bool{false, true} {
 				request := func(h http.Handler) *httptest.ResponseRecorder {
 					r := httptest.NewRequest(route.method, route.path, nil)
@@ -265,6 +265,8 @@ func TestFrameworkRoutes_MalformedPathsNeverRedirect(t *testing.T) {
 			"/api/v1/frameworks/controls/.",
 			"/api/v1/frameworks/versions/..",
 			"/api/v1/frameworks/versions/.",
+			"/api/v1/frameworks/versions//outline",
+			"/api/v1/frameworks/versions/../outline",
 			"/api/v1/frameworks/controls/%2e%2e",
 			"/api/v1/frameworks/controls/%2E",
 			"/api/v1/frameworks//controls/fw:fw-alpha:1%23A",
@@ -307,6 +309,7 @@ func TestFrameworkRoutes_CanonicalPathsKeepSessionGuards(t *testing.T) {
 			"/api/v1/frameworks",
 			"/api/v1/frameworks/controls/fw:fw-alpha:1%23A%252FB",
 			"/api/v1/frameworks/versions/fw:fw-alpha:1",
+			"/api/v1/frameworks/versions/fw:fw-alpha:1/outline",
 			"/api/v1/frameworks/mappings",
 			"/api/v1/frameworks/gaps",
 		} {
