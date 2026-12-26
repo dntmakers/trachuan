@@ -59,12 +59,12 @@ def reached(phase):
     counts[phase] = counts.get(phase, 0) + 1
     if settings["signal"] == [phase, counts[phase]]:
         os.kill(os.getpid(), signal.SIGTERM)
-    if settings["expire_after"] == phase:
-        clock[0] = 1e9
+    if counts[phase] == 1:
+        clock[0] += settings["advance"].get(phase, 0)
 
 
 clock = [0.0]
-if settings["expire_after"]:
+if settings["advance"]:
     script.time = types.SimpleNamespace(monotonic=lambda: time.monotonic() + clock[0], sleep=time.sleep)
 
 
@@ -95,6 +95,7 @@ def fetched(arguments, result):
 
 
 watch(script.Service, "start", started)
+watch(script.Service, "prepare", lambda arguments, result: reached("built"))
 watch(script.Service, "spawn", lambda arguments, result: note("spawn"))
 watch(script, "fetch", fetched)
 watch(script, "port_answers", lambda arguments, result: reached("probe"))
@@ -275,12 +276,12 @@ class ServicesCase(unittest.TestCase):
 
     def launch(self, modes=None, python=None, ready=HANG_GUARD, stop=HANG_GUARD, host=MAC, extra=(), path=None,
                tool=HANG_GUARD, environ=None, missing=(), signal_at=None, await_document=False,
-               expire_after=""):
+               advance=None):
         (self.test / "trace").unlink(missing_ok=True)
         (self.test / "modes.json").write_text(json.dumps(modes or {}))
         settings = {"root": str(self.root), "ports": self.ports, "ready": ready, "stop": stop, "host": host,
                     "tool": tool, "environ": environ or {}, "missing": missing, "signal": signal_at,
-                    "trace": str(self.test / "trace"), "guard": HANG_GUARD, "expire_after": expire_after,
+                    "trace": str(self.test / "trace"), "guard": HANG_GUARD, "advance": advance or {},
                     "await_document": str(self.test / "document.pids") if await_document else ""}
         usual = os.pathsep.join([str(self.test / "tools"), str(self.test / "bin"), os.environ["PATH"]])
         environment = {name: value for name, value in os.environ.items()

@@ -96,8 +96,12 @@ class Starting(ServicesCase):
         self.assertFalse((self.test / "query.call").exists())
 
     def test_an_environment_build_that_never_ends_is_refused(self):
-        self.refused(self.launch(modes={"sync": "hang"}, ready=1), "document environment was not ready")
+        process = self.launch(modes={"sync": "hang"}, ready=1)
+        self.refused(process, "document environment was not built within 1 seconds")
         self.assertFalse((self.test / "query.call").exists())
+
+    def test_a_slow_environment_build_leaves_the_services_their_full_time(self):
+        self.proven(ready=1000, advance={"built": 900, "start": 900})
 
     def test_a_child_left_by_the_environment_build_is_stopped(self):
         self.proven(modes={"sync": "leftover"})
@@ -184,8 +188,8 @@ class Starting(ServicesCase):
     def test_a_service_that_never_becomes_ready(self):
         for mode in ("hang", "unready"):
             with self.subTest(mode=mode):
-                process = self.launch(modes={"query": mode}, ready=1000, expire_after="report")
-                self.refused(process, "query service was not ready")
+                process = self.launch(modes={"query": mode}, ready=1000, advance={"report": 1e9})
+                self.refused(process, "query service was not ready within 1000 seconds of starting")
 
     def test_the_interpreter_path(self):
         plain = self.test / "plain"

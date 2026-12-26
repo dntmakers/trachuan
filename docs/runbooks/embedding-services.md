@@ -29,9 +29,10 @@ make writer-services-run DOCEMBED_PYTHON="$(pyenv root)/versions/3.14.10/bin/pyt
 
 Build only after the script prints `proven:`. It keeps running in that terminal;
 Ctrl-C stops both services. A `refused:` line names the reason and leaves
-neither service running. A first run may download Python packages, Go modules
-and the writer pair's Go toolchain, and the 900 second limit to become ready
-includes that time.
+neither service running. Building the Python environment and then starting the
+services each have their own 900 second limit. A first run may download Python
+packages in the first and Go modules and the writer pair's Go toolchain in the
+second.
 
 The script ignores `uv.toml` files, and `--frozen` downloads from the URLs in
 `uv.lock`, so `UV_DEFAULT_INDEX` and `UV_INDEX` do not move those downloads to a

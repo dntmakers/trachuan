@@ -148,12 +148,13 @@ class Service:
     def ended(self):
         return os.waitid(os.P_PID, self.process.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
 
-    def prepare(self, received, deadline):
+    def prepare(self, received):
+        deadline = time.monotonic() + READY_SECONDS
         self.spawn(self.preparation)
         while self.ended() is None:
             check_stop(received)
             if time.monotonic() >= deadline:
-                raise Refusal("the %s environment was not ready within %s seconds" % (self.side, READY_SECONDS))
+                raise Refusal("the %s environment was not built within %s seconds" % (self.side, READY_SECONDS))
             time.sleep(POLL_SECONDS)
         signal_group(self, signal.SIGKILL)
         status = self.process.wait()
@@ -306,11 +307,11 @@ def supervise(pair, received):
         check_stop(received)
         if port_answers(service.port):
             raise Refusal("port %d already answers; stop that service first" % service.port)
-    deadline = time.monotonic() + READY_SECONDS
     for service in pair:
         check_stop(received)
         if service.preparation:
-            service.prepare(received, deadline)
+            service.prepare(received)
+    deadline = time.monotonic() + READY_SECONDS
     for service in pair:
         check_stop(received)
         service.start()
@@ -323,7 +324,8 @@ def supervise(pair, received):
         if time.monotonic() >= deadline:
             for service in pair:
                 if not service.proven:
-                    raise Refusal("the %s service was not ready within %s seconds" % (service.side, READY_SECONDS))
+                    raise Refusal("the %s service was not ready within %s seconds of starting"
+                                  % (service.side, READY_SECONDS))
         time.sleep(POLL_SECONDS)
     check()
     print("proven: both services report the writer pair (%s on port %d, %s on port %d); stop with Ctrl-C"
