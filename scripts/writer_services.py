@@ -1,22 +1,26 @@
-import argparse
-import hashlib
-import http.client
-import json
 import os
-import re
-import shutil
-import signal
-import socket
-import subprocess
 import sys
-import tempfile
-import time
-import urllib.error
-import urllib.request
-from pathlib import Path
+
+if __name__ == "__main__" and not sys.flags.isolated:
+    os.execv(sys.executable, [sys.executable, "-I", os.path.abspath(__file__), *sys.argv[1:]])
+
+import argparse  # noqa: E402
+import hashlib  # noqa: E402
+import http.client  # noqa: E402
+import json  # noqa: E402
+import re  # noqa: E402
+import shutil  # noqa: E402
+import signal  # noqa: E402
+import socket  # noqa: E402
+import subprocess  # noqa: E402
+import tempfile  # noqa: E402
+import time  # noqa: E402
+import urllib.error  # noqa: E402
+import urllib.request  # noqa: E402
+from pathlib import Path  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.append(str(ROOT / "deploy" / "github"))
+sys.path.insert(0, str(ROOT / "deploy" / "github"))
 
 from embedding_pairs import REPORT, RegistryError, closed, parse_exact  # noqa: E402
 from embedding_registry import checkout_registry  # noqa: E402
@@ -54,6 +58,11 @@ class Stopped(Exception):
 def host():
     system = os.uname()
     return system.sysname, system.machine
+
+
+def check_stop(received):
+    if received:
+        raise Stopped(received[0])
 
 
 def recipe_hash(fields):
@@ -149,7 +158,7 @@ def services(root, python, model, scratch):
     go_version = version(writer.query, "go")
     document = Service(
         "document", "python " + python_version, writer.document,
-        ["uv", "run", "--no-python-downloads", "--python", python, "--frozen", "--group", "document",
+        ["uv", "run", "--no-config", "--no-python-downloads", "--python", python, "--frozen", "--group", "document",
          "python", "-m", "trachuan_docembed", "--model-dir", model, "--port", str(PORTS["document"])],
         root / "apps/docembed",
         {"UV_PROJECT_ENVIRONMENT": str(environment_directory(root.resolve(), python_version))})
@@ -170,6 +179,7 @@ def port_answers(port):
 
 
 def run_tool(command, interrupted):
+    check_stop(interrupted)
     try:
         tool = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                 start_new_session=True)
@@ -189,8 +199,7 @@ def run_tool(command, interrupted):
             pass
         tool.kill()
         tool.communicate()
-        if interrupted:
-            raise Stopped(interrupted[0])
+        check_stop(interrupted)
         raise Refusal("%s did not answer within %s seconds" % (command[0], TOOL_SECONDS))
 
 
@@ -263,21 +272,23 @@ def stop(started):
 
 def supervise(pair, received):
     def check():
-        if received:
-            raise Stopped(received[0])
+        check_stop(received)
         for service in pair:
             service.require_running()
 
     for service in pair:
+        check_stop(received)
         if port_answers(service.port):
             raise Refusal("port %d already answers; stop that service first" % service.port)
     for service in pair:
+        check_stop(received)
         service.start()
     deadline = time.monotonic() + READY_SECONDS
     while not all(service.proven for service in pair):
         check()
         for service in pair:
             if not service.proven:
+                check_stop(received)
                 prove(service, received)
         if time.monotonic() >= deadline:
             for service in pair:
@@ -316,7 +327,10 @@ def main(arguments=None):
     for number in SIGNALS:
         signal.signal(number, lambda got, frame: received.append(got))
     try:
-        run(options, received)
+        try:
+            run(options, received)
+        finally:
+            check_stop(received)
     except Refusal as refusal:
         print("refused: %s" % refusal, file=sys.stderr)
         return 1

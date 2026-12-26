@@ -1,7 +1,11 @@
 import json
+import sys
 import unittest
+from pathlib import Path
 
-from writer_services_test_support import REPO, SIDES, checkout_registry, envelope, writer_services
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from writer_services_test_support import REPO, SIDES, checkout_registry, envelope, writer_services  # noqa: E402
 
 
 class Changes(unittest.TestCase):

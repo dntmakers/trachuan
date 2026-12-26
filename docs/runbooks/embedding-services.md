@@ -33,6 +33,10 @@ neither service running. A first run may download Python packages, Go modules
 and the writer pair's Go toolchain, and the 900 second limit to become ready
 includes that time.
 
+The script ignores `uv.toml` files. Give a private package index through
+`UV_DEFAULT_INDEX` or `UV_INDEX`, with `UV_INDEX_<name>_USERNAME` and
+`UV_INDEX_<name>_PASSWORD` for its credentials.
+
 Do not end the script with `kill -9`, which leaves the services and a
 `trachuan-writer-*` build directory in `$TMPDIR`. To recover, find the services,
 including one that is still loading and does not listen yet:

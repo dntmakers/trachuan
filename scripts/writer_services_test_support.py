@@ -15,8 +15,8 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
 REPO = SCRIPTS.parent
-sys.path.append(str(SCRIPTS))
-sys.path.append(str(REPO / "deploy" / "github"))
+sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(REPO / "deploy" / "github"))
 
 import writer_services  # noqa: E402
 from embedding_registry import checkout_registry  # noqa: E402
@@ -28,7 +28,7 @@ MAC = ("Darwin", "arm64")
 OPEN = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
 
 HARNESS = """
-import json, os, pathlib, sys
+import json, os, pathlib, signal, sys, time
 sys.path.insert(0, sys.argv[1])
 import writer_services as script
 settings = json.loads(sys.argv[2])
@@ -45,11 +45,57 @@ if "killpg" in settings["missing"]:
     def gone(group, number):
         raise ProcessLookupError
     os.killpg = gone
+
+counts = {}
+
+
+def note(line):
+    with open(settings["trace"], "a") as log:
+        log.write(line + "\\n")
+
+
+def reached(phase):
+    note(phase)
+    counts[phase] = counts.get(phase, 0) + 1
+    if settings["signal"] == [phase, counts[phase]]:
+        os.kill(os.getpid(), signal.SIGTERM)
+
+
+def watch(owner, name, after):
+    original = getattr(owner, name)
+
+    def wrapper(*arguments):
+        if name == "start" and arguments[0].side == "query" and settings["await_document"]:
+            end = time.monotonic() + settings["guard"]
+            while not os.path.exists(settings["await_document"]) and time.monotonic() < end:
+                time.sleep(0.01)
+        result = original(*arguments)
+        after(arguments, result)
+        return result
+
+    setattr(owner, name, wrapper)
+
+
+def started(arguments, result):
+    note("pid %d" % arguments[0].process.pid)
+    reached("start")
+
+
+def fetched(arguments, result):
+    reached("fetch")
+    if result[0] is not None:
+        reached("answered")
+
+
+watch(script.Service, "start", started)
+watch(script, "fetch", fetched)
+watch(script, "port_answers", lambda arguments, result: reached("probe"))
+watch(script, "difference", lambda arguments, result: reached("report"))
 sys.exit(script.main(sys.argv[3:]))
 """
 
 FAKE_TOOL = """
-import json, os, signal, subprocess, sys
+import json, os, signal, subprocess, sys, time
 from pathlib import Path
 
 test = Path(os.environ["FAKE_DIR"])
@@ -64,6 +110,10 @@ record = {"argv": sys.argv[1:], "cwd": os.getcwd(), "env": dict(os.environ)}
 (test / (side + ".call")).write_text(json.dumps(record))
 mode = json.loads((test / "modes.json").read_text()).get(side, "serve")
 if mode == "exit":
+    other = test / (("query" if side == "document" else "document") + ".pids")
+    end = time.monotonic() + 10
+    while not other.exists() and time.monotonic() < end:
+        time.sleep(0.01)
     sys.exit(3)
 child = subprocess.Popen([sys.executable, str(test / "server.py"), side, port, mode])
 (test / (side + ".pids")).write_text(json.dumps([os.getpid(), child.pid]))
@@ -92,11 +142,20 @@ if mode in ("hang", "leftover"):
         time.sleep(60)
 
 
+NOT_READY = b'{"error":{"code":"not_ready","message":"not ready","index":null,"token_count":null}}'
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        self.send_response(503 if mode == "unready" else 200)
+        status, body = 200, (test / (side + ".report")).read_bytes()
+        if mode == "unready":
+            status, body = 503, NOT_READY
+        if self.path != "/v1/recipe":
+            status, body = 404, b'{"detail":"Not Found"}'
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
         self.end_headers()
-        self.wfile.write((test / (side + ".report")).read_bytes())
+        self.wfile.write(body)
 
     def log_message(self, *arguments):
         pass
@@ -107,10 +166,11 @@ HTTPServer(("127.0.0.1", port), Handler).serve_forever()
 
 
 FAKE_SYSTEM_TOOL = """#!/bin/sh
-case $(cat "$FAKE_DIR/{name}.mode") in
+echo {name} >>"$FAKE_DIR/tools.log"
+case $(/bin/cat "$FAKE_DIR/{name}.mode") in
 fail) echo broken >&2; exit 2;;
 silent) exit 1;;
-stall) : >"$FAKE_DIR/{name}.stalled"; exec sleep 60;;
+stall) : >"$FAKE_DIR/{name}.stalled"; exec /bin/sleep 60;;
 foreign) {real} "$@"; echo 1;;
 *) exec {real} "$@";;
 esac
@@ -194,10 +254,13 @@ class ServicesCase(unittest.TestCase):
         (self.test / (name + ".mode")).write_text(mode)
 
     def launch(self, modes=None, python=None, ready=HANG_GUARD, stop=HANG_GUARD, host=MAC, extra=(), path=None,
-               tool=HANG_GUARD, environ=None, missing=()):
+               tool=HANG_GUARD, environ=None, missing=(), signal_at=None, await_document=False):
+        (self.test / "trace").unlink(missing_ok=True)
         (self.test / "modes.json").write_text(json.dumps(modes or {}))
         settings = {"root": str(self.root), "ports": self.ports, "ready": ready, "stop": stop, "host": host,
-                    "tool": tool, "environ": environ or {}, "missing": missing}
+                    "tool": tool, "environ": environ or {}, "missing": missing, "signal": signal_at,
+                    "trace": str(self.test / "trace"), "guard": HANG_GUARD,
+                    "await_document": str(self.test / "document.pids") if await_document else ""}
         usual = os.pathsep.join([str(self.test / "tools"), str(self.test / "bin"), os.environ["PATH"]])
         environment = {name: value for name, value in os.environ.items()
                        if not name.startswith(("GO", "CGO_", "UV_", "PYTHON"))}
@@ -238,7 +301,17 @@ class ServicesCase(unittest.TestCase):
         self.assertEqual(os.listdir(self.test / "tmp"), [])
         self.stopped()
 
+    def trace(self):
+        path = self.test / "trace"
+        return path.read_text().splitlines() if path.exists() else []
+
+    def leaders(self):
+        return [int(line.split()[1]) for line in self.trace() if line.startswith("pid ")]
+
     def stopped(self):
+        table = subprocess.run(["ps", "-A", "-o", "pgid=,stat="], capture_output=True, text=True).stdout.split()
+        alive = {int(group) for group, state in zip(table[::2], table[1::2]) if not state.startswith("Z")}
+        self.assertEqual([leader for leader in self.leaders() if leader in alive], [])
         for side in SIDES:
             for pid in self.pids(side):
                 self.assertFalse(running(pid), "%s process %d survived" % (side, pid))

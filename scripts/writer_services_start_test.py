@@ -8,9 +8,13 @@ import sys
 import unittest
 from pathlib import Path
 
-from writer_services_test_support import (
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from writer_services_test_support import (  # noqa: E402
+    HANG_GUARD,
     OPEN,
     RECIPES,
+    SCRIPTS,
     SIDES,
     ServicesCase,
     checkout_registry,
@@ -26,8 +30,9 @@ class Starting(ServicesCase):
         document, query = self.call("document"), self.call("query")
         model = str(self.test / "models/bundle")
         self.assertEqual(document["argv"], [
-            "run", "--no-python-downloads", "--python", str(self.python), "--frozen", "--group", "document",
-            "python", "-m", "trachuan_docembed", "--model-dir", model, "--port", str(self.ports["document"])])
+            "run", "--no-config", "--no-python-downloads", "--python", str(self.python), "--frozen", "--group",
+            "document", "python", "-m", "trachuan_docembed", "--model-dir", model,
+            "--port", str(self.ports["document"])])
         self.assertEqual(document["cwd"], str(self.root / "apps/docembed"))
         environment = Path(document["env"]["UV_PROJECT_ENVIRONMENT"])
         self.assertEqual(environment.name, "python-3.14.10")
@@ -49,8 +54,9 @@ class Starting(ServicesCase):
 
     def test_each_child_gets_an_environment_that_cannot_change_its_code(self):
         hostile = ("UV_PROJECT UV_WORKING_DIR UV_WORKING_DIRECTORY UV_NO_SYNC UV_PYTHON UV_ENV_FILE UV_CONFIG_FILE "
-                   "UV_NO_PROJECT UV_ISOLATED UV_INSECURE_HOST PYTHONPATH PYTHONSTARTUP PYTHONOPTIMIZE VIRTUAL_ENV "
-                   "CONDA_PREFIX __PYVENV_LAUNCHER__ PYTORCH_ENABLE_MPS_FALLBACK DYLD_LIBRARY_PATH LD_LIBRARY_PATH "
+                   "UV_NO_CONFIG UV_NO_PROJECT UV_ISOLATED UV_INSECURE_HOST PYTHONPATH PYTHONSTARTUP PYTHONOPTIMIZE "
+                   "VIRTUAL_ENV CONDA_PREFIX __PYVENV_LAUNCHER__ PYTORCH_ENABLE_MPS_FALLBACK DYLD_LIBRARY_PATH "
+                   "LD_LIBRARY_PATH "
                    "GOFLAGS GOWORK GOENV GO111MODULE GOEXPERIMENT GOROOT GODEBUG GOOS GOARCH GOCACHEPROG GOTMPDIR "
                    "GOTOOLCHAIN GOPACKAGESDRIVER CC CXX AR CGO_ENABLED CGO_CFLAGS CGO_CPPFLAGS CGO_LDFLAGS "
                    "CGO_CFLAGS_ALLOW PKG_CONFIG PKG_CONFIG_PATH LIBRARY_PATH CPATH C_INCLUDE_PATH").split()
@@ -148,6 +154,8 @@ class Starting(ServicesCase):
             with self.subTest(side=side):
                 process = self.launch(modes={side: "exit", other: "hang"})
                 self.refused(process, "%s service exited (%s" % (side, version))
+                self.assertTrue(self.pids(other))
+                (self.test / (other + ".pids")).unlink()
 
     def test_a_service_that_never_becomes_ready(self):
         for mode in ("hang", "unready"):
@@ -198,7 +206,35 @@ class Starting(ServicesCase):
         (self.test / "bin/go").unlink()
         for name in ("ps", "lsof"):
             self.system_tool(name, "real")
-        self.refused(self.launch(path="%s%s%s" % (self.test / "bin", os.pathsep, self.test / "tools")), "cannot run go")
+        path = "%s%s%s" % (self.test / "bin", os.pathsep, self.test / "tools")
+        self.refused(self.launch(path=path, await_document=True), "cannot run go")
+        self.assertTrue(self.pids("document"))
+        self.assertEqual(len(self.leaders()), 1)
+
+    def hostile_modules(self):
+        hostile = self.test / "hostile"
+        hostile.mkdir()
+        for name in ("embedding_pairs", "embedding_registry", "argparse"):
+            (hostile / (name + ".py")).write_text(
+                "open(%r, 'a').write(__name__)\nraise SystemExit(9)\n" % str(self.test / "imported"))
+        return {**os.environ, "PYTHONPATH": str(hostile), "PYTHONDONTWRITEBYTECODE": "1"}
+
+    def test_a_direct_start_ignores_an_inherited_python_path(self):
+        run = subprocess.run(
+            [sys.executable, str(SCRIPTS / "writer_services.py"), "--python", "relative", "--model-dir", "x"],
+            env=self.hostile_modules(), capture_output=True, text=True, timeout=HANG_GUARD)
+        self.assertEqual(run.returncode, 1, run.stderr)
+        self.assertIn("refused: --python must be", run.stderr)
+        self.assertFalse((self.test / "imported").exists())
+
+    def test_the_registry_reader_comes_from_this_checkout(self):
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); import writer_services as script; "
+                "print(script.checkout_registry.__code__.co_filename)")
+        environment = self.hostile_modules()
+        (Path(environment["PYTHONPATH"]) / "argparse.py").unlink()
+        run = subprocess.run([sys.executable, "-c", code, str(SCRIPTS)], env=environment, capture_output=True,
+                             text=True, timeout=HANG_GUARD)
+        self.assertEqual(run.stdout.strip(), str(SCRIPTS.parent / "deploy/github/embedding_registry.py"), run.stderr)
 
 
 if __name__ == "__main__":

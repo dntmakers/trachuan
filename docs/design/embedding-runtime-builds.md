@@ -134,7 +134,14 @@ for it.
   [Go](https://pkg.go.dev/cmd/go#hdr-Environment_variables) stay, as do proxy
   variables. The query service builds with `GOENV=off`, `GOWORK=off`,
   `CGO_ENABLED=1` and `CGO_LDFLAGS` naming only the checkout's native libraries,
-  so settings saved with `go env -w` do not apply.
+  so settings saved with `go env -w` do not apply. The document service runs uv
+  with [`--no-config`](https://docs.astral.sh/uv/concepts/configuration-files/),
+  so no `uv.toml` applies. The script itself runs isolated
+  ([`python -I`](https://docs.python.org/3.14/using/cmdline.html#cmdoption-I))
+  and restarts itself that way, so an inherited `PYTHONPATH` cannot replace the
+  registry reader.
+- **Signals.** After SIGINT, SIGTERM, SIGHUP or SIGQUIT the script starts
+  nothing more, stops what it started and exits 128 plus the signal number.
 
 The script refuses a missing or relative path, a path that is not an executable
 file, a Python without `os.waitid` (older than 3.13 on macOS), a port that
