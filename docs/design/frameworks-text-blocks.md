@@ -145,7 +145,9 @@ publication, so the marks need no rebuild of a served release.
    their snapshot digests, then freeze and run the proof.
 3. Ship an image whose engine, `server frameworks-schema`, `release-check` and
    host verifier accept the combinations above, with the matching OpenAPI and
-   page. The signer pins the schema 3 DDL digest.
+   page. The signer pins the schema 3 DDL digest. The block check in
+   `release-check` and `read` lands before the signer or the host accepts parse
+   recipe 8.
 4. Raise and verify the [release floor](release-floor.md) at that image.
 5. Build, evaluate, sign and activate a schema 3 release.
 
