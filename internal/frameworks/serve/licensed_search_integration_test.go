@@ -3,6 +3,7 @@
 package serve
 
 import (
+	"context"
 	"slices"
 	"testing"
 
@@ -161,6 +162,15 @@ func TestSearch_EntitledCalibrationUsesOnlyFreeProjection(t *testing.T) {
 	require.True(t, lookup)
 	trace.assertSearchScan(t, e.project(fakeCaller()))
 	require.NotEqual(t, e.CalibrationRecipeHash(), e.EntitledCalibrationRecipeHash())
+	e.embedder = failedQuery{err: ErrUnavailable}
+	for _, search := range []func(context.Context, string) (*float64, bool, error){e.CalibrationSearch, e.EntitledCalibrationSearch} {
+		_, _, err = search(t.Context(), query)
+		require.ErrorIs(t, err, ErrUnavailable)
+		cosine, lookup, err = search(t.Context(), "fw-alpha A-1")
+		require.NoError(t, err)
+		require.Nil(t, cosine)
+		require.True(t, lookup)
+	}
 	_, _, err = base.EntitledCalibrationSearch(t.Context(), query)
 	require.ErrorIs(t, err, ErrUnavailable)
 }

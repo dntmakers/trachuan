@@ -132,7 +132,6 @@ func TestDecodeRunRecord_NeverPassesWithoutTraces(t *testing.T) {
 }
 
 func TestDecodeRunRecord_RefusesAMissingVector(t *testing.T) {
-	everywhere := []string{"20990101", "20990102", "20990111", "20990112", "20990113", "20990114"}
 	for name, tc := range map[string]struct {
 		id       string
 		releases []string
@@ -141,9 +140,9 @@ func TestDecodeRunRecord_RefusesAMissingVector(t *testing.T) {
 		"one recipe of a pool":         {"unverified-a", []string{"20990114"}, CodeEvidence},
 		"a rebuilt pool":               {"unverified-a", []string{"20990113", "20990114"}, CodeEvidence},
 		"the signed release":           {"unverified-a", []string{"20990101"}, CodeEvidence},
-		"every calibrated search":      {"free-b", everywhere, CodeEvidence},
-		"every abstained search":       {"licensed-a", everywhere, CodeEvidence},
-		"every other answer, unproven": {"unverified-a", everywhere, ""},
+		"every calibrated search":      {"free-b", everyRelease, CodeEvidence},
+		"every abstained search":       {"licensed-a", everyRelease, CodeEvidence},
+		"every other answer, unproven": {"unverified-a", everyRelease, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newStoredRun(t)
@@ -189,16 +188,53 @@ func TestVectorRoster_AllowsAnotherLookupWhereThePoolsDiffer(t *testing.T) {
 	require.Len(t, evidence.Vectors, 29)
 }
 
+var everyRelease = []string{"20990101", "20990102", "20990111", "20990112", "20990113", "20990114"}
+
+func foundNegative(caller, question, mode string) (serve.Response, error) {
+	if question == "private-negative-b" {
+		return serve.Response{Hits: []serve.Hit{{Handle: "fw:fw-a:1#A"}}}, nil
+	}
+	return answered(caller, question, mode)
+}
+
+func TestVectorRoster_NeedsAVectorInEveryRelease(t *testing.T) {
+	r := newRunFixture(t)
+	snapshot := poolSnapshotOf("fw-a")
+	snapshot.Controls[0].Hash = hexDigest("changed")
+	r.pools["20990101"] = snapshot
+	r.scores["20990101"] = func(string, string, string) (serve.Response, error) {
+		return serve.Response{Hits: []serve.Hit{{Handle: "fw:fw-a:1#A"}}}, nil
+	}
+	r.lookups["20990101"] = []string{"licensed-a", "negative-a", "negative-b", "unverified-a"}
+	evidence := r.evidence(t)
+	require.Len(t, evidence.Vectors, 26)
+	r.lookups["20990101"] = append(r.lookups["20990101"], "free-b")
+	evidence, err := r.collector(t).collect(t.Context(), r.frozen, r.pairs)
+	require.Equal(t, CodeEvidence, Code(err))
+	require.Zero(t, evidence)
+}
+
+func TestVectorRoster_NeedsTheVectorOfAPin(t *testing.T) {
+	r := newRunFixture(t)
+	for _, release := range everyRelease {
+		r.scores[release] = foundNegative
+	}
+	for _, pair := range r.pairs {
+		pair.Trial.Run.Entitled.Scores[3] = build.CalibrationObservation{CaseID: "negative-b", Negative: true, Lookup: true}
+	}
+	require.Len(t, r.evidence(t).Vectors, 30)
+	for _, release := range everyRelease {
+		r.lookups[release] = []string{"negative-b"}
+	}
+	evidence, err := r.collector(t).collect(t.Context(), r.frozen, r.pairs)
+	require.Equal(t, CodeEvidence, Code(err))
+	require.Zero(t, evidence)
+}
+
 func TestVectorRoster_RefusesAVectorOfALookup(t *testing.T) {
 	r := newRunFixture(t)
-	found := func(caller, question, mode string) (serve.Response, error) {
-		if question == "private-negative-b" {
-			return serve.Response{Hits: []serve.Hit{{Handle: "fw:fw-a:1#A"}}}, nil
-		}
-		return answered(caller, question, mode)
-	}
-	for _, release := range []string{"20990101", "20990102", "20990111", "20990112", "20990113", "20990114"} {
-		r.scores[release], r.lookups[release] = found, []string{"negative-b"}
+	for _, release := range everyRelease {
+		r.scores[release], r.lookups[release] = foundNegative, []string{"negative-b"}
 	}
 	for _, pair := range r.pairs {
 		pair.Baseline.Run.Public.Scores[3] = build.CalibrationObservation{CaseID: "negative-b", Negative: true, Lookup: true}

@@ -55,8 +55,12 @@ Reading a run refuses (`evidence`) what the files do contradict:
 - A parity pass whose pool has other public calibrations, other free-only
   outcomes, or no compared request.
 - A release without a vector row.
-- A missing row for a case that calibration embedded or that a search abstained
-  on, and a row for a negative case that calibration resolved by lookup.
+- A missing row for a case that a search abstained on or that either calibration
+  did not resolve by lookup.
+- A row for a negative case that the public calibration resolved by lookup. The
+  whole question is then a citation, which no caller embeds. A lookup in the
+  entitled calibration alone is a terminal pin. Licensed search embeds the
+  question before it pins, so that case needs its row.
 - Different embedded cases, among unchanged cases, in two releases of one pool
   whose `pools` gate passed.
 

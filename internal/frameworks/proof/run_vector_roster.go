@@ -54,13 +54,18 @@ func abstained(row OutcomeRow) bool {
 }
 
 func calibratedVectors(run build.ProofBuiltRun, embedded map[string]bool) bool {
+	for _, score := range run.Public.Scores {
+		if score.Lookup && score.Negative && embedded[score.CaseID] {
+			return false
+		}
+	}
 	records := []build.CalibrationRecord{run.Public}
 	if run.Entitled != nil {
 		records = append(records, *run.Entitled)
 	}
 	for _, record := range records {
 		for _, score := range record.Scores {
-			if !score.Lookup && !embedded[score.CaseID] || score.Lookup && score.Negative && embedded[score.CaseID] {
+			if !score.Lookup && !embedded[score.CaseID] {
 				return false
 			}
 		}
