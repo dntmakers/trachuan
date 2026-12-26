@@ -52,6 +52,7 @@ type PoolSnapshot struct {
 	InvalidOwners   bool              `json:"invalid_owners"`
 	InvalidGaps     bool              `json:"invalid_gaps"`
 	InvalidMappings bool              `json:"invalid_mappings"`
+	BodyBlocks      bool              `json:"body_blocks"`
 	Controls        []PoolRecord      `json:"controls"`
 	Chunks          []PoolChunkRecord `json:"chunks"`
 }

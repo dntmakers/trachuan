@@ -39,7 +39,7 @@ func TestReleaseCheck_FrameworksAndLawReports(t *testing.T) {
 	if err := runReleaseCheck(t.Context(), []string{"--kind", "frameworks"}, &out); err != nil {
 		t.Fatal(err)
 	}
-	want := `{"schema_versions":[2],"retrieval_recipe_versions":[2,4],"lexical_recipe_versions":[1],"query_recipe_hash":"` + recipe.Hash() + `"}` + "\n"
+	want := `{"schema_versions":[2,3],"retrieval_recipe_versions":[2,4],"lexical_recipe_versions":[1],"query_recipe_hash":"` + recipe.Hash() + `"}` + "\n"
 	if out.String() != want {
 		t.Fatalf("frameworks report: %s", out.String())
 	}

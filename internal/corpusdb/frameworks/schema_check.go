@@ -27,6 +27,21 @@ const schemaFactsSQL = `SELECT r.relname||' column '||a.attname||' '||pg_catalog
  WHERE r.relnamespace='public'::regnamespace AND c.contype='c'
  AND c.conname IN ('source_file_text_source_check','mapping_evidence_text_source_check','release_schema_version_check')`
 
+const bodyBlocksFactsSQL = `
+ UNION ALL SELECT r.relname||' column '||a.attname||' '||pg_catalog.format_type(a.atttypid,a.atttypmod)||' '||a.attnotnull
+ FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class r ON r.oid=a.attrelid
+ WHERE r.relnamespace='public'::regnamespace AND r.relname='control_text' AND a.attname='body_blocks' AND a.attnum>0 AND NOT a.attisdropped
+ UNION ALL SELECT r.relname||' constraint '||c.conname||' '||pg_catalog.pg_get_constraintdef(c.oid)||' '||c.convalidated
+ FROM pg_catalog.pg_constraint c JOIN pg_catalog.pg_class r ON r.oid=c.conrelid
+ WHERE r.relnamespace='public'::regnamespace AND c.contype='c' AND c.conname='control_text_body_blocks_check'`
+
+func factsSQL(version int) string {
+	if version < bodyBlocksVersion {
+		return schemaFactsSQL
+	}
+	return schemaFactsSQL + bodyBlocksFactsSQL
+}
+
 func schemaFacts(version int) ([]string, error) {
 	if err := requireVersion(version); err != nil {
 		return nil, err
@@ -37,6 +52,12 @@ func schemaFacts(version int) ([]string, error) {
 		"release constraint release_schema_version_check CHECK ((schema_version = " + strconv.Itoa(version) + ")) true",
 		"source_file column text_source text true",
 		"source_file constraint source_file_text_source_check " + textCheck(schemaTextSources) + " true",
+	}
+	if version >= bodyBlocksVersion {
+		facts = append(facts,
+			"control_text column body_blocks jsonb false",
+			"control_text constraint control_text_body_blocks_check CHECK ((jsonb_typeof(body_blocks) = 'array'::text)) true",
+		)
 	}
 	slices.Sort(facts)
 	return facts, nil
@@ -55,7 +76,7 @@ func CheckSchema(ctx context.Context, db Querier, version int) error {
 	if err != nil {
 		return err
 	}
-	rows, err := db.Query(ctx, schemaFactsSQL)
+	rows, err := db.Query(ctx, factsSQL(version))
 	if err != nil {
 		return fmt.Errorf("read frameworks schema facts: %w", err)
 	}
@@ -84,7 +105,7 @@ BEGIN
  IF to_regclass('public.release') IS NULL AND to_regclass('public.source_file') IS NULL AND to_regclass('public.mapping_evidence') IS NULL THEN
   RETURN;
  END IF;
- IF ARRAY(SELECT fact FROM (` + schemaFactsSQL + `) facts(fact) ORDER BY fact COLLATE "C") IS DISTINCT FROM ARRAY[` + strings.Join(literals, ",") + `]::text[] THEN
+ IF ARRAY(SELECT fact FROM (` + factsSQL(version) + `) facts(fact) ORDER BY fact COLLATE "C") IS DISTINCT FROM ARRAY[` + strings.Join(literals, ",") + `]::text[] THEN
   RAISE EXCEPTION 'frameworks tables belong to another schema version' USING ERRCODE='42P07';
  END IF;
 END

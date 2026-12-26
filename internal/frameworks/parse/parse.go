@@ -36,6 +36,7 @@ type Node struct {
 	Title           string
 	PublisherTitle  string
 	Body            string
+	BodyBlocks      []TextBlock `json:"-"`
 	Status          string
 	Mappings        []Mapping
 	DroppedMappings int

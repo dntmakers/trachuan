@@ -16,7 +16,7 @@ type frozenLawInputs struct {
 }
 
 func loadFrozenLawInputs(frozen *snapshotParseInputs, base string) (frozenLawInputs, error) {
-	controls, err := readStepRows[Control](frozen, base, "parse", "controls.jsonl")
+	controls, err := readControls(frozen, base)
 	if err != nil {
 		return frozenLawInputs{}, err
 	}

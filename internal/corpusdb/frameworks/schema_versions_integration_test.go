@@ -34,7 +34,7 @@ func execRolledBack(t *testing.T, conn *pgx.Conn, sql string, args ...any) error
 func TestSchemaVersions_ReleaseRowMatchesAppliedDDL(t *testing.T) {
 	for _, applied := range SupportedSchemaVersions() {
 		conn := schemaDBVersion(t, applied)
-		for _, row := range []int{1, 2, 3} {
+		for _, row := range []int{1, 2, 3, 4} {
 			t.Run(strconv.Itoa(applied)+"/"+strconv.Itoa(row), func(t *testing.T) {
 				err := execRolledBack(t, conn, releaseFixtureSQLVersion(t, row))
 				if row == applied {
@@ -262,5 +262,56 @@ func TestApplyVersion_ConcurrentAppliesSerialize(t *testing.T) {
 	}
 	if err := CheckSchema(ctx, holder, 2); err != nil {
 		t.Fatalf("concurrent schema 2 apply failed check: %v", err)
+	}
+}
+
+func TestSchemaThree_BodyBlocksAreNullOrAnArray(t *testing.T) {
+	conn := schemaDBVersion(t, 3)
+	seedUnsealedVersion(t, conn, 3)
+	insert := `INSERT INTO control_text(control_id,title_original,body,notes,tables,body_blocks) VALUES(2,'Invented','Invented','{}','{}',$1::text::jsonb)`
+	for _, value := range []any{nil, `[]`, `[{"format":"text","first":0,"last":0}]`} {
+		if err := execRolledBack(t, conn, insert, value); err != nil {
+			t.Fatalf("schema 3 refused body blocks: %v", err)
+		}
+	}
+	for _, value := range []string{`null`, `{}`, `"text"`, `1`, `true`} {
+		requireViolation(t, execRolledBack(t, conn, insert, value), "23514", "control_text_body_blocks_check")
+	}
+}
+
+func TestCheckSchema_SeparatesSchemaTwoAndThree(t *testing.T) {
+	ctx := context.Background()
+	for applied, other := range map[int]int{2: 3, 3: 2} {
+		conn := schemaDBVersion(t, applied)
+		if err := CheckSchema(ctx, conn, applied); err != nil {
+			t.Fatalf("schema %d refused its own DDL: %v", applied, err)
+		}
+		if err := CheckSchema(ctx, conn, other); !errors.Is(err, ErrSchemaMismatch) {
+			t.Fatalf("schema %d accepted as %d: %v", applied, other, err)
+		}
+		var pgErr *pgconn.PgError
+		if err := ApplyVersion(ctx, conn, other, 1024); !errors.As(err, &pgErr) || pgErr.Code != "42P07" {
+			t.Fatalf("schema %d applied over %d: %v", other, applied, err)
+		}
+		if err := ApplyVersion(ctx, conn, applied, 1024); err != nil {
+			t.Fatalf("schema %d rerun: %v", applied, err)
+		}
+	}
+	for name, sql := range map[string]string{
+		"missing column":    `ALTER TABLE control_text DROP COLUMN body_blocks`,
+		"required column":   `ALTER TABLE control_text ALTER COLUMN body_blocks SET NOT NULL`,
+		"missing check":     `ALTER TABLE control_text DROP CONSTRAINT control_text_body_blocks_check`,
+		"text column":       `ALTER TABLE control_text DROP COLUMN body_blocks; ALTER TABLE control_text ADD COLUMN body_blocks text`,
+		"unvalidated check": `ALTER TABLE control_text DROP CONSTRAINT control_text_body_blocks_check; ALTER TABLE control_text ADD CONSTRAINT control_text_body_blocks_check CHECK (jsonb_typeof(body_blocks) = 'array') NOT VALID`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			conn := schemaDBVersion(t, 3)
+			if _, err := conn.Exec(ctx, sql); err != nil {
+				t.Fatal(err)
+			}
+			if err := CheckSchema(ctx, conn, 3); !errors.Is(err, ErrSchemaMismatch) {
+				t.Fatalf("changed DDL accepted: %v", err)
+			}
+		})
 	}
 }

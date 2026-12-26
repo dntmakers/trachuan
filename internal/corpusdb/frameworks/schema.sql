@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS control (
 
 CREATE TABLE IF NOT EXISTS control_text (
  control_id bigint PRIMARY KEY CONSTRAINT control_text_control_fkey REFERENCES control(id),
- title_original text NOT NULL, body text NOT NULL, notes text[] NOT NULL, tables text[] NOT NULL
+ title_original text NOT NULL, body text NOT NULL, notes text[] NOT NULL, tables text[] NOT NULL{{body_blocks}}
 );
 
 CREATE TABLE IF NOT EXISTS body_chunk (
@@ -184,7 +184,7 @@ CREATE TABLE IF NOT EXISTS release (
  singleton boolean PRIMARY KEY CONSTRAINT release_singleton_check CHECK (singleton),
  kind text COLLATE "C" NOT NULL CONSTRAINT release_kind_check CHECK (kind = 'frameworks'),
  rel text COLLATE "C" NOT NULL UNIQUE,
- schema_version integer NOT NULL CONSTRAINT release_schema_version_check CHECK (schema_version = 2),
+ schema_version integer NOT NULL CONSTRAINT release_schema_version_check CHECK (schema_version = {{schema_version}}),
  dense_recipe jsonb NOT NULL CONSTRAINT release_dense_recipe_check CHECK (jsonb_typeof(dense_recipe) = 'object'),
  chunk_recipe jsonb NOT NULL CONSTRAINT release_chunk_recipe_check CHECK (jsonb_typeof(chunk_recipe) = 'object'),
  lexical_recipe jsonb NOT NULL CONSTRAINT release_lexical_recipe_check CHECK (jsonb_typeof(lexical_recipe) = 'object'),

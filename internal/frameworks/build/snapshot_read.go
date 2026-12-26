@@ -35,6 +35,7 @@ func checkSnapshotTree(dir string) error {
 
 type snapshotParseInputs struct {
 	stage             *stagedOutputs
+	parseVersion      int
 	state             *runState
 	dir               string
 	manifestHash      string

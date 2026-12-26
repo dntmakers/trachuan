@@ -3,9 +3,13 @@ package frameworks
 import (
 	"errors"
 	"fmt"
+	"slices"
 )
 
-const SchemaVersion = 2
+const (
+	SchemaVersion     = 2
+	bodyBlocksVersion = 3
+)
 
 var ErrUnsupportedSchemaVersion = errors.New("unsupported frameworks schema version")
 
@@ -14,10 +18,10 @@ var (
 	schemaEvidenceTextSources = []string{"ocr", "ocr_agent_corrected"}
 )
 
-func SupportedSchemaVersions() []int { return []int{SchemaVersion} }
+func SupportedSchemaVersions() []int { return []int{SchemaVersion, bodyBlocksVersion} }
 
 func requireVersion(version int) error {
-	if version != SchemaVersion {
+	if !slices.Contains(SupportedSchemaVersions(), version) {
 		return fmt.Errorf("frameworks schema version %d: %w", version, ErrUnsupportedSchemaVersion)
 	}
 	return nil

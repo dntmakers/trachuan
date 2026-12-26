@@ -118,7 +118,7 @@ func parseStepWith(ctx context.Context, base, dir string, extractor PDFExtractor
 		result := &parse.Result{Nodes: catalogs[i].Nodes}
 		var rows []Control
 		for _, n := range result.Nodes {
-			row := Control{Code: v.Code, Version: v.Version, Citation: n.Citation, CitationNorm: n.CitationNorm, Kind: n.Kind, Ordinal: n.Ordinal, Status: n.Status, TitleOriginal: n.PublisherTitle, Body: n.Body, Notes: []string{}, Tables: []string{}}
+			row := Control{Code: v.Code, Version: v.Version, Citation: n.Citation, CitationNorm: n.CitationNorm, Kind: n.Kind, Ordinal: n.Ordinal, Status: n.Status, TitleOriginal: n.PublisherTitle, Body: n.Body, BodyBlocks: n.BodyBlocks, Notes: []string{}, Tables: []string{}}
 			if n.Kind == "amendment" {
 				citation := n.Citation
 				row.Amends = &citation
@@ -146,7 +146,11 @@ func parseStepWith(ctx context.Context, base, dir string, extractor PDFExtractor
 	if err := validateAmendments(versions, controls, table); err != nil {
 		return err
 	}
-	if err := writeRows(dir, "controls.jsonl", controls, frozen.stage); err != nil {
+	version := frozen.parseVersion
+	if version == 0 {
+		version = parseVersionFor(recipePair{}, frozen.manifest.Recipe.Version)
+	}
+	if err := writeControls(dir, version, controls, frozen.stage); err != nil {
 		return err
 	}
 	if err := writeRows(dir, "catalogs.jsonl", catalogs, frozen.stage); err != nil {

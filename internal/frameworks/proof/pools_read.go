@@ -63,8 +63,11 @@ func ReadPoolSnapshot(ctx context.Context, db PoolDatabase) (PoolSnapshot, error
 		return out, err
 	}
 	out.Membership = append(out.Membership, gaps...)
-	controls := `SELECT v.framework_code,v.version,c.citation,jsonb_build_array(c.ordinal,c.citation_norm,c.kind,c.title,c.status,p.citation,sv.framework_code,sv.version,s.citation,av.framework_code,av.version,a.citation,t.title_original,t.body,t.notes,t.tables)::text FROM control c JOIN framework_version v ON v.id=c.version_id LEFT JOIN control p ON p.id=c.parent_id LEFT JOIN control s ON s.id=c.supersedes_id LEFT JOIN framework_version sv ON sv.id=s.version_id LEFT JOIN control a ON a.id=c.amends_id LEFT JOIN framework_version av ON av.id=a.version_id LEFT JOIN control_text t ON t.control_id=c.id`
+	controls := `SELECT v.framework_code,v.version,c.citation,jsonb_build_array(c.ordinal,c.citation_norm,c.kind,c.title,c.status,p.citation,sv.framework_code,sv.version,s.citation,av.framework_code,av.version,a.citation,t.title_original,t.body,t.notes,t.tables)::text||coalesce(to_jsonb(t)->>'body_blocks','') FROM control c JOIN framework_version v ON v.id=c.version_id LEFT JOIN control p ON p.id=c.parent_id LEFT JOIN control s ON s.id=c.supersedes_id LEFT JOIN framework_version sv ON sv.id=s.version_id LEFT JOIN control a ON a.id=c.amends_id LEFT JOIN framework_version av ON av.id=a.version_id LEFT JOIN control_text t ON t.control_id=c.id`
 	if out.Controls, err = readPoolRecords(ctx, tx, controls, false); err != nil {
+		return out, err
+	}
+	if out.BodyBlocks, err = readPoolBodyBlocks(ctx, tx); err != nil {
 		return out, err
 	}
 	if out.Mappings, err = readPoolMappings(ctx, tx); err != nil {

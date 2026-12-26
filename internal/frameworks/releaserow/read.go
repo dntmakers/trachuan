@@ -111,10 +111,22 @@ func Read(ctx context.Context, db Queryer, table parse.Table, projection Project
 	if row.Steps, err = steprecipe.DecodeSteps(row.Recipes, table); err != nil {
 		return nil, ErrSteps
 	}
+	if err = validateCombination(row.SchemaVersion, row.Steps); err != nil {
+		return nil, err
+	}
 	if row.Index, err = steprecipe.DecodeIndex(dense, lex, row.Retrieval); err != nil {
 		return nil, ErrIndex
 	}
 	return &row, nil
+}
+
+func validateCombination(schemaVersion int, steps [5]steprecipe.Step) error {
+	record, _ := steps[1].Parameters["schema"].(string)
+	c := steprecipe.Combination{Schema: schemaVersion, Snapshot: steps[0].Version, Parse: steps[1].Version, Record: record}
+	if !c.Valid() {
+		return ErrSteps
+	}
+	return nil
 }
 
 func validateIdentity(kind, rel string, schemaVersion int, sealed bool) error {

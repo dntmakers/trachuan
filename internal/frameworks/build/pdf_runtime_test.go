@@ -191,7 +191,7 @@ func TestParseRecipes_RejectNilTableWithoutBindings(t *testing.T) {
 	if _, err := pdfParseRecipe(&registry.Registry{}, "", nil); err == nil {
 		t.Error("PDF recipe accepted a nil table")
 	}
-	if _, err := parseRecipeOCR(recipe{Parameters: map[string]any{"parsers": []any{}}}, nil, 1); err == nil {
+	if _, err := parseRecipeOCR(recipe{Parameters: map[string]any{"parsers": []any{}}}, nil, 6); err == nil {
 		t.Error("OCR recipe accepted a nil table")
 	}
 }
@@ -204,7 +204,7 @@ func TestPDFParseRecipe_RuntimeIdentity(t *testing.T) {
 	current, err := pdfParseRecipe(pdf, identity, parse.Default())
 	require.NoError(t, err)
 	require.Equal(t, identity, current.Parameters["pdf_runtime_sha256"])
-	versionSix, err := parseRecipeOCR(current, parse.Default(), 1)
+	versionSix, err := parseRecipeOCR(current, parse.Default(), 6)
 	require.NoError(t, err)
 	require.Equal(t, identity, versionSix.Parameters["pdf_runtime_sha256"])
 	encoded, err := json.Marshal(versionSix)

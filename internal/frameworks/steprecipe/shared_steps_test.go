@@ -185,6 +185,42 @@ func stepFixtures(t *testing.T, name string, version int) []stepFixture {
 	return fixtures
 }
 
+func versionsUnknownToPython(name string) []int {
+	if name == "parse" {
+		return []int{8}
+	}
+	return nil
+}
+
+func TestParseEight_RefusesEveryChangedLeaf(t *testing.T) {
+	for _, fixture := range stepFixtures(t, "parse", 7) {
+		raw := strings.NewReplacer(`"version":7`, `"version":8`, `"schema":"controls/1"`, `"schema":"controls/2"`).Replace(string(fixture.raw))
+		if !stepVerdict("parse", []byte(raw)) {
+			t.Fatal("Go rejected valid parse/8 " + fixture.name)
+		}
+		decode := func(text string) any {
+			var root any
+			dec := json.NewDecoder(strings.NewReader(text))
+			dec.UseNumber()
+			if err := dec.Decode(&root); err != nil {
+				t.Fatal(err)
+			}
+			return root
+		}
+		for _, path := range leafPaths(decode(raw), "") {
+			for _, wrongType := range []bool{false, true} {
+				mutated, err := json.Marshal(mutateLeaf(decode(raw), path, "", wrongType))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if stepVerdict("parse", mutated) {
+					t.Errorf("parse/8 %s accepted a changed %s", fixture.name, path)
+				}
+			}
+		}
+	}
+}
+
 func stepCases(t *testing.T) []stepCase {
 	t.Helper()
 	var cases []stepCase
@@ -197,7 +233,7 @@ func stepCases(t *testing.T) []stepCase {
 		{"retrieval", []int{2, 4}},
 	} {
 		if spec.name == "snapshot" || spec.name == "parse" || spec.name == "relate" || spec.name == "chunk" || spec.name == "embed" {
-			if !slices.Equal(spec.versions, steprecipe.StepVersions(spec.name)) {
+			if !slices.Equal(append(slices.Clone(spec.versions), versionsUnknownToPython(spec.name)...), steprecipe.StepVersions(spec.name)) {
 				t.Fatal("step versions changed for " + spec.name)
 			}
 		} else if spec.name == "retrieval" && !slices.Equal(spec.versions, steprecipe.SupportedRetrievalVersions()) {

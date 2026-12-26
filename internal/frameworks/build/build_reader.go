@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 
+	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
+	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/registry"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
@@ -63,6 +65,33 @@ func buildRecipeFor(version int, reg *registry.Registry) (recipe, error) {
 	}
 }
 
+func withBuildSchema(r recipe, version int) recipe {
+	hash, _ := schema.SchemaSHA256(version, embedding.DocumentRecipe1().Dimensions)
+	r.Parameters["schema_version"], r.Parameters["schema_sha256"] = version, hash
+	return r
+}
+
+func matchesBuildRecipe(expected recipe, matches func(recipe) bool) bool {
+	for _, version := range schema.SupportedSchemaVersions() {
+		if matches(withBuildSchema(expected, version)) {
+			return true
+		}
+	}
+	return false
+}
+
+func releaseBuildRecipe(base string, frozen *snapshotParseInputs, version int) (recipe, error) {
+	expected, err := buildRecipeFor(version, frozen.registry)
+	if err != nil {
+		return recipe{}, err
+	}
+	parsed, err := frozen.artifactState().capture(base, "parse")
+	if err != nil {
+		return recipe{}, err
+	}
+	return withBuildSchema(expected, steprecipe.ReleaseSchema(parsed.manifest.Recipe.Version)), nil
+}
+
 const proofModeName = "proof-retrieval-2"
 
 func buildMode(frozen *snapshotParseInputs, version int) (bool, error) {
@@ -97,7 +126,7 @@ func storedBuildRecipe(base string, frozen *snapshotParseInputs) (recipe, error)
 	if _, err = buildMode(frozen, step.manifest.Recipe.Version); err != nil {
 		return recipe{}, err
 	}
-	expected, err := buildRecipeFor(step.manifest.Recipe.Version, frozen.registry)
+	expected, err := releaseBuildRecipe(base, frozen, step.manifest.Recipe.Version)
 	if err != nil {
 		return recipe{}, err
 	}
@@ -124,7 +153,7 @@ func (o RunOptions) runBuildRecipe(base string, frozen *snapshotParseInputs, exi
 		return r, nil
 	}
 	if o.TrialRetrieval4 {
-		return buildRecipeFor(4, frozen.registry)
+		return releaseBuildRecipe(base, frozen, 4)
 	}
-	return buildRecipe(), nil
+	return releaseBuildRecipe(base, frozen, buildRecipe().Version)
 }

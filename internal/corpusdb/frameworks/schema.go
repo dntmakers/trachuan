@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -42,7 +43,11 @@ func TablesSQL(version, dimensions int) (string, error) {
 	if dimensions != 1024 {
 		return "", fmt.Errorf("dimensions %d: %w", dimensions, ErrUnsupportedDimensions)
 	}
-	return strings.ReplaceAll(schema, "{{dimensions}}", "1024"), nil
+	blocks := ""
+	if version >= bodyBlocksVersion {
+		blocks = ",\n body_blocks jsonb CONSTRAINT control_text_body_blocks_check CHECK (jsonb_typeof(body_blocks) = 'array')"
+	}
+	return strings.NewReplacer("{{dimensions}}", "1024", "{{schema_version}}", strconv.Itoa(version), "{{body_blocks}}", blocks).Replace(schema), nil
 }
 
 func ExecutableSQL(version int) (string, error) {
