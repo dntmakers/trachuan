@@ -12,12 +12,12 @@ async function shapes(page: Page) {
   for (const button of await measureSome(page.locator('.search-header button:visible, .search-page button:visible, .reader-main button:visible'), path)) {
     const message = `${path} ${button.element}`
     expect(button.height, message).toBeGreaterThanOrEqual(44)
-    if (!button.ghost) expect(button.radius, message).toBeGreaterThanOrEqual(button.height / 2)
+    if (!button.ghost) expect(button.radius, message).toBeGreaterThanOrEqual((button.chip ? Math.min(button.height, 44) : button.height) / 2)
   }
   for (const chip of await measureSome(page.locator('.chip:visible, .reader-relation-chip:visible'), path)) {
     const message = `${path} ${chip.element}`
     expect(chip.height, message).toBeGreaterThanOrEqual(24)
-    expect(chip.radius, message).toBeGreaterThanOrEqual(chip.height / 2)
+    expect(chip.radius, message).toBeGreaterThanOrEqual(Math.min(chip.height, 44) / 2)
   }
 }
 

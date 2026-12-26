@@ -217,13 +217,15 @@ reader's layout.
   the fixed 404. The law search asks `GET /api/v1/frameworks` before its first
   paint: in the server render with the reader's session, reused at hydration, or
   in the browser on a client navigation. It shows the corpus control only for a
-  200 response within 300 ms, one round trip on a phone network. Any other
+  200 response within 100 ms in the server render, because the server renders at
+  most four pages at a time and a stalled database must not hold them, and
+  within 300 ms in the browser, one round trip on a phone network. Any other
   answer, a failure or a late answer means no control, no empty row and no
   error, and a late answer is never inserted. Nothing is stored beyond the page,
   because the answer depends on the account when the flag is `entitled`. If the
   page detects an account change while open, it hides the control and asks again
-  under the same limit. The header has no frameworks link until the flag is on
-  in production.
+  under the browser limit. The header has no frameworks link until the flag is
+  on in production.
 
 ## Tests
 
