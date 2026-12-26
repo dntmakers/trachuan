@@ -15,6 +15,7 @@ type Caller struct {
 type Options struct {
 	CursorKey   []byte
 	ParserTable parse.Table
+	Pair        PinnedPair
 }
 
 type Request struct {

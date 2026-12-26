@@ -4,12 +4,18 @@ import (
 	"slices"
 )
 
+const (
+	MetricAvailable   = "available"
+	MetricUnavailable = "unavailable"
+	MetricNoise       = "Small case sets: one case can move a metric by several percentage points; abstention is biased by calibration on the scored public case set."
+)
+
 func metric(n float64, d int, failed bool) Metric {
-	m := Metric{Status: "unavailable", Numerator: n, Denominator: d, Noise: "Small case sets: one case can move a metric by several percentage points; abstention is biased by calibration on the scored public case set."}
+	m := Metric{Status: MetricUnavailable, Numerator: n, Denominator: d, Noise: MetricNoise}
 	if d > 0 && !failed {
 		v := n / float64(d)
 		m.Value = &v
-		m.Status = "available"
+		m.Status = MetricAvailable
 	}
 	return m
 }

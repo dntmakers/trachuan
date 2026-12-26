@@ -19,6 +19,7 @@ import (
 	"danny.vn/trachuan/internal/frameworks/proof"
 	"danny.vn/trachuan/internal/frameworks/serve"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"danny.vn/trachuan/internal/frameworks/testfixture"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 )
@@ -70,7 +71,7 @@ func TestFrameworkCalibration_OrdinaryEvidence(t *testing.T) {
 	defer pool.Close()
 	query, err := newFrameworkQueryEmbedderWithURL(server.URL)
 	require.NoError(t, err)
-	reference, err := serve.Open(ctx, pool, query, serve.Options{CursorKey: make([]byte, 32), ParserTable: parse.Default()})
+	reference, err := serve.Open(ctx, pool, query, serve.Options{CursorKey: make([]byte, 32), ParserTable: parse.Default(), Pair: serve.PinWriter(testfixture.EmbeddedRegistry())})
 	require.NoError(t, err)
 	cases := []build.GoldenCase{
 		{ID: "positive", Question: "invented query", Adjudication: "accepted", Access: "free"},

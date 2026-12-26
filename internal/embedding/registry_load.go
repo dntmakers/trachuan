@@ -84,9 +84,8 @@ func resolvePair(item registryPair, reports map[string]Recipe) (Pair, error) {
 	if err != nil {
 		return Pair{}, err
 	}
-	if document.Model != query.Model || document.ResolvedRevision != query.ResolvedRevision || document.TokenizerSHA256 != query.TokenizerSHA256 ||
-		document.Pooling != query.Pooling || document.Normalization != query.Normalization || document.Dimensions != query.Dimensions {
-		return Pair{}, broken(ruleSharedFields, "the document and query reports disagree")
+	if err = checkSharedFields(document, query); err != nil {
+		return Pair{}, err
 	}
 	return Pair{ID: item.ID, Document: document, Query: query, hashes: PairHashes{item.DocumentHash, item.QueryHash}}, nil
 }

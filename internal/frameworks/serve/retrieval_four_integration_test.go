@@ -28,7 +28,7 @@ func openFourFixture(t *testing.T, e *Engine, wire map[string]any) (*Engine, err
 	t.Helper()
 	_, err := e.db.Exec(t.Context(), `UPDATE release SET retrieval_recipe=$1::jsonb`, wire)
 	require.NoError(t, err)
-	return Open(t.Context(), e.db, syntheticQuery{}, Options{ParserTable: parse.Default(), CursorKey: e.key})
+	return Open(t.Context(), e.db, syntheticQuery{}, Options{Pair: writerPin(), ParserTable: parse.Default(), CursorKey: e.key})
 }
 
 func TestOpen_RetrievalFourValidatesRestoredFamilies(t *testing.T) {

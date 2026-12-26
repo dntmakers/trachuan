@@ -4,7 +4,8 @@ How every reader loads the
 [registry and its reports](embedding-recipe-files.md#registry) and answers
 questions about pairs. The Go loader is `internal/embedding/registry*.go`. The
 Python reader must return the same verdict and the same reason code for the same
-bytes. Neither is on main yet.
+bytes. The shared cases in `internal/embedding/testdata/registry-cases.json`
+hold both to it.
 
 ## Files
 
@@ -21,7 +22,9 @@ bytes. Neither is on main yet.
 - A file has at most 1 MiB (1,048,576 bytes).
 - JSON nests at most 65 containers, counting the root, as
   [`internal/exactjson`](../../internal/exactjson/canonical.go) enforces for
-  other signed files. Reject unpaired surrogates and a byte order mark.
+  other signed files. A value inside the 65th container counts as one level
+  more, so that container must be empty. Reject unpaired surrogates and a byte
+  order mark.
 
 ## Values
 
