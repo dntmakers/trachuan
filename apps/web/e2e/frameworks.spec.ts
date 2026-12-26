@@ -255,8 +255,9 @@ async function checkFrameworkPage(page: import('@playwright/test').Page, width: 
   await expect(page.locator('main')).toHaveCount(1)
   await expect(page.locator('h1')).toHaveCount(1)
   const targets = page.locator('main a:visible, main button:visible')
-  expect(await targets.count()).toBeGreaterThan(0)
-  for (const target of await targets.all()) expect((await target.boundingBox())!.height, await target.innerText()).toBeGreaterThanOrEqual(44)
+  const heights = await targets.evaluateAll(items => items.map(item => ({ name: item.textContent, height: item.getBoundingClientRect().height })))
+  expect(heights).not.toEqual([])
+  expect(heights.filter(target => target.height < 44)).toEqual([])
   const left = await page.locator('h1').evaluate((heading) => { const range = document.createRange(); range.selectNodeContents(heading); return range.getBoundingClientRect().left })
   expect(Math.abs(left - (width < 768 ? 16 : Math.max(0, (await page.evaluate(() => document.documentElement.clientWidth) - 1248) / 2) + 24))).toBeLessThan(2)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
@@ -278,10 +279,9 @@ for (const width of [320, 390, 1366]) for (const colorScheme of ['light', 'dark'
         expect(meta).not.toMatch(/^[·\s]|[·\s]$/)
         expect(meta).not.toContain('· ·')
       }
-      for (const line of await page.locator('.fw-meta').all()) {
-        const text = (await line.innerText()).trim()
-        if (text) expect(text).not.toMatch(/^[·\s]|[·\s]$/)
-      }
+      const lines = (await page.locator('.fw-meta').allInnerTexts()).map(text => text.trim()).filter(Boolean)
+      if (path !== '/frameworks/search') expect(lines, path).not.toEqual([])
+      expect(lines.filter(text => /^·|·$/.test(text)), path).toEqual([])
       await checkFrameworkPage(page, width)
     }
     await page.goto('/frameworks/search')
@@ -293,7 +293,9 @@ for (const width of [320, 390, 1366]) for (const colorScheme of ['light', 'dark'
     await checkFrameworkPage(page, width)
     await page.goto('/vn/search')
     await expect(corpora(page)).toBeVisible()
-    for (const link of await corpora(page).getByRole('link').all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    const links = await corpora(page).getByRole('link').evaluateAll(items => items.map(item => item.getBoundingClientRect().height))
+    expect(links).toHaveLength(2)
+    expect(Math.min(...links)).toBeGreaterThanOrEqual(44)
     expect((await page.locator('#search-query').boundingBox())!.width).toBeGreaterThan(150)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })

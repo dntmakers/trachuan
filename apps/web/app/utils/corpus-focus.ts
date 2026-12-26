@@ -1,9 +1,9 @@
 export function keepCorpusFocus(): () => void {
-  const media = window.matchMedia('(max-width: 767px)')
+  const media = window.matchMedia('(width < 768px)')
   const shown = (element: Element) => element.getClientRects().length > 0
   let last: HTMLElement | null = null
-  function entered(event: FocusEvent) { last = (event.target as Element).closest<HTMLElement>('.fw-corpus a') }
-  function left() { if (last && shown(last)) last = null }
+  function entered(event: FocusEvent) { last = event.target instanceof Element ? event.target.closest<HTMLElement>('.fw-corpus a') : null }
+  function left() { if (last && document.activeElement !== last && shown(last)) last = null }
   function moved() {
     const active = document.activeElement
     if (!last || shown(last) || (active !== last && active !== document.body)) return

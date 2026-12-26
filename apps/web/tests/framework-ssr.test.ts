@@ -8,12 +8,16 @@ function render(scriptMode: string) {
     process.env.NITRO_SHUTDOWN_DISABLED = '1';
     const mode = process.argv[1];
     const calls = [];
+    const delays = [];
+    const setTimer = globalThis.setTimeout;
+    globalThis.setTimeout = (run, delay, ...rest) => { delays.push(delay); return setTimer(run, delay, ...rest) };
     globalThis.fetch = async request => {
       const url = new URL(request.url);
       calls.push({ path: url.pathname, cookie: request.headers.get('cookie') });
       if (url.pathname === '/api/v1/me') return mode === 'signed-out'
         ? new Response(null, { status: 204 })
         : new Response(JSON.stringify({ id: 1, email: 'synthetic@example.invalid', csrf_token: 'synthetic' }), { headers: { 'content-type': 'application/json' } });
+      if (url.pathname === '/api/v1/frameworks' && mode === 'law-stalled') return new Promise((resolve, reject) => request.signal.addEventListener('abort', () => { calls.push({ path: 'aborted', cookie: null }); reject(new Error('aborted')) }));
       if (url.pathname === '/api/v1/frameworks' && mode.startsWith('law-')) return new Response('{}', { status: Number(mode.slice(4)), headers: { 'content-type': 'application/json' } });
       if (mode === 'available') {
         const version = { code: 'fw-alpha', version: '2.1', name: 'Synthetic fw-alpha', publisher: 'Synthetic publisher', access: 'licensed', readable: false };
@@ -30,9 +34,9 @@ function render(scriptMode: string) {
       const body = await response.text();
       results.push({ status: response.status, location: response.headers.get('location'), fixed404: body.includes('Không có trang này.'), name: body.includes('Synthetic fw-alpha'), links: body.split('fw-corpus--').length - 1, store: response.headers.get('cache-control'), mains: body.split('<main').length - 1, payload: Buffer.from(/<meta id="__NUXT_CSP_DATA__"[^>]*? content="([^"]+)"/.exec(body)?.[1] || '', 'base64').toString('utf8') });
     }
-    console.log(JSON.stringify({ results, calls }));
+    console.log(JSON.stringify({ results, calls, delays }));
   `
-  return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script, scriptMode], { encoding: 'utf8' })) as { results: { status: number, location: string | null, fixed404: boolean, name: boolean, links: number, store: string | null, mains: number, payload: string }[], calls: { path: string, cookie: string | null }[] }
+  return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script, scriptMode], { encoding: 'utf8' })) as { results: { status: number, location: string | null, fixed404: boolean, name: boolean, links: number, store: string | null, mains: number, payload: string }[], calls: { path: string, cookie: string | null }[], delays: (number | null)[] }
 }
 
 it('preserves a valid encoded citation in the SSR sign-in redirect', () => {
@@ -78,4 +82,12 @@ it.each([[200, 2], [404, 0], [401, 0], [503, 0]])('asks for the frameworks once 
   const { results: [result], calls } = render(`law-${status}`)
   expect(result).toMatchObject({ status: 200, links, store: 'no-store' })
   expect(calls.filter(call => call.path === '/api/v1/frameworks')).toEqual([{ path: '/api/v1/frameworks', cookie: 'synthetic=1' }])
+})
+
+it('holds a law search render for at most 100 ms when the frameworks read stalls', () => {
+  const { results: [result], calls, delays } = render('law-stalled')
+  expect(result).toMatchObject({ status: 200, links: 0 })
+  expect(calls.map(call => call.path)).toContain('aborted')
+  expect(delays).toContain(100)
+  expect(delays).not.toContain(300)
 })

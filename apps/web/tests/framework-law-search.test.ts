@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createApi } from '../app/api/client'
 import CorpusControl from '../app/components/CorpusControl.vue'
 import Search from '../app/pages/vn/search.vue'
-import { mountPage } from './mount-page'
+import { clearPageData, mountPage } from './mount-page'
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } })
 const wait = (time: number) => new Promise(resolve => setTimeout(resolve, time))
@@ -36,7 +36,7 @@ async function setup(probe: (signal: AbortSignal) => Promise<Response>) {
   const wrapper = await mountPage(Search, { global: { components: { CorpusControl }, stubs: { NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' }, NuxtLayout: { template: '<div><slot name="header" /><slot /></div>' }, SearchNodePicker: true, SearchResults: true } } })
   return { wrapper, probes, unauthorized }
 }
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 it('shows the collection links in the first render and asks once', async () => {
   const { wrapper, probes } = await setup(async () => json({}))
@@ -62,8 +62,12 @@ it.each([
 it('stops waiting for a slow answer and never adds the links later', async () => {
   let answer: (value: Response) => void = () => {}
   const started = performance.now()
+  const timers = vi.spyOn(globalThis, 'setTimeout')
   const { wrapper, probes } = await setup(() => new Promise((resolve) => { answer = resolve }))
   expect(performance.now() - started).toBeLessThan(900)
+  const delays = timers.mock.calls.map(([, delay]) => delay)
+  expect(delays).toContain(300)
+  expect(delays).not.toContain(100)
   expect(wrapper.find('#search-query').exists()).toBe(true)
   expect(probes[0]!.aborted).toBe(true)
   answer(json({}))
@@ -76,10 +80,12 @@ it('hides the links after an account change and asks again', async () => {
   let answer: (value: Response) => void = () => {}
   let asked = 0
   const { wrapper, probes } = await setup(() => ++asked === 1 ? Promise.resolve(json({})) : new Promise((resolve) => { answer = resolve }))
+  clearPageData.mockClear()
   await wrapper.get('textarea').setValue('query')
   await wrapper.get('form').trigger('submit')
   await vi.waitFor(() => expect(probes).toHaveLength(2))
   await flushPromises()
+  expect(clearPageData).toHaveBeenCalledOnce()
   expect(wrapper.find('nav.fw-corpus').exists()).toBe(false)
   answer(json({}))
   await vi.waitFor(() => expect(wrapper.find('nav.fw-corpus').exists()).toBe(true))

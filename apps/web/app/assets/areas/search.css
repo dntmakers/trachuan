@@ -89,12 +89,12 @@
 .search-dialog { width: min(100% - 32px, 420px); max-height: 90vh; padding: 20px; border: 1px solid var(--color-line); border-radius: var(--radius-lg); background: var(--color-card); color: var(--color-ink); }
 .search-dialog::backdrop { background: color-mix(in srgb, var(--color-ink) 50%, transparent); }
 .search-dialog-close { float: right; }
-@media (min-width: 768px) {
+@media (width >= 768px) {
   .site-header:has(.search-header) .header-inner { flex-wrap: nowrap; }
   .site-header:has(.search-header) .header-menu { flex: 0 0 auto; gap: 16px; }
   .site-header:has(.search-header) .site-nav { flex-wrap: nowrap; gap: 16px; white-space: nowrap; }
 }
-@media (min-width: 768px) and (max-width: 1100px) {
+@media (width >= 768px) and (max-width: 1100px) {
   .site-header:has(.search-header) .header-inner { flex-wrap: wrap; }
   .site-header:has(.search-header) .header-menu { flex: 1 1 100%; }
 }
@@ -106,7 +106,7 @@
   .result-card:not(.result-card-home) .result-rank { position: absolute; top: 8px; right: 14px; display: flex; align-items: center; min-height: 44px; }
   .result-mobile-byline { display: inline; }
 }
-@media (max-width: 767px) {
+@media (width < 768px) {
   .site-header:has(.search-header) .header-inner { gap: 0; padding-block: 10px 0; }
   .site-header:has(.search-header) .menu-button { order: 1; }
   .site-header:has(.search-header) .header-menu { order: 3; }
@@ -124,7 +124,7 @@
 @media (prefers-reduced-motion: reduce) { .search-spinner { animation: none; } }
 
 .search-header button, .search-page button, .search-dialog button { min-height: 44px; border-radius: var(--radius-pill); }
-.search-page .chip, .search-header .chip, .search-dialog .chip, .search-page .relation-chip { min-height: 24px; border-radius: var(--radius-pill); }
+.search-page .chip, .search-header .chip, .search-dialog .chip { min-height: 24px; border-radius: var(--radius-chip); }
 .search-header button.chip, .search-page button.chip, .search-dialog button.chip { min-height: 44px; }
 .search-filters label:has(input[type="checkbox"]) { display: flex; align-items: baseline; gap: 8px; }
 .search-filters input[type="checkbox"] { margin: 0; }

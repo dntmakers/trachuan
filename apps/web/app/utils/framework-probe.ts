@@ -1,4 +1,4 @@
-export function createFrameworkProbe(request: (signal: AbortSignal) => Promise<boolean>, limit = 300) {
+export function createFrameworkProbe(request: (signal: AbortSignal) => Promise<boolean>, limit: number) {
   let pending: Promise<boolean | null> | null = null
   let generation = 0
   function ask(): Promise<boolean> {

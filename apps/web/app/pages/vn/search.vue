@@ -27,7 +27,7 @@ const api = useApi({ userAction: true, localUnavailable: true })
 const filterApi = useApi({ localUnavailable: true })
 const route = useRoute()
 const probeApi = useApi({ localUnavailable: true, route: { path: route.path, fullPath: route.fullPath, meta: {} } })
-const frameworkProbe = createFrameworkProbe(async signal => (await probeApi.client.GET('/api/v1/frameworks', { signal })).response.status === 200)
+const frameworkProbe = createFrameworkProbe(async signal => (await probeApi.client.GET('/api/v1/frameworks', { signal })).response.status === 200, import.meta.server ? 100 : 300)
 const { data: available, clear: clearAvailable } = await useAsyncData('law-search-frameworks', async () => await frameworkProbe.probe() === true)
 onBeforeUnmount(clearAvailable)
 const showCorpus = ref(available.value === true)
@@ -40,6 +40,7 @@ function refreshCorpus() {
 }
 function accountChanged() {
   showCorpus.value = false
+  clearAvailable()
   result.value = null
   probeGeneration++
   frameworkProbe.invalidate()

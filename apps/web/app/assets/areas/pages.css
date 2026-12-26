@@ -12,7 +12,7 @@
 .server-address .page-code { background: var(--color-card); }
 .server-address .page-code pre { font-size: 16px; }
 .connect-grid { display: grid; grid-template-columns: 1fr; gap: 20px; }
-@media (min-width: 1024px) { .connect-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (width >= 1024px) { .connect-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .connect-card { border-radius: 22px; min-width: 0; padding: 24px; }
 .connect-card h2 { font-size: var(--type-heading); margin: 0 0 12px; }
 .connect-card p, .connect-card ol { font-size: 15px; color: var(--color-ink-soft); margin: 0 0 16px; }
@@ -58,7 +58,7 @@
 .topic-documents { list-style: none; padding: 0; margin: 0; }
 .topic-documents li { display: flex; align-items: center; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--color-line); }
 .topic-documents li > a { flex: 1; }
-@media (max-width: 767px) {
+@media (width < 768px) {
   .page-content { padding-block: 32px 48px; gap: 24px; }
   .connect-tools, .source-list { grid-template-columns: 1fr; }
   .page-content .coverage-summary { padding: 8px; }
