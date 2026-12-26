@@ -4,8 +4,10 @@ This note owns the keys the frameworks `snapshot` step records in its manifest.
 [Build](frameworks-build.md) owns the steps around it.
 
 Amend snapshot 4 in place before the first release. New runs use snapshot 4 and
-parse 7, including runs without an OCR page parser. This amendment changes no
-other step recipe number. Later steps bind the snapshot through input hashes.
+parse 7, including runs without an OCR page parser; the proposed
+[parse 8](frameworks-text-blocks.md#storage) keeps snapshot 4. This amendment
+changes no other step recipe number. Later steps bind the snapshot through input
+hashes.
 
 Snapshot 4 requires `law_releases`, an array sorted by country and empty when no
 law release is selected. Each entry records `country`, `rel`, `sequence`,
