@@ -121,8 +121,18 @@ jobs:
     needs: [preflight]
     if: needs.preflight.outputs.go == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: lint
+            timeout: 52
+          - part: test
+            timeout: 36
     steps:
+      - if: matrix.part != 'lint' && matrix.part != 'test'
+        run: exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
@@ -135,20 +145,25 @@ jobs:
           path: |
             ~/.cache/go-build
             ~/go/pkg/mod
-          key: go-${{ runner.os }}-${{ runner.arch }}-static-${{ hashFiles('go.sum') }}-${{ github.sha }}
+            ~/.cache/golangci-lint
+          key: go-${{ runner.os }}-${{ runner.arch }}-static-${{ matrix.part }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
           restore-keys: |
-            go-${{ runner.os }}-${{ runner.arch }}-static-${{ hashFiles('go.sum') }}-
-            go-${{ runner.os }}-${{ runner.arch }}-static-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+            go-${{ runner.os }}-${{ runner.arch }}-static-${{ matrix.part }}-${{ hashFiles('go.sum') }}-
+            go-${{ runner.os }}-${{ runner.arch }}-static-${{ matrix.part }}-
+      - if: matrix.part == 'lint'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version-file: .tool-versions
           cache: npm
-      - run: npm ci
-      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a
+      - if: matrix.part == 'lint'
+        run: npm ci
+      - if: matrix.part == 'lint'
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a
         with:
           version: v2.16.0
-          skip-save-cache: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
-      - run: |
+          skip-cache: true
+      - if: matrix.part == 'lint'
+        run: |
           apt_sources=$(mktemp -d /tmp/trachuan-ci-apt.XXXXXXXXXX)
           trap 'rm -rf "$apt_sources"' EXIT
           chmod 755 "$apt_sources"
@@ -156,24 +171,32 @@ jobs:
           ln -s /etc/apt/sources.list.d/ubuntu.sources "$apt_sources/ubuntu.sources"
           sudo apt-get -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts="$apt_sources" -o APT::Update::Error-Mode=any update
           sudo apt-get -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts="$apt_sources" install -y shellcheck
-      - run: make pre-push
+      - if: matrix.part == 'lint'
+        run: make pre-push
       - name: Check source change limits
-        if: github.event_name == 'pull_request'
+        if: matrix.part == 'test' && github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: go run ./apps/corpus/cmd/source-change-check "$BASE_SHA" "$HEAD_SHA"
-      - run: go install "github.com/sqlc-dev/sqlc/cmd/sqlc@v$(awk '$1 == "sqlc" { print $2; exit }' .tool-versions)"
-      - run: make sqlc-check
-      - run: go mod tidy -diff
-      - run: make test
+      - if: matrix.part == 'test'
+        run: go install "github.com/sqlc-dev/sqlc/cmd/sqlc@v$(awk '$1 == "sqlc" { print $2; exit }' .tool-versions)"
+      - if: matrix.part == 'test'
+        run: make sqlc-check
+      - if: matrix.part == 'test'
+        run: go mod tidy -diff
+      - if: matrix.part == 'test'
+        run: make test
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: find ~/.cache/go-build -mindepth 2 -type f -mmin +150 -delete
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           path: |
             ~/.cache/go-build
             ~/go/pkg/mod
-          key: go-${{ runner.os }}-${{ runner.arch }}-static-${{ hashFiles('go.sum') }}-${{ github.sha }}
+            ~/.cache/golangci-lint
+          key: go-${{ runner.os }}-${{ runner.arch }}-static-${{ matrix.part }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
   deploy:
     needs: [preflight]
     if: needs.preflight.outputs.go == 'true'
@@ -252,11 +275,19 @@ jobs:
     needs: [preflight]
     if: needs.preflight.outputs.go == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [integration, proof, frameworks-proof]
+        include:
+          - shard: integration-named
+            timeout: 18
+          - shard: integration-rest
+            timeout: 18
+          - shard: proof
+            timeout: 8
+          - shard: frameworks-proof
+            timeout: 15
     services:
       postgres:
         image: pgvector/pgvector:pg18
@@ -275,6 +306,8 @@ jobs:
       CORPUS_PG_RESTORE: /usr/lib/postgresql/18/bin/pg_restore
       CORPUS_TEST_ADMIN_URL: postgres://postgres:ci@localhost:5432/postgres
     steps:
+      - if: matrix.shard != 'integration-named' && matrix.shard != 'integration-rest' && matrix.shard != 'proof' && matrix.shard != 'frameworks-proof'
+        run: exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -313,12 +346,16 @@ jobs:
         with:
           path: ${{ env.TEMPORAL_CLI_CACHE }}
           key: temporal-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.temporal.outputs.version }}
-      - if: matrix.shard == 'integration'
-        run: make test-integration
+      - if: matrix.shard == 'integration-named'
+        run: make test-integration-part PART=named
+      - if: matrix.shard == 'integration-rest'
+        run: make test-integration-part PART=rest
       - if: matrix.shard == 'frameworks-proof'
         run: make test-frameworks-proof-integration
       - if: matrix.shard == 'proof'
         run: make test-proof
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: find ~/.cache/go-build -mindepth 2 -type f -mmin +150 -delete
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
@@ -382,6 +419,8 @@ jobs:
           path: apps/web/test-results
           retention-days: 3
           if-no-files-found: ignore
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: find ~/.cache/go-build -mindepth 2 -type f -mmin +150 -delete
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
@@ -500,6 +539,7 @@ jobs:
           path: |
             ~/.cache/go-build
             ~/go/pkg/mod
+            ~/.cache/golangci-lint
           key: go-${{ runner.os }}-${{ runner.arch }}-queryembed-${{ hashFiles('go.sum') }}-${{ github.sha }}
           restore-keys: |
             go-${{ runner.os }}-${{ runner.arch }}-queryembed-${{ hashFiles('go.sum') }}-
@@ -514,14 +554,17 @@ jobs:
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.16.0
-          skip-save-cache: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+          skip-cache: true
           args: --build-tags ort ./apps/queryembed/...
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: find ~/.cache/go-build -mindepth 2 -type f -mmin +150 -delete
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           path: |
             ~/.cache/go-build
             ~/go/pkg/mod
+            ~/.cache/golangci-lint
           key: go-${{ runner.os }}-${{ runner.arch }}-queryembed-${{ hashFiles('go.sum') }}-${{ github.sha }}
 
   opentofu:
