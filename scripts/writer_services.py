@@ -8,6 +8,7 @@ import argparse  # noqa: E402
 import hashlib  # noqa: E402
 import http.client  # noqa: E402
 import json  # noqa: E402
+import math  # noqa: E402
 import re  # noqa: E402
 import shutil  # noqa: E402
 import signal  # noqa: E402
@@ -41,8 +42,9 @@ DROPPED = {"VIRTUAL_ENV", "CONDA_PREFIX", "CONDA_DEFAULT_ENV", "__PYVENV_LAUNCHE
            "LIBRARY_PATH", "CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH"}
 KEPT = {"UV_CACHE_DIR", "UV_DEFAULT_INDEX", "UV_INDEX", "UV_INDEX_URL", "UV_EXTRA_INDEX_URL", "UV_KEYRING_PROVIDER",
         "UV_SYSTEM_CERTS", "UV_TLS_CA_STORE", "UV_HTTP_TIMEOUT", "GOCACHE", "GOMODCACHE", "GOPATH", "GOPROXY",
-        "GONOPROXY", "GOPRIVATE", "GOSUMDB", "GONOSUMDB", "GOAUTH"}
-INDEX_CREDENTIAL = re.compile(r"UV_INDEX_[A-Z0-9_]+_(USERNAME|PASSWORD)")
+        "GONOPROXY", "GOPRIVATE", "GOSUMDB", "GONOSUMDB", "GOAUTH", "UV_PROXY_INDEX"}
+INDEX_SETTING = re.compile(r"UV_INDEX_[A-Z0-9_]+_(USERNAME|PASSWORD)"
+                           r"|UV_PROXY_INDEX_[A-Z0-9_]+_(PROXY_FOR|ARTIFACT_BASE_URL)")
 
 
 class Refusal(Exception):
@@ -104,7 +106,7 @@ def child_environment(parent, own):
     environment = {}
     for name, value in parent.items():
         dropped = name in DROPPED or name.startswith(FILTERED)
-        if not dropped or name in KEPT or INDEX_CREDENTIAL.fullmatch(name):
+        if not dropped or name in KEPT or INDEX_SETTING.fullmatch(name):
             environment[name] = value
     return {**environment, **own}
 
@@ -178,14 +180,14 @@ def port_answers(port):
         return probe.connect_ex(("127.0.0.1", port)) == 0
 
 
-def run_tool(command, interrupted):
+def run_tool(command, interrupted, until=math.inf):
     check_stop(interrupted)
     try:
         tool = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                 start_new_session=True)
     except OSError:
         raise Refusal("cannot run " + command[0]) from None
-    deadline = time.monotonic() + TOOL_SECONDS
+    deadline = min(until, time.monotonic() + TOOL_SECONDS)
     while True:
         try:
             out, error = tool.communicate(timeout=POLL_SECONDS)
@@ -203,8 +205,8 @@ def run_tool(command, interrupted):
         raise Refusal("%s did not answer within %s seconds" % (command[0], TOOL_SECONDS))
 
 
-def members(group, interrupted=()):
-    status, out, _ = run_tool(["ps", "-A", "-o", "pid=,pgid=,stat="], interrupted)
+def members(group, interrupted=(), until=math.inf):
+    status, out, _ = run_tool(["ps", "-A", "-o", "pid=,pgid=,stat="], interrupted, until)
     if status != 0:
         raise Refusal("ps failed with status %d" % status)
     rows = (line.split() for line in out.splitlines())
@@ -259,7 +261,8 @@ def stop(started):
             signal_group(service, signal.SIGTERM)
         deadline = time.monotonic() + STOP_SECONDS
         try:
-            while time.monotonic() < deadline and any(members(service.process.pid) for service in running):
+            while time.monotonic() < deadline and any(
+                    members(service.process.pid, until=deadline) for service in running):
                 time.sleep(POLL_SECONDS)
         except Refusal:
             time.sleep(max(0, deadline - time.monotonic()))
@@ -304,17 +307,22 @@ def supervise(pair, received):
 
 
 def run(options, received):
-    python = interpreter(options.python)
-    require_host()
-    pair, scratch = [], tempfile.mkdtemp(prefix="trachuan-writer-")
+    pair, scratch = [], None
     try:
-        pair = services(ROOT, python, os.path.abspath(options.model_dir), scratch)
-        supervise(pair, received)
+        try:
+            python = interpreter(options.python)
+            require_host()
+            scratch = tempfile.mkdtemp(prefix="trachuan-writer-")
+            pair = services(ROOT, python, os.path.abspath(options.model_dir), scratch)
+            supervise(pair, received)
+        finally:
+            check_stop(received)
     finally:
         try:
             stop(pair)
         finally:
-            shutil.rmtree(scratch, ignore_errors=True)
+            if scratch:
+                shutil.rmtree(scratch, ignore_errors=True)
 
 
 def main(arguments=None):
@@ -327,10 +335,7 @@ def main(arguments=None):
     for number in SIGNALS:
         signal.signal(number, lambda got, frame: received.append(got))
     try:
-        try:
-            run(options, received)
-        finally:
-            check_stop(received)
+        run(options, received)
     except Refusal as refusal:
         print("refused: %s" % refusal, file=sys.stderr)
         return 1

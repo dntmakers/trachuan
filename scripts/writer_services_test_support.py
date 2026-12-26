@@ -28,7 +28,7 @@ MAC = ("Darwin", "arm64")
 OPEN = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
 
 HARNESS = """
-import json, os, pathlib, signal, sys, time
+import json, os, pathlib, signal, sys, time, types
 sys.path.insert(0, sys.argv[1])
 import writer_services as script
 settings = json.loads(sys.argv[2])
@@ -59,6 +59,13 @@ def reached(phase):
     counts[phase] = counts.get(phase, 0) + 1
     if settings["signal"] == [phase, counts[phase]]:
         os.kill(os.getpid(), signal.SIGTERM)
+    if settings["expire_after"] == phase:
+        clock[0] = 1e9
+
+
+clock = [0.0]
+if settings["expire_after"]:
+    script.time = types.SimpleNamespace(monotonic=lambda: time.monotonic() + clock[0], sleep=time.sleep)
 
 
 def watch(owner, name, after):
@@ -133,6 +140,8 @@ side, port, mode = sys.argv[1], int(sys.argv[2]), sys.argv[3]
 
 def terminated(number, frame):
     (test / (side + ".term")).write_text("")
+    while mode == "holding" and not (test / "release").exists():
+        time.sleep(0.01)
     sys.exit(0)
 
 
@@ -254,12 +263,13 @@ class ServicesCase(unittest.TestCase):
         (self.test / (name + ".mode")).write_text(mode)
 
     def launch(self, modes=None, python=None, ready=HANG_GUARD, stop=HANG_GUARD, host=MAC, extra=(), path=None,
-               tool=HANG_GUARD, environ=None, missing=(), signal_at=None, await_document=False):
+               tool=HANG_GUARD, environ=None, missing=(), signal_at=None, await_document=False,
+               expire_after=""):
         (self.test / "trace").unlink(missing_ok=True)
         (self.test / "modes.json").write_text(json.dumps(modes or {}))
         settings = {"root": str(self.root), "ports": self.ports, "ready": ready, "stop": stop, "host": host,
                     "tool": tool, "environ": environ or {}, "missing": missing, "signal": signal_at,
-                    "trace": str(self.test / "trace"), "guard": HANG_GUARD,
+                    "trace": str(self.test / "trace"), "guard": HANG_GUARD, "expire_after": expire_after,
                     "await_document": str(self.test / "document.pids") if await_document else ""}
         usual = os.pathsep.join([str(self.test / "tools"), str(self.test / "bin"), os.environ["PATH"]])
         environment = {name: value for name, value in os.environ.items()

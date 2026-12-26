@@ -37,6 +37,16 @@ class Stopping(ServicesCase):
         self.assertIn("refused: the document service exited", self.line(process, process.stderr))
         self.stopped()
 
+    def test_a_refusal_keeps_its_message_when_a_signal_arrives_during_the_stop(self):
+        process = self.proven(modes={"query": "holding"})
+        os.kill(self.pids("document")[0], signal.SIGKILL)
+        self.until(process, (self.test / "query.term").exists)
+        process.send_signal(signal.SIGTERM)
+        (self.test / "release").write_text("")
+        error = self.ended(process, 1)
+        self.assertIn("refused: the document service exited", error)
+        self.assertNotIn("stopped by", error)
+
     def test_the_wait_returns_when_the_group_is_not_found(self):
         process = self.proven(missing=("killpg",), stop=0.2)
         process.send_signal(signal.SIGTERM)
@@ -46,7 +56,7 @@ class Stopping(ServicesCase):
         for mode in ("fail", "stall"):
             with self.subTest(mode=mode):
                 self.system_tool("ps", "real")
-                process = self.proven(modes={"query": "stubborn"}, stop=0.2, tool=3)
+                process = self.proven(modes={"query": "stubborn"}, stop=0.2, tool=60)
                 self.system_tool("ps", mode)
                 process.send_signal(signal.SIGTERM)
                 self.ended(process, 128 + signal.SIGTERM)

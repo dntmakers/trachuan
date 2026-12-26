@@ -61,7 +61,8 @@ class Starting(ServicesCase):
                    "GOTOOLCHAIN GOPACKAGESDRIVER CC CXX AR CGO_ENABLED CGO_CFLAGS CGO_CPPFLAGS CGO_LDFLAGS "
                    "CGO_CFLAGS_ALLOW PKG_CONFIG PKG_CONFIG_PATH LIBRARY_PATH CPATH C_INCLUDE_PATH").split()
         kept = ("UV_CACHE_DIR UV_DEFAULT_INDEX UV_INDEX_PRIVATE_PASSWORD UV_HTTP_TIMEOUT UV_TLS_CA_STORE GOPROXY "
-                "GOCACHE GOMODCACHE GOPATH GOSUMDB HTTPS_PROXY SSL_CERT_FILE").split()
+                "GOCACHE GOMODCACHE GOPATH GOSUMDB HTTPS_PROXY SSL_CERT_FILE UV_PROXY_INDEX "
+                "UV_PROXY_INDEX_CORP_PROXY_FOR UV_PROXY_INDEX_CORP_ARTIFACT_BASE_URL").split()
         self.proven(environ={**{name: "hostile" for name in hostile}, **{name: "kept" for name in kept}})
         native = self.root / "work/native/darwin-arm64"
         own = {"document": {"UV_PROJECT_ENVIRONMENT"},
@@ -160,7 +161,8 @@ class Starting(ServicesCase):
     def test_a_service_that_never_becomes_ready(self):
         for mode in ("hang", "unready"):
             with self.subTest(mode=mode):
-                self.refused(self.launch(modes={"query": mode}, ready=0.6), "query service was not ready")
+                process = self.launch(modes={"query": mode}, ready=1000, expire_after="report")
+                self.refused(process, "query service was not ready")
 
     def test_the_interpreter_path(self):
         plain = self.test / "plain"

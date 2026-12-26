@@ -33,9 +33,20 @@ neither service running. A first run may download Python packages, Go modules
 and the writer pair's Go toolchain, and the 900 second limit to become ready
 includes that time.
 
-The script ignores `uv.toml` files. Give a private package index through
-`UV_DEFAULT_INDEX` or `UV_INDEX`, with `UV_INDEX_<name>_USERNAME` and
-`UV_INDEX_<name>_PASSWORD` for its credentials.
+The script ignores `uv.toml` files, and `--frozen` downloads from the URLs in
+`uv.lock`, so `UV_DEFAULT_INDEX` and `UV_INDEX` do not move those downloads to a
+mirror. Use uv's experimental
+[proxy index](https://docs.astral.sh/uv/concepts/indexes/) instead:
+
+```sh
+export UV_PROXY_INDEX='corp=<mirror>/simple'
+export UV_PROXY_INDEX_CORP_PROXY_FOR='https://pypi.org/simple'
+export UV_PROXY_INDEX_CORP_ARTIFACT_BASE_URL='<mirror>/<files path>'
+export UV_INDEX_CORP_USERNAME='<user>' UV_INDEX_CORP_PASSWORD='<password>'
+```
+
+The artifact base URL stands for `https://files.pythonhosted.org/packages`, so
+the mirror must keep the same paths below it.
 
 Do not end the script with `kill -9`, which leaves the services and a
 `trachuan-writer-*` build directory in `$TMPDIR`. To recover, find the services,
