@@ -110,7 +110,7 @@ func proofOnly(source string) bool {
 
 func TestProofPair_EveryReaderAndEngineIsListed(t *testing.T) {
 	want := map[string][]string{
-		"apps/corpus/internal/cli/frameworks_proof_database.go": {"openEngine: serve.Open"},
+		"apps/corpus/internal/cli/frameworks_proof_database.go": {"openEngine: embedding.EmbeddedRegistry", "openEngine: serve.Open"},
 		"internal/frameworks/build/proof_built.go":              {"readProofBuiltRun: recordedPair"},
 		"internal/frameworks/build/proof_freeze.go":             {"proofRecipes: ProofWriterPair"},
 		"internal/frameworks/build/proof_historical.go":         {"ReadProofRecordedRun: recordedPair", "decodeProofBuild: recordedPair"},
@@ -118,10 +118,13 @@ func TestProofPair_EveryReaderAndEngineIsListed(t *testing.T) {
 			"CheckProofPair: ProofWriterPair", "DecodeProofPair: CheckProofPair", "DecodeProofPair: retrieval.DecodeDenseRecipe", "ProofDumpPair: canonicalPair",
 			"ProofWriterPair: embedding.EmbeddedRegistry", "canonicalPair: DecodeProofPair", "recordedPair: canonicalPair",
 		},
-		"internal/frameworks/build/proof_signed.go":   {"ReadProofSignedBuild: recordedPair"},
-		"internal/frameworks/proof/baseline.go":       {"extractSignedActive: build.ProofDumpPair"},
-		"internal/frameworks/proof/growth_builder.go": {"BuildGrowthPrefix: serve.Open", "runGrowthBuild: serve.Open", "verifyBuiltReleaseRow: readStoredRelease"},
-		"internal/frameworks/proof/growth_decode.go":  {"validateGrowthFixture: embedding.DocumentRecipe1"},
+		"internal/frameworks/build/proof_signed.go": {"ReadProofSignedBuild: recordedPair"},
+		"internal/frameworks/proof/baseline.go":     {"extractSignedActive: build.ProofDumpPair"},
+		"internal/frameworks/proof/growth_builder.go": {
+			"BuildGrowthPrefix: embedding.EmbeddedRegistry", "BuildGrowthPrefix: serve.Open",
+			"runGrowthBuild: embedding.EmbeddedRegistry", "runGrowthBuild: serve.Open", "verifyBuiltReleaseRow: readStoredRelease",
+		},
+		"internal/frameworks/proof/growth_decode.go": {"validateGrowthFixture: embedding.DocumentRecipe1"},
 		"internal/frameworks/proof/growth_embedder.go": {
 			"Embed: embedding.QueryRecipe1", "NewGrowthEmbedders: embedding.DocumentRecipe1", "NewGrowthEmbedders: embedding.QueryRecipe1",
 			"Recipe: embedding.DocumentRecipe1", "Recipe: embedding.QueryRecipe1",
