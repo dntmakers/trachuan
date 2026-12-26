@@ -4,15 +4,12 @@ package proof
 
 import (
 	"encoding/json"
-	"go/ast"
-	"go/parser"
-	"go/token"
-	"maps"
+	"os"
 	"path/filepath"
-	"slices"
-	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/releaserow"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/retrieval"
@@ -24,6 +21,22 @@ func anotherPair() retrieval.DenseRecipe {
 	other.Query.Language = "invented"
 	other.QueryHash = other.Query.Hash()
 	return other
+}
+
+func readerPair(t *testing.T) retrieval.DenseRecipe {
+	t.Helper()
+	report := func(name string) (recipe embedding.Recipe) {
+		raw, err := os.ReadFile(filepath.Join("..", "..", "embedding", "recipes", name))
+		require.NoError(t, err)
+		require.NoError(t, json.Unmarshal(raw, &recipe))
+		return recipe
+	}
+	document, query := report("vi-v2-document-python-3.14.11.json"), report("vi-v2-query-go-1.27.5.json")
+	registry, err := embedding.EmbeddedRegistry()
+	require.NoError(t, err)
+	_, listed := registry.Lookup(embedding.PairHashes{Document: document.Hash(), Query: query.Hash()})
+	require.True(t, listed)
+	return retrieval.DenseRecipe{Version: 1, Model: document.Model, Dimensions: document.Dimensions, Document: document, DocumentHash: document.Hash(), Query: query, QueryHash: query.Hash()}
 }
 
 func TestExtractSignedActive_RefusesAnotherPair(t *testing.T) {
@@ -46,7 +59,7 @@ func TestNewPinnedQueryCache_RefusesAnotherPair(t *testing.T) {
 	raw, err := json.Marshal(anotherPair())
 	require.NoError(t, err)
 	_, err = NewPinnedQueryCache(t.Context(), raw, source)
-	require.Equal(t, CodeFreeze, Code(err))
+	require.Equal(t, CodeRuntime, Code(err))
 }
 
 func TestEnvDense_RefusesAnotherPair(t *testing.T) {
@@ -56,69 +69,13 @@ func TestEnvDense_RefusesAnotherPair(t *testing.T) {
 	require.Equal(t, CodeFreeze, Code(err))
 }
 
-func TestCheckGrowthRow_RefusesAnotherPair(t *testing.T) {
-	row := &releaserow.Row{Rel: activeRel, Index: steprecipe.Index{Dense: steprecipe.Dense(), Retrieval: steprecipe.Retrieval{Version: 2, Status: "measured"}}}
-	_, err := checkGrowthRow(row, activeRel, 2, nil)
+func TestCheckStoredPair_RefusesAnotherPair(t *testing.T) {
+	writer, err := build.ProofWriterPair()
 	require.NoError(t, err)
-	row.Index.Dense = anotherPair()
-	_, err = checkGrowthRow(row, activeRel, 2, nil)
-	require.Equal(t, CodeFreeze, Code(err))
-}
-
-func TestRestoredDifference_NamesAnotherPair(t *testing.T) {
-	row := &releaserow.Row{Rel: activeRel, Retrieval: json.RawMessage(`{}`), Index: steprecipe.Index{Dense: steprecipe.Dense(), Retrieval: steprecipe.Retrieval{Version: 2}}}
-	want := ReleaseBinding{Rel: activeRel, Recipe: 2, RetrievalRecipe: json.RawMessage(`{}`)}
-	require.Equal(t, "step recipes", restoredDifference(row, want))
-	row.Index.Dense = anotherPair()
-	require.Equal(t, "embedding pair", restoredDifference(row, want))
-}
-
-func TestProofPair_EveryReaderChecksTheWriterPair(t *testing.T) {
-	want := map[string][]string{
-		"internal/frameworks/build/proof_historical.go": {"ReadProofRecordedRun: recordedPair", "decodeProofBuild: recordedPair"},
-		"internal/frameworks/build/proof_pair.go":       {"DecodeProofPair: CheckProofPair", "DecodeProofPair: DecodeDenseRecipe", "ProofDumpPair: DecodeProofPair", "recordedPair: ProofDumpPair"},
-		"internal/frameworks/proof/baseline.go":         {"extractSignedActive: ProofDumpPair"},
-		"internal/frameworks/proof/growth_builder.go":   {"checkGrowthRow: CheckProofPair", "verifyBuiltReleaseRow: Read"},
-		"internal/frameworks/proof/policy.go":           {"dense: ProofDumpPair"},
-		"internal/frameworks/proof/query_vectors.go":    {"NewPinnedQueryCache: DecodeProofPair"},
-		"internal/frameworks/proof/run_binding.go":      {"CheckRestoredRelease: Read", "restoredDifference: CheckProofPair"},
-		"internal/frameworks/proof/run_former_pool.go":  {"ReadFormerPool: Read"},
+	row := &releaserow.Row{Rel: activeRel, Index: steprecipe.Index{Dense: writer}}
+	require.NoError(t, checkStoredPair(row))
+	for _, other := range []retrieval.DenseRecipe{anotherPair(), readerPair(t)} {
+		row.Index.Dense = other
+		require.Equal(t, CodeBinding, Code(checkStoredPair(row)))
 	}
-	readers := map[string]string{
-		"DecodeDense": "", "DecodeIndex": "", "DecodeDenseRecipe": "", "DecodeProofPair": "", "ProofDumpPair": "", "CheckProofPair": "", "recordedPair": "",
-		"Read": "releaserow", "ReadListed": "releaserow",
-	}
-	got := map[string][]string{}
-	for _, name := range ImplementationFiles() {
-		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join("..", "..", "..", name), nil, parser.SkipObjectResolution)
-		require.NoError(t, err)
-		calls := map[string]bool{}
-		for _, decl := range file.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Body == nil {
-				continue
-			}
-			for node := range ast.Preorder(fn.Body) {
-				var pkg, called string
-				switch node := node.(type) {
-				case *ast.SelectorExpr:
-					if x, isIdent := node.X.(*ast.Ident); isIdent {
-						pkg = x.Name
-					}
-					called = node.Sel.Name
-				case *ast.CallExpr:
-					if x, isIdent := node.Fun.(*ast.Ident); isIdent {
-						called = x.Name
-					}
-				}
-				if needed, listed := readers[called]; listed && strings.HasPrefix(pkg, needed) {
-					calls[fn.Name.Name+": "+called] = true
-				}
-			}
-		}
-		if len(calls) > 0 {
-			got[name] = slices.Sorted(maps.Keys(calls))
-		}
-	}
-	require.Equal(t, want, got)
 }

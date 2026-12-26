@@ -28,6 +28,9 @@ type ProofSignedBuild struct {
 }
 
 func ReadProofSignedBuild(raw, identity []byte) (ProofSignedBuild, error) {
+	if _, err := recordedPair(raw, SelectedPair); err != nil {
+		return ProofSignedBuild{}, err
+	}
 	manifest, runtime, err := decodeHistoricalBuildManifest(raw)
 	if err != nil {
 		return ProofSignedBuild{}, proofFailure("binding", err)

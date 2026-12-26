@@ -23,9 +23,9 @@ func ReadFormerPool(ctx context.Context, db PoolDatabase, table parse.Table, rel
 		return FormerPoolIdentity{}, restoredFailure(ctx, err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	row, err := releaserow.Read(ctx, tx, table, releaserow.Evaluation)
+	row, err := readStoredRelease(ctx, tx, table, releaserow.Evaluation)
 	if err != nil {
-		return FormerPoolIdentity{}, restoredMismatch(ctx, tx, err)
+		return FormerPoolIdentity{}, err
 	}
 	if row.Rel != rel {
 		return FormerPoolIdentity{}, errFormerPool

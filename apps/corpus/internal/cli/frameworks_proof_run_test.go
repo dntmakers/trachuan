@@ -88,7 +88,10 @@ func (r *proofRunTrace) run(ctx context.Context, t *testing.T) error {
 }
 
 func (r *proofRunTrace) output() proofRunOutput {
-	return proofRunOutput{record: proof.Record{ID: r.env.ID, Stage: "run"}, roots: proof.Roots{ID: r.env.ID}, files: map[string][]byte{"invented.jsonl": []byte("{}\n")}}
+	return proofRunOutput{
+		AssembledRun: proof.AssembledRun{Record: proof.Record{ID: r.env.ID, Stage: "run"}, Files: map[string][]byte{"invented.jsonl": []byte("{}\n")}},
+		roots:        proof.Roots{ID: r.env.ID},
+	}
 }
 
 func (r *proofRunTrace) lock(t *testing.T) string {
@@ -98,9 +101,9 @@ func (r *proofRunTrace) lock(t *testing.T) string {
 	return proof.Code(err)
 }
 
-func TestCollectProofRun_UsesTheRunAfterTheSessionCloses(t *testing.T) {
+func TestCollectProofRun_UsesTheRunAfterTheSessionClosesWithoutPassingIt(t *testing.T) {
 	r := newProofRunTrace(t)
-	require.NoError(t, r.run(t.Context(), t))
+	require.Equal(t, proof.CodeEvidence, proof.Code(r.run(t.Context(), t)))
 	require.Equal(t, []string{"open", "services", "collect", "use"}, r.calls)
 	require.Empty(t, r.lock(t))
 }
@@ -176,13 +179,13 @@ func TestCollectProofRun_RefusesBeforeOpening(t *testing.T) {
 	}
 }
 
-func TestNewProofRunSteps_VerifiesTheStoredFreeze(t *testing.T) {
+func TestNewProofRunSteps_NeedsAStoredFreeze(t *testing.T) {
 	r := newProofRunTrace(t)
 	used := false
-	require.Error(t, collectProofRun(t.Context(), r.env, newProofRunSteps(), func(context.Context, *proof.Locks, proofRunOutput) error {
+	require.Equal(t, proof.CodeIO, proof.Code(collectProofRun(t.Context(), r.env, newProofRunSteps(), func(context.Context, *proof.Locks, proofRunOutput) error {
 		used = true
 		return nil
-	}))
+	})))
 	require.False(t, used)
 	require.Empty(t, r.lock(t))
 }

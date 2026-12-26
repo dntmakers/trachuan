@@ -252,7 +252,11 @@ func proofRecipes(frozen *snapshotParseInputs, parseStep recipe, version int) (m
 		return nil, nil, ProofCalibrationPolicy{}, proofFailure("internal", err)
 	}
 	name, _ := built.Parameters["calibration"].(string)
-	dense, lex := denseRecipe(), lexical.Recipe1()
+	dense, err := ProofWriterPair()
+	if err != nil {
+		return nil, nil, ProofCalibrationPolicy{}, err
+	}
+	lex := lexical.Recipe1()
 	policy := ProofCalibrationPolicy{
 		Name:               name,
 		PairVersion:        1,

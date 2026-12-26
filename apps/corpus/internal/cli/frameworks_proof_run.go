@@ -13,9 +13,8 @@ import (
 )
 
 type proofRunOutput struct {
-	record proof.Record
-	roots  proof.Roots
-	files  map[string][]byte
+	proof.AssembledRun
+	roots proof.Roots
 }
 
 type proofRunSteps struct {
@@ -45,7 +44,10 @@ func collectProofRun(ctx context.Context, env proof.Env, steps proofRunSteps, us
 	if err != nil {
 		return err
 	}
-	return use(ctx, locks, output)
+	if err = use(ctx, locks, output); err != nil {
+		return err
+	}
+	return output.Run.Verdict()
 }
 
 func (s proofRunSteps) withSession(ctx context.Context, env proof.Env, locks *proof.Locks, work string, builder lawbuild.Config) (output proofRunOutput, result error) {
@@ -78,9 +80,9 @@ func collectProofRunEvidence(ctx context.Context, env proof.Env, frozen *proof.F
 	if err != nil {
 		return proofRunOutput{}, err
 	}
-	record, files, err := proof.AssembleRun(frozen, evidence)
+	assembled, err := proof.AssembleRun(frozen, evidence)
 	if err != nil {
 		return proofRunOutput{}, err
 	}
-	return proofRunOutput{record: record, roots: frozen.Roots(), files: files}, nil
+	return proofRunOutput{AssembledRun: assembled, roots: frozen.Roots()}, nil
 }

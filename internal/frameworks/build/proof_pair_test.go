@@ -87,11 +87,16 @@ func TestCheckProofPair_AllowsOnlyTheWriterPair(t *testing.T) {
 	registry, err := embedding.EmbeddedRegistry()
 	require.NoError(t, err)
 	writer := registry.Writer()
-	require.NoError(t, CheckProofPair(densePair(writer.Document, writer.Query)))
-	for name, other := range otherPairs(t) {
-		t.Run(name, func(t *testing.T) {
-			require.Equal(t, "freeze", ProofFailureCode(CheckProofPair(other)))
-		})
+	pair, err := ProofWriterPair()
+	require.NoError(t, err)
+	require.Equal(t, densePair(writer.Document, writer.Query), pair)
+	for origin, code := range map[PairOrigin]string{SelectedPair: "freeze", StoredPair: "binding", ServicePair: "runtime"} {
+		require.NoError(t, CheckProofPair(pair, origin))
+		for name, other := range otherPairs(t) {
+			t.Run(name+" "+code, func(t *testing.T) {
+				require.Equal(t, code, ProofFailureCode(CheckProofPair(other, origin)))
+			})
+		}
 	}
 }
 
@@ -103,9 +108,12 @@ func TestProofDumpPair_ReturnsTheWriterPairInCanonicalForm(t *testing.T) {
 	canonical, err := exactjson.CanonicalJSON(writer)
 	require.NoError(t, err)
 	require.Equal(t, string(canonical), string(pair))
-	decoded, err := DecodeProofPair(writer)
+	decoded, err := DecodeProofPair(writer, StoredPair)
 	require.NoError(t, err)
 	require.Equal(t, steprecipe.Dense(), decoded)
+
+	_, err = DecodeProofPair([]byte("{}"), ServicePair)
+	require.Equal(t, "runtime", ProofFailureCode(err))
 
 	refused := map[string]string{
 		"empty": "", "null": "null", "no fields": "{}",
@@ -137,11 +145,7 @@ func TestDecodeProofBuild_RefusesAnotherPair(t *testing.T) {
 	require.True(t, exactjson.MatchesJSON(pair, steprecipe.Dense()))
 	for name, other := range others {
 		t.Run(name, func(t *testing.T) {
-			var build map[string]any
-			require.NoError(t, json.Unmarshal(raw, &build))
-			build["recipe"].(map[string]any)["parameters"].(map[string]any)["dense_recipe"] = other
-			changed, marshalErr := json.Marshal(build)
-			require.NoError(t, marshalErr)
+			changed := buildOnPair(t, raw, other)
 			_, _, decodeErr := decodeProofBuild(changed)
 			require.Equal(t, "freeze", ProofFailureCode(decodeErr))
 			activeErr := ValidateProofActiveRun("20990101", changed, nil, nil, nil, "", 0, pair)
@@ -208,4 +212,43 @@ func TestReadProofSignedBuild_RefusesInvalidRecords(t *testing.T) {
 			require.Empty(t, signed)
 		})
 	}
+}
+
+func TestReadProofSignedBuild_RefusesAnotherPair(t *testing.T) {
+	others := otherPairs(t)
+	base, _, _ := recordedRunFixture(t)
+	raw, err := os.ReadFile(filepath.Join(base, "build", "build.json"))
+	require.NoError(t, err)
+	identity, err := os.ReadFile(filepath.Join(base, "build", downstreamIdentityOutput))
+	require.NoError(t, err)
+	for name, other := range others {
+		t.Run(name, func(t *testing.T) {
+			signed, readErr := ReadProofSignedBuild(buildOnPair(t, raw, other), identity)
+			require.Equal(t, "freeze", ProofFailureCode(readErr))
+			require.Empty(t, signed)
+		})
+	}
+}
+
+func TestReadProofBuiltRun_RefusesAnotherPair(t *testing.T) {
+	others := otherPairs(t)
+	base, manifests, options := recordedRunFixture(t)
+	for name, other := range others {
+		t.Run(name, func(t *testing.T) {
+			require.NoError(t, os.WriteFile(filepath.Join(base, "build", "manifest.json"), buildOnPair(t, manifests["build"], other), 0o600))
+			run, err := ReadProofBuiltRun(t.Context(), base, "20990101", options)
+			require.Equal(t, "binding", ProofFailureCode(err))
+			require.Empty(t, run)
+		})
+	}
+}
+
+func buildOnPair(t *testing.T, raw []byte, pair retrieval.DenseRecipe) []byte {
+	t.Helper()
+	var stored map[string]any
+	require.NoError(t, json.Unmarshal(raw, &stored))
+	stored["recipe"].(map[string]any)["parameters"].(map[string]any)["dense_recipe"] = pair
+	changed, err := json.Marshal(stored)
+	require.NoError(t, err)
+	return changed
 }

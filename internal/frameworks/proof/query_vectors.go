@@ -81,7 +81,7 @@ func NewPinnedQueryCache(ctx context.Context, denseJSON []byte, source retrieval
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	dense, err := build.DecodeProofPair(denseJSON)
+	dense, err := build.DecodeProofPair(denseJSON, build.ServicePair)
 	if err != nil {
 		return nil, err
 	}

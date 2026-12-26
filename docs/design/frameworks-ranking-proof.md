@@ -193,15 +193,15 @@ change never excuses vector drift. Rebuild with the frozen `writer_pair`.
 Every dump in a proof, signed, recorded or rebuilt, uses the `writer_pair` of
 the compiled [registry](embedding-recipe-files.md#registry), today the
 reference. `freeze` refuses a run built with any other pair, listed or not, and
-even one in the same class, as an invalid selection (`freeze`). A restored row
-on another pair is `binding`. Record that pool's recipe 2 run again with the
-ordinary build under `writer_pair` before freezing, from the original trial's
-snapshot digest, so that only the pair changes and no pool is chosen from
-results. After the writer advances, a proof needs an active signed release of
-the new pair. Use one query endpoint, `CORPUS_QUERY_EMBEDDER_URL`, as in build.
-Require its complete report and hash to equal the pair's query. Never relabel
-vectors or override validation. Refuse a missing or different service and one
-that changes mid-run (`runtime`).
+even one in the same class, as an invalid selection (`freeze`). A restored or
+built row on another pair is `binding`. Record that pool's recipe 2 run again
+with the ordinary build under `writer_pair` before freezing, from the original
+trial's snapshot digest, so that only the pair changes and no pool is chosen
+from results. After the writer advances, a proof needs an active signed release
+of the new pair. Use one query endpoint, `CORPUS_QUERY_EMBEDDER_URL`, as in
+build. Require its complete report and hash to equal the pair's query. Never
+relabel vectors or override validation. Refuse a missing or different service
+and one that changes mid-run (`runtime`).
 
 [Evaluation](../../apps/corpus/internal/cli/frameworks_evaluate.go) creates a
 [query cache](../../internal/frameworks/evaluate/query_cache.go) per call.
@@ -219,6 +219,8 @@ returned nil.
 Write `run/vectors.jsonl` with release, case ID, recipe hash, token count and
 SHA-256 of little-endian float32 bytes for each used vector. Require matching
 hashes across uses of each key. Replay cannot establish historical query bytes.
+Without traces a run stays
+[unverified](frameworks-ranking-proof-failures.md#unverified-runs).
 
 Use [Go search](../../internal/frameworks/serve/search.go) on each recipe's own
 dump and [case scoring](../../internal/frameworks/evaluate/cases.go). Record

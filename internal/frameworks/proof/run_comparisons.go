@@ -57,6 +57,9 @@ func CompareReleases(f *Frozen, signed build.ProofComparedRelease, pools []Compa
 }
 
 func comparisonPairs(f *Frozen) ([]comparisonPair, error) {
+	if f == nil {
+		return nil, errNoFreeze
+	}
 	if !slices.Equal(f.Rules.Comparisons, []string{signedToTrial, trialInclusion, localBaselineToTrial}) {
 		return nil, fail(CodeBinding, errors.New("unsupported frozen comparison rules"))
 	}

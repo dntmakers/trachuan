@@ -21,12 +21,10 @@ type storedRun struct {
 func newStoredRun(t *testing.T) *storedRun {
 	t.Helper()
 	r := newRunFixture(t)
-	record, files, err := AssembleRun(r.frozen, r.evidence(t))
-	require.NoError(t, err)
-	return &storedRun{runFixture: r, record: record, files: files}
+	return storeRun(t, r)
 }
 
-func (s *storedRun) decode(t *testing.T) (RunEvidence, error) {
+func (s *storedRun) decode(t *testing.T) (RecordedRun, error) {
 	t.Helper()
 	raw, err := EncodeRecord(s.record)
 	require.NoError(t, err)
@@ -59,8 +57,9 @@ func (s *storedRun) gates(t *testing.T) []GateResult {
 func TestAssembleRun_BindsTheEvidence(t *testing.T) {
 	r := newRunFixture(t)
 	evidence := r.evidence(t)
-	record, files, err := AssembleRun(r.frozen, evidence)
+	assembled, err := AssembleRun(r.frozen, evidence)
 	require.NoError(t, err)
+	record, files := assembled.Record, assembled.Files
 	require.Equal(t, []string{"comparisons.jsonl", "outcomes.jsonl", "pools.jsonl", "retention.jsonl", "vectors.jsonl"}, slices.Sorted(maps.Keys(files)))
 	require.Equal(t, "run", record.Stage)
 	require.Len(t, record.Outputs, 5)
@@ -78,7 +77,8 @@ func TestAssembleRun_BindsTheEvidence(t *testing.T) {
 	require.NoError(t, err)
 	decoded, err := DecodeRunRecord(raw, r.frozen, r.pairs, files)
 	require.NoError(t, err)
-	require.Equal(t, evidence, decoded)
+	require.Equal(t, assembled.Run, decoded)
+	require.Equal(t, recordedRun(evidence), decoded)
 	for _, private := range []string{"private-", "invented"} {
 		require.NotContains(t, string(raw), private)
 		for name, member := range files {
@@ -94,11 +94,11 @@ func TestAssembleRun_RecordsAFailedGate(t *testing.T) {
 	r.engines["20990114"] = instead("private-free-a", "filtered", emptyResponse, nil)
 	evidence := r.evidence(t)
 	require.Len(t, failedGates(evidence), 4)
-	record, files, err := AssembleRun(r.frozen, evidence)
+	assembled, err := AssembleRun(r.frozen, evidence)
 	require.NoError(t, err)
-	decoded, err := (&storedRun{runFixture: r, record: record, files: files}).decode(t)
+	decoded, err := (&storedRun{runFixture: r, record: assembled.Record, files: assembled.Files}).decode(t)
 	require.NoError(t, err)
-	require.Equal(t, evidence, decoded)
+	require.Equal(t, recordedRun(evidence), decoded)
 }
 
 func TestAssembleRun_RefusesEvidenceThatDoesNotReadBack(t *testing.T) {
@@ -127,10 +127,9 @@ func TestAssembleRun_RefusesEvidenceThatDoesNotReadBack(t *testing.T) {
 			r := newRunFixture(t)
 			evidence := r.evidence(t)
 			tc.change(&evidence)
-			record, files, err := AssembleRun(r.frozen, evidence)
+			assembled, err := AssembleRun(r.frozen, evidence)
 			require.Equal(t, tc.code, Code(err))
-			require.Zero(t, record)
-			require.Nil(t, files)
+			require.Zero(t, assembled)
 		})
 	}
 }
@@ -181,7 +180,7 @@ func TestDecodeRunRecord_RefusesAnotherRun(t *testing.T) {
 			s.frozen.Pools[0].Baseline.Mode = "other"
 		}, CodeInputChanged},
 		"missing pair": {func(_ *testing.T, s *storedRun) { s.pairs = s.pairs[:1] }, CodeInternal},
-		"flipped parity": {func(t *testing.T, s *storedRun) {
+		"parity without a reason": {func(t *testing.T, s *storedRun) {
 			gates := s.gates(t)
 			i := slices.IndexFunc(gates, func(g GateResult) bool { return g.Gate == parityGate })
 			gates[i].Pass = false

@@ -9,7 +9,10 @@ import (
 	"danny.vn/trachuan/internal/frameworks/build"
 )
 
-var freezeFields = []string{"baseline", "fixtures", "holdout", "pools", "recipes", "rules", "runtime"}
+var (
+	freezeFields = []string{"baseline", "fixtures", "holdout", "pools", "recipes", "rules", "runtime"}
+	errNoFreeze  = codedSentinel{message: "freeze unavailable", code: CodeInternal}
+)
 
 type VerifyOptions struct {
 	SnapshotOnly bool

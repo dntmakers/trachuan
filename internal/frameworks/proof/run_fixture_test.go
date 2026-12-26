@@ -25,6 +25,7 @@ type runFixture struct {
 	pools   map[string]PoolSnapshot
 	scores  map[string]retentionEngine
 	parity  map[string]GateResult
+	lookups map[string][]string
 }
 
 func newRunFixture(t *testing.T, changes ...func(*matrixFixture)) *runFixture {
@@ -57,7 +58,7 @@ func newRunFixture(t *testing.T, changes ...func(*matrixFixture)) *runFixture {
 	f.Evidence = map[string]FrozenEvidence{activeRel: original(activeRel, "signed"), twoRel: original(twoRel, "two")}
 	cache, err := NewPinnedQueryCache(t.Context(), denseBytes(t), validVectorSource())
 	require.NoError(t, err)
-	r := &runFixture{frozen: f, cache: cache, fail: map[string]error{}, engines: map[string]retentionEngine{}, pools: map[string]PoolSnapshot{}, scores: map[string]retentionEngine{}, parity: map[string]GateResult{}}
+	r := &runFixture{frozen: f, cache: cache, fail: map[string]error{}, engines: map[string]retentionEngine{}, pools: map[string]PoolSnapshot{}, scores: map[string]retentionEngine{}, parity: map[string]GateResult{}, lookups: map[string][]string{}}
 	for i, pool := range f.Pools {
 		r.pairs = append(r.pairs, BuiltPair{Pool: pool.Name,
 			Baseline: BuiltRelease{Role: RoleBaseline, Pool: pool.Name, Run: runBuilt(t, f, pool.Baseline.Rel, in.pools[i].Baseline, nil)},
@@ -83,6 +84,10 @@ func runBuilt(t *testing.T, f *Frozen, rel string, compared build.ProofComparedR
 	for _, step := range []string{"parse", "relate", "chunk", "embed", "build", "evaluate"} {
 		run.Manifests[step] = []byte(step + " " + rel)
 	}
+	run.Public.Scores = runObservations()
+	if run.Entitled != nil {
+		run.Entitled.Scores = runObservations()
+	}
 	artifact := func(raw []byte) build.ProofArtifact {
 		member := memberOf(raw)
 		return build.ProofArtifact{Size: member.Size, SHA256: member.SHA256}
@@ -95,6 +100,14 @@ func runBuilt(t *testing.T, f *Frozen, rel string, compared build.ProofComparedR
 		run.Artifacts[builtSidecar] = artifact(sidecar)
 	}
 	return run
+}
+
+func runObservations() []build.CalibrationObservation {
+	answer, abstain := .8, .2
+	return []build.CalibrationObservation{
+		{CaseID: "free-a", Lookup: true}, {CaseID: "free-b", Cosine: &answer},
+		{CaseID: "negative-a", Negative: true, Cosine: &abstain}, {CaseID: "negative-b", Negative: true, Cosine: &abstain},
+	}
 }
 
 func (r *runFixture) call(name string) error {
@@ -117,7 +130,7 @@ func (r *runFixture) collector(t *testing.T) runCollector {
 			}
 			replay := ReleaseReplay{Release: release, Vectors: NewVectorLog(rel), Scored: outcomeScores(t, release, engineOf(r.scores, rel, answered))}
 			for _, item := range release.Cases {
-				if scoredCase(item) && item.ID != "free-a" {
+				if scoredCase(item) && item.ID != "free-a" && !slices.Contains(r.lookups[rel], item.ID) {
 					_, err := r.cache.Embed(replay.Vectors.Case(ctx, item), item.Question)
 					require.NoError(t, err)
 				} else if scoredCase(item) {

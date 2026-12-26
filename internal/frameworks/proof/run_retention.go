@@ -26,7 +26,7 @@ func CollectRetention(ctx context.Context, e evaluate.Searcher, in RetentionInpu
 	}
 	results, err := evaluate.ProofRetention(ctx, e, in.Cases, in.Scored, mixed)
 	if err != nil {
-		return nil, retentionFailure(err)
+		return nil, retentionFailure(ctx, err)
 	}
 	return retentionRows(in.Release, results), nil
 }
@@ -38,7 +38,7 @@ func (in RetentionInput) expectedRows() ([]RetentionRow, error) {
 	}
 	results, err := evaluate.RetentionRoster(in.Cases, in.Scored, mixed)
 	if err != nil {
-		return nil, retentionFailure(err)
+		return nil, fail(CodeEvidence, err)
 	}
 	return retentionRows(in.Release, results), nil
 }
@@ -66,11 +66,11 @@ func (in RetentionInput) mixedCallers() ([]string, error) {
 	return mixed, nil
 }
 
-func retentionFailure(err error) error {
+func retentionFailure(ctx context.Context, err error) error {
 	if errors.Is(err, evaluate.ErrRetentionRoster) {
 		return fail(CodeEvidence, err)
 	}
-	return err
+	return restoredFailure(ctx, err)
 }
 
 func retentionRows(release string, results []evaluate.RetentionResult) []RetentionRow {

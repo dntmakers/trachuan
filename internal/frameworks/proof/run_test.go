@@ -4,6 +4,7 @@ package proof
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"danny.vn/trachuan/internal/frameworks/build"
@@ -106,10 +107,12 @@ func TestCollect_KeepsAFailedComparison(t *testing.T) {
 			return runScores(t, ReplayRelease{Binding: ReleaseBinding{Rel: rel}, Cases: cases, Controls: outcomeControls()}, lost)
 		}
 	})
-	r.scores["20990114"], r.engines["20990114"] = lost, lost
+	r.scores["20990114"], r.engines["20990114"], r.parity["two"] = lost, lost, failedParity
 	got := failedGates(r.evidence(t))
-	require.NotEmpty(t, got)
-	for _, gate := range got {
+	require.Contains(t, got, failedParity)
+	compared := slices.DeleteFunc(got, func(g GateResult) bool { return g == failedParity })
+	require.NotEmpty(t, compared)
+	for _, gate := range compared {
 		require.Equal(t, "comparisons", gate.Gate)
 		require.Contains(t, gate.Key, "20990114")
 		require.NotEmpty(t, gate.Reason)
@@ -135,7 +138,8 @@ func TestCollect_RefusesIncompleteRuns(t *testing.T) {
 		"parity without a reason": {func(r *runFixture) {
 			r.parity["two"] = GateResult{Gate: "free_only_parity", Key: "two"}
 		}, CodeEvidence, len(runCalls)},
-		"unscored baseline report": {func(r *runFixture) { r.pairs[0].Trial.Run.Sidecar = []byte("{}") }, CodeEvidence, len(runCalls)},
+		"unscored baseline report": {func(r *runFixture) { r.pairs[0].Baseline.Run.ReportRaw = []byte("{}") }, CodeEvidence, len(runCalls)},
+		"unscored trial sidecar":   {func(r *runFixture) { r.pairs[0].Trial.Run.Sidecar = []byte("{}") }, CodeEvidence, len(runCalls)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRunFixture(t)

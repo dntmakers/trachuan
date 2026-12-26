@@ -42,62 +42,75 @@ type RunPairPin struct {
 	Trial    RunReleasePin `json:"trial"`
 }
 
-func AssembleRun(f *Frozen, evidence RunEvidence) (Record, map[string][]byte, error) {
+type AssembledRun struct {
+	Record Record
+	Files  map[string][]byte
+	Run    RecordedRun
+}
+
+func AssembleRun(f *Frozen, evidence RunEvidence) (AssembledRun, error) {
+	if f == nil {
+		return AssembledRun{}, errNoFreeze
+	}
 	files, err := encodeRunFiles(evidence)
 	if err != nil {
-		return Record{}, nil, err
+		return AssembledRun{}, err
 	}
 	record, err := newRunRecord(f, evidence.Pairs, evidence.Gates, files)
 	if err != nil {
-		return Record{}, nil, err
+		return AssembledRun{}, err
 	}
 	raw, err := EncodeRecord(record)
 	if err != nil {
-		return Record{}, nil, err
+		return AssembledRun{}, err
 	}
-	if _, err = DecodeRunRecord(raw, f, evidence.Pairs, files); err != nil {
-		return Record{}, nil, err
+	run, err := DecodeRunRecord(raw, f, evidence.Pairs, files)
+	if err != nil {
+		return AssembledRun{}, err
 	}
-	return record, files, nil
+	return AssembledRun{Record: record, Files: files, Run: run}, nil
 }
 
-func DecodeRunRecord(raw []byte, f *Frozen, pairs []BuiltPair, files map[string][]byte) (RunEvidence, error) {
+func DecodeRunRecord(raw []byte, f *Frozen, pairs []BuiltPair, files map[string][]byte) (RecordedRun, error) {
+	if f == nil {
+		return RecordedRun{}, errNoFreeze
+	}
 	record, err := DecodeRecord(raw, f.ID, "run", runFields, func(map[string]json.RawMessage) (Roots, error) { return f.Roots(), nil })
 	if err != nil {
-		return RunEvidence{}, err
+		return RecordedRun{}, err
 	}
 	if err = checkRunPairs(f, pairs); err != nil {
-		return RunEvidence{}, err
+		return RecordedRun{}, err
 	}
 	if !slices.Equal(slices.Sorted(maps.Keys(files)), runFiles) || !maps.Equal(record.Outputs, runOutputs(f.ID, files)) {
-		return RunEvidence{}, fail(CodeInputChanged, errors.New("run members differ from the manifest"))
+		return RecordedRun{}, fail(CodeInputChanged, errors.New("run members differ from the manifest"))
 	}
 	evidence, replays, err := decodeRunFiles(f, pairs, files)
 	if err != nil {
-		return RunEvidence{}, err
+		return RecordedRun{}, err
 	}
 	parity, err := recordedParity(record.Fields["gates"])
 	if err != nil {
-		return RunEvidence{}, err
+		return RecordedRun{}, err
 	}
 	if evidence.Gates, err = runGates(f, replays, evidence, parity); err != nil {
-		return RunEvidence{}, err
+		return RecordedRun{}, err
 	}
 	if !exactjson.MatchesJSON(record.Fields["gates"], evidence.Gates) {
-		return RunEvidence{}, errGateEvidence
+		return RecordedRun{}, errGateEvidence
 	}
 	expected, err := newRunRecord(f, pairs, evidence.Gates, files)
 	if err != nil {
-		return RunEvidence{}, err
+		return RecordedRun{}, err
 	}
 	encoded, err := EncodeRecord(expected)
 	if err != nil {
-		return RunEvidence{}, err
+		return RecordedRun{}, err
 	}
 	if !bytes.Equal(encoded, raw) {
-		return RunEvidence{}, fail(CodeInputChanged, errors.New("run manifest differs from the sealed releases"))
+		return RecordedRun{}, fail(CodeInputChanged, errors.New("run manifest differs from the sealed releases"))
 	}
-	return evidence, nil
+	return recordedRun(evidence), nil
 }
 
 func checkRunPairs(f *Frozen, pairs []BuiltPair) error {

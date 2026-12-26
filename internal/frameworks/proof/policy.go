@@ -15,7 +15,6 @@ import (
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/ocr"
 	"danny.vn/trachuan/internal/frameworks/parse"
-	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/releaseverify"
 	"danny.vn/trachuan/internal/retrieval"
 )
@@ -153,7 +152,10 @@ func (e Env) executable() (string, error) {
 }
 
 func (e Env) dense() (json.RawMessage, error) {
-	recipe := steprecipe.Dense()
+	recipe, err := build.ProofWriterPair()
+	if err != nil {
+		return nil, err
+	}
 	if e.denseFn != nil {
 		recipe = e.denseFn()
 	}

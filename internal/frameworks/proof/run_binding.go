@@ -30,9 +30,9 @@ func CheckRestoredRelease(ctx context.Context, conn *pgx.Conn, table parse.Table
 		return restoredFailure(ctx, err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	row, err := releaserow.Read(ctx, tx, table, releaserow.Evaluation)
+	row, err := readStoredRelease(ctx, tx, table, releaserow.Evaluation)
 	if err != nil {
-		return restoredMismatch(ctx, tx, err)
+		return err
 	}
 	if difference := restoredDifference(row, want); difference != "" {
 		return fail(CodeBinding, errors.New("restored release differs from its binding: "+difference))
@@ -60,9 +60,6 @@ func CheckRestoredRelease(ctx context.Context, conn *pgx.Conn, table parse.Table
 func restoredDifference(row *releaserow.Row, want ReleaseBinding) string {
 	if row.Rel != want.Rel {
 		return "release"
-	}
-	if build.CheckProofPair(row.Index.Dense) != nil {
-		return "embedding pair"
 	}
 	if row.Index.Retrieval.Version != want.Recipe || !exactjson.EqualJSON(row.Retrieval, want.RetrievalRecipe) {
 		return "retrieval recipe"

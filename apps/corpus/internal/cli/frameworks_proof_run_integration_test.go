@@ -35,10 +35,10 @@ func TestCollectProofRun_PublishesOneCompleteRun(t *testing.T) {
 	var gates []proof.GateResult
 	err := collectProofRun(t.Context(), f.env, steps, func(ctx context.Context, locks *proof.Locks, output proofRunOutput) error {
 		require.Empty(t, f.databases(t))
-		require.NoError(t, json.Unmarshal(output.record.Fields["gates"], &gates))
-		return proof.Publish(ctx, locks, output.record, output.roots, output.files)
+		require.NoError(t, json.Unmarshal(output.Record.Fields["gates"], &gates))
+		return proof.Publish(ctx, locks, output.Record, output.roots, output.Files)
 	})
-	require.NoError(t, err, "%q", pairCauses(err))
+	require.Equal(t, proof.CodeEvidence, proof.Code(err), "%q", pairCauses(err))
 
 	keys := []string{}
 	for _, gate := range gates {

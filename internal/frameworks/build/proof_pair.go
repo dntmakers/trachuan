@@ -11,45 +11,65 @@ import (
 	"danny.vn/trachuan/internal/retrieval"
 )
 
+type PairOrigin string
+
+const (
+	SelectedPair PairOrigin = "freeze"
+	StoredPair   PairOrigin = "binding"
+	ServicePair  PairOrigin = "runtime"
+)
+
 func ProofDumpPair(dense json.RawMessage) (json.RawMessage, error) {
-	if _, err := DecodeProofPair(dense); err != nil {
+	return canonicalPair(dense, SelectedPair)
+}
+
+func canonicalPair(dense json.RawMessage, origin PairOrigin) (json.RawMessage, error) {
+	if _, err := DecodeProofPair(dense, origin); err != nil {
 		return nil, err
 	}
 	canonical, err := exactjson.CanonicalJSON(dense)
 	if err != nil {
-		return nil, proofFailure("freeze", err)
+		return nil, proofFailure(string(origin), err)
 	}
 	return canonical, nil
 }
 
-func DecodeProofPair(raw []byte) (retrieval.DenseRecipe, error) {
+func DecodeProofPair(raw []byte, origin PairOrigin) (retrieval.DenseRecipe, error) {
 	dense, err := retrieval.DecodeDenseRecipe(raw)
 	if err != nil {
-		return retrieval.DenseRecipe{}, proofFailure("freeze", err)
+		return retrieval.DenseRecipe{}, proofFailure(string(origin), err)
 	}
-	if err = CheckProofPair(dense); err != nil {
+	if err = CheckProofPair(dense, origin); err != nil {
 		return retrieval.DenseRecipe{}, err
 	}
 	return dense, nil
 }
 
-func CheckProofPair(dense retrieval.DenseRecipe) error {
+func ProofWriterPair() (retrieval.DenseRecipe, error) {
 	registry, err := embedding.EmbeddedRegistry()
 	if err != nil {
-		return proofFailure("internal", err)
+		return retrieval.DenseRecipe{}, proofFailure("internal", err)
 	}
 	writer := registry.Writer()
-	if dense != (retrieval.DenseRecipe{
+	return retrieval.DenseRecipe{
 		Version: 1, Model: writer.Document.Model, Dimensions: writer.Document.Dimensions,
 		Document: writer.Document, DocumentHash: writer.Hashes().Document,
 		Query: writer.Query, QueryHash: writer.Hashes().Query,
-	}) {
-		return proofFailure("freeze", errors.New("proof dump uses another embedding pair"))
+	}, nil
+}
+
+func CheckProofPair(dense retrieval.DenseRecipe, origin PairOrigin) error {
+	writer, err := ProofWriterPair()
+	if err != nil {
+		return err
+	}
+	if dense != writer {
+		return proofFailure(string(origin), errors.New("another embedding pair than the writer"))
 	}
 	return nil
 }
 
-func recordedPair(raw []byte) (json.RawMessage, error) {
+func recordedPair(raw []byte, origin PairOrigin) (json.RawMessage, error) {
 	var manifest struct {
 		Recipe struct {
 			Parameters map[string]json.RawMessage `json:"parameters"`
@@ -62,5 +82,5 @@ func recordedPair(raw []byte) (json.RawMessage, error) {
 	if !ok {
 		return nil, proofFailure("binding", errors.New("recorded build recipe names no dense recipe"))
 	}
-	return ProofDumpPair(dense)
+	return canonicalPair(dense, origin)
 }
