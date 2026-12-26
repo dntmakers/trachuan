@@ -41,7 +41,8 @@ floors has zero floors, the strictest setting.
 A label line is a line of a recommendation that:
 
 - is a prose line, not a known label or a list item;
-- is alone in its BBox block, at the label height and left edge;
+- is alone in its BBox block, at the label height and left edge; when a line
+  joins parts of several blocks, each of those blocks holds only that line;
 - ends in a colon;
 - meets both floors.
 
@@ -75,8 +76,9 @@ fields, so it has no label lines.
 
 Fail with `misplaced benchmark field label` when the whole text of a prose line
 equals a known label but the line does not own a field. Apply this in every
-node, outside list items and the blocks that hold their text. Literals and
-tables may contain such text. No bound edition needs an exception.
+node. The only prose exempt is a list item's own lines: the item and the lines
+after it in the blocks that hold its text. Literals and tables may contain such
+text. No bound edition needs an exception.
 
 ## What the build cannot see
 
@@ -84,8 +86,9 @@ The build has no font data. It cannot flag a label that lacks its final colon,
 shares a block with other text, lies off the label edge, or sits closer to its
 neighbors than every known label. Cover these at binding with private font
 evidence. All known labels use one bold font in every bound edition. List every
-line set wholly in that font that is not a known label or heading, whatever its
-shape, and review it with the label lines.
+line set wholly in that font, whatever its shape, and review it with the label
+lines. Leave out known labels and headings. List the header rows of the Controls
+table apart: they hold only the fixed header words that the parser requires.
 
 ## Review
 

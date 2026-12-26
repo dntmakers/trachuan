@@ -219,3 +219,7 @@ func cisAWSComputeBoxEdges(t *testing.T) {
 		}
 	}
 }
+
+func TestCISBenchmark_AWSComputeLabelLines(t *testing.T) {
+	cisTestLabelLines(t, cisAWSCompute201(), cisLabelLines{10.379999999999995, 9.779999999999973, "a9b543b87245abf2497201e997835ba3bc900e9052925ed3fc0b25d00d724a75"})
+}

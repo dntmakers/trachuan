@@ -77,6 +77,7 @@ func cisAzureAIML100() cisProfile {
 			}},
 		},
 		text: cisText{
+			labelLines:  cisLabelLines{10.375999999999976, 9.899999999999977, "6a944427ac86d8dbfd145d24824b4f69eaa83e03b2c70861bc0cf950622dbf24"},
 			proseHeight: cisBand{13.379999999999939, 13.38000000000011},
 			codeHeight:  cisBand{9.188999999999965, 9.189000000000078},
 			baseline:    2.6999999999999886,

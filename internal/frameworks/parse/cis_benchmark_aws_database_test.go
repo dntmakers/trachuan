@@ -53,7 +53,7 @@ func TestCISBenchmark_AWSDatabaseProfile(t *testing.T) {
 	if cisAWSDatabase211SHA != sha {
 		t.Error("wrong source digest")
 	}
-	if p.pins() != (cisPins{fieldPresence: true, headerBands: true, historyLimit: true}) || !p.titleTokens {
+	if p.pins() != (cisPins{fieldPresence: true, headerBands: true, historyLimit: true, labelLines: true}) || !p.titleTokens {
 		t.Error("wrong pins or title-token setting")
 	}
 	f := p.text

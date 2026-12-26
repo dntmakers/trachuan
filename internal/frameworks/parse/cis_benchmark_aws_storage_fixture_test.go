@@ -182,6 +182,7 @@ func cisAWSStorageFixture(masks [6]uint32) (PDFInputs, cisProfile) {
 		in.BBox = append(in.BBox, s.page)
 	}
 	p.gridSHA = cisTestGridHash(grid)
+	p.text.labelLines = cisLabelLines{}
 	p.text.fieldSHA = cisTestFieldHash(append([]uint32{0, 0}, masks[:]...)...)
 	return in, p
 }
