@@ -184,6 +184,10 @@ postings (`chunk`); every stored float32 vector bit (`vector`), under the
 [pool rules](frameworks-ranking-proof-cases.md#pool-comparison). A runtime
 change never excuses vector drift. Rebuild with the frozen `writer_pair`.
 
+Freeze only after [text blocks](frameworks-text-blocks.md#order) are merged and
+the recorded runs are made again. No verdict from an earlier parse recipe or
+schema carries over. Read a schema 2 row as one with null blocks.
+
 Every dump in a proof, signed, recorded or rebuilt, uses the `writer_pair` of
 the compiled [registry](embedding-recipe-files.md#registry), today the
 reference. `freeze` refuses a run built with any other pair, listed or not, and
@@ -260,10 +264,10 @@ gain from cancelling a loss.
 
 Require both paired gates per set, both positive modes and no filter loss on the
 candidate. Fail `paired_rank`, `paired_abstention` or `filter`. Run
-[retention](../../internal/frameworks/evaluate/invariant_four.go) with the
-actual grants on each unmutated candidate. Record target, mode, caller and rank
-in `run/retention.jsonl`. Require the full invariant roster and fail errors or
-lost free hits (`retention`).
+[retention](../../internal/frameworks/evaluate/retention.go) with the actual
+grants on each unmutated candidate. Record target, mode, caller and rank in
+`run/retention.jsonl`. Require the full invariant roster and fail errors or lost
+free hits (`retention`).
 
 ## Aggregate verdict
 

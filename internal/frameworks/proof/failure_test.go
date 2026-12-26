@@ -20,7 +20,7 @@ func codeRanks() [][]string {
 		{CodeCancelled},
 		{CodeUnsafePath},
 		{CodeUsage, CodeLocked, CodeInputChanged, CodeRuntime, CodeRestore, CodeIO, CodeFreeze, CodeEvidence},
-		{CodeMembership, CodeControl, CodeChunk, CodeVector, CodeReplayMismatch, CodeFreeOnlyParity},
+		{CodeMembership, CodeControl, CodeChunk, CodeVector, CodeReplayMismatch, CodeFreeOnlyParity, CodePairedRank, CodePairedAbstention, CodeFilter, CodeRetention},
 		{CodeBuild},
 		{CodeInternal},
 		{""},
@@ -78,7 +78,7 @@ func codedCause(code string) error {
 
 func TestCode_EveryOrderedPairFollowsTheRule(t *testing.T) {
 	all := slices.Concat(codeRanks()...)
-	require.Len(t, all, 21)
+	require.Len(t, all, 25)
 	for _, first := range all {
 		for _, second := range all {
 			joined := errors.Join(codedCause(first), codedCause(second))
@@ -158,6 +158,7 @@ func TestWithCode_AllowsOnlyKnownCodes(t *testing.T) {
 	for _, code := range []string{
 		CodeUsage, CodeUnsafePath, CodeLocked, CodeInputChanged, CodeBinding, CodeRuntime, CodeRestore, CodeCleanup, CodeIO, CodeCancelled, CodeFreeze,
 		CodeBuild, CodeEvidence, CodeMembership, CodeControl, CodeChunk, CodeVector, CodeReplayMismatch, CodeFreeOnlyParity, CodeInternal,
+		CodePairedRank, CodePairedAbstention, CodeFilter, CodeRetention,
 	} {
 		err := WithCode(code, cause)
 		require.Equal(t, code, Code(err), code)

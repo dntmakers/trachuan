@@ -38,5 +38,8 @@ func decodeBuildRecipe(raw []byte) (buildRecipeWire, steprecipe.Index, error) {
 	if recipe.Name != "build" || recipe.Version != index.Retrieval.Version {
 		return buildRecipeWire{}, steprecipe.Index{}, fmt.Errorf("invalid build recipe version")
 	}
+	if recipe.Parameters.QueryRecipeHash != index.Dense.QueryHash {
+		return buildRecipeWire{}, steprecipe.Index{}, fmt.Errorf("build recipe names another query recipe")
+	}
 	return recipe, index, nil
 }

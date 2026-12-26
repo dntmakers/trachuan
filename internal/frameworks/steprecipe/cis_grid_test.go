@@ -24,8 +24,8 @@ func TestCISGrid_RejectsStaleParserRevision(t *testing.T) {
 			table := parse.Default()
 			entry := table[id]
 			switch entry.Revision {
-			case "3":
-				entry.Revision = "2"
+			case "4":
+				entry.Revision = "3"
 			case "1":
 				entry.Revision = "99"
 			default:
@@ -50,7 +50,7 @@ func TestCISGrid_SealedRecipes(t *testing.T) {
 		{"cisbenchazuredatabase-v2-0-1-pdf", "1", nil},
 		{"cisbenchazurefoundations-v7-0-0-pdf", "2", []string{"1"}},
 		{"cisbenchazurestorage-v2-0-1-pdf", "1", nil},
-		{"cisbenchgcpfoundation-v5-0-1-pdf", "3", []string{"1", "2"}},
+		{"cisbenchgcpfoundation-v5-0-1-pdf", "4", []string{"1", "2", "3"}},
 		{"cisbenchocifoundations-v3-1-2-pdf", "2", []string{"1"}},
 	} {
 		t.Run(tc.id, func(t *testing.T) {

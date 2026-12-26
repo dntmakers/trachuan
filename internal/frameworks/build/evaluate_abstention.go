@@ -11,6 +11,20 @@ import (
 
 const pairedAbstentionOutput = "paired-abstention.json"
 
+const (
+	ChangedQuestionReason = "Shared case question changed."
+	duplicateCaseReason   = "Duplicate current case."
+	invalidOutcomeReason  = "Missing or invalid paired outcome."
+	missingClassReason    = "Missing paired class."
+	declinedReason        = "Open balanced accuracy declined."
+)
+
+func PairedSetReasons() []string {
+	return []string{duplicateCaseReason, invalidOutcomeReason, missingClassReason, declinedReason}
+}
+
+func PairedSetFailure(set, reason string) string { return set + " paired abstention: " + reason }
+
 type pairedEvidence struct {
 	Version int                      `json:"version"`
 	Pass    bool                     `json:"pass"`
@@ -47,16 +61,19 @@ func pairedAbstention(frozen *snapshotParseInputs, prev previousReport, r Evalua
 		result.Reason = "Missing previous report or case file digest."
 		return result
 	}
-	var same map[string]bool
 	raw, err := frozen.boundPreviousGolden(r.CaseFileSHA256, prev.CaseFileSHA256)
 	if err != nil || prev.CaseFileSHA256 != r.CaseFileSHA256 && raw == nil {
 		result.Reason = "Missing, unexpected or mismatched previous golden CSV."
 		return result
 	}
 	if raw != nil {
-		same = matchingQuestions(raw, cases, prev.Cases)
-		if same == nil {
+		changed, complete := changedQuestion(raw, cases, prev.Cases)
+		if !complete {
 			result.Reason = "Incomplete frozen question evidence."
+			return result
+		}
+		if changed {
+			result.Reason = ChangedQuestionReason
 			return result
 		}
 	}
@@ -68,25 +85,25 @@ func pairedAbstention(frozen *snapshotParseInputs, prev previousReport, r Evalua
 	slices.SortFunc(rows, func(a, b CaseResult) int { return strings.Compare(a.ID, b.ID) })
 	result.Pass = true
 	for _, set := range []string{"public", "licensed"} {
-		comparison := compareAbstention(old, rows, same, set)
+		comparison := compareAbstention(old, rows, set)
 		result.Sets[set] = comparison
 		if !comparison.Pass {
 			result.Pass = false
 			if result.Reason == "" {
-				result.Reason = set + " paired abstention: " + comparison.Reason
+				result.Reason = PairedSetFailure(set, comparison.Reason)
 			}
 		}
 	}
 	return result
 }
 
-func matchingQuestions(raw []byte, cases []GoldenCase, prev []CaseResult) map[string]bool {
+func goldenQuestions(raw []byte) map[string]string {
 	reader := csv.NewReader(bytes.NewReader(raw))
 	columns, err := goldenColumns(reader)
 	if err != nil {
 		return nil
 	}
-	old := map[string]string{}
+	questions := map[string]string{}
 	for {
 		row, err := reader.Read()
 		if errors.Is(err, io.EOF) {
@@ -96,36 +113,41 @@ func matchingQuestions(raw []byte, cases []GoldenCase, prev []CaseResult) map[st
 			return nil
 		}
 		id, q := row[columns["id"]], row[columns["question"]]
-		if id == "" || q == "" || old[id] != "" {
+		if id == "" || q == "" || questions[id] != "" {
 			return nil
 		}
-		old[id] = q
+		questions[id] = q
 	}
-	for _, c := range prev {
-		if old[c.ID] == "" {
-			return nil
-		}
-	}
-	same := map[string]bool{}
-	for _, c := range cases {
-		if c.Question == "" {
-			return nil
-		}
-		same[c.ID] = old[c.ID] == c.Question
-	}
-	return same
+	return questions
 }
 
-func compareAbstention(old map[string]CaseResult, rows []CaseResult, same map[string]bool, set string) abstentionSet {
+func changedQuestion(raw []byte, cases []GoldenCase, prev []CaseResult) (changed, complete bool) {
+	old := goldenQuestions(raw)
+	for _, c := range prev {
+		if old[c.ID] == "" {
+			return false, false
+		}
+	}
+	for _, c := range cases {
+		if c.Question == "" {
+			return false, false
+		}
+		question, shared := old[c.ID]
+		changed = changed || shared && question != c.Question
+	}
+	return changed, old != nil
+}
+
+func compareAbstention(old map[string]CaseResult, rows []CaseResult, set string) abstentionSet {
 	out := abstentionSet{Flips: []abstentionFlip{}}
 	var previous, current openCounts
 	for i, c := range rows {
 		if i > 0 && rows[i-1].ID == c.ID {
-			out.Reason = "Duplicate current case."
+			out.Reason = duplicateCaseReason
 			return out
 		}
 		p, ok := old[c.ID]
-		if !ok || !caseSetMember(c, set) || !caseSetMember(p, set) || c.Negative != p.Negative || c.Target != p.Target || same != nil && !same[c.ID] {
+		if !ok || !caseSetMember(c, set) || !caseSetMember(p, set) || c.Negative != p.Negative || c.Target != p.Target {
 			continue
 		}
 		class := "positive"
@@ -140,7 +162,7 @@ func compareAbstention(old map[string]CaseResult, rows []CaseResult, same map[st
 		for _, mode := range modes {
 			a, b := p.CaseSets[set][mode], c.CaseSets[set][mode]
 			if !validAbstention(a) || !validAbstention(b) {
-				out.Reason = "Missing or invalid paired outcome."
+				out.Reason = invalidOutcomeReason
 				continue
 			}
 			if a.Abstention != b.Abstention {
@@ -156,14 +178,14 @@ func compareAbstention(old map[string]CaseResult, rows []CaseResult, same map[st
 		return out
 	}
 	if out.Negatives == 0 || out.Positives == 0 {
-		out.Reason = "Missing paired class."
+		out.Reason = missingClassReason
 		return out
 	}
 	out.Previous = previous.rates(out.Positives, out.Negatives)
 	out.Current = current.rates(out.Positives, out.Negatives)
 	out.Pass = (current.answers-previous.answers)*int64(out.Negatives)+(current.abstentions-previous.abstentions)*int64(out.Positives) >= 0
 	if !out.Pass {
-		out.Reason = "Open balanced accuracy declined."
+		out.Reason = declinedReason
 	}
 	return out
 }

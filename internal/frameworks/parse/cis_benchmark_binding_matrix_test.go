@@ -76,8 +76,8 @@ func TestCISBenchmark_CurrentBindingOnly(t *testing.T) {
 			if spec.revision == "1" {
 				stale = "99"
 			}
-			if spec.revision == "3" {
-				stale = "2"
+			if spec.revision == "4" {
+				stale = "3"
 			}
 			for name, mutate := range map[string]func(*PDFParser){
 				"revision":         func(p *PDFParser) { p.Revision = stale },
