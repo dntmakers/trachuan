@@ -110,7 +110,17 @@ func TestCollectRetention_OneLicensedCodeNeedsOnlyFull(t *testing.T) {
 func TestCollectRetention_ReturnsNoRowsOnError(t *testing.T) {
 	unavailable := retentionEngine(func(string, string, string) (serve.Response, error) { return serve.Response{}, serve.ErrUnavailable })
 	rows, err := CollectRetention(t.Context(), unavailable, retentionInput("20990112", "fw-b", "fw-c"))
-	require.Equal(t, serve.ErrUnavailable, err)
+	require.ErrorIs(t, err, serve.ErrUnavailable)
+	require.Equal(t, CodeRestore, Code(err))
+	require.Nil(t, rows)
+	ctx, cancel := context.WithCancel(t.Context())
+	stopped := retentionEngine(func(string, string, string) (serve.Response, error) {
+		cancel()
+		return serve.Response{}, serve.ErrUnavailable
+	})
+	rows, err = CollectRetention(ctx, stopped, retentionInput("20990112", "fw-b", "fw-c"))
+	require.ErrorIs(t, err, serve.ErrUnavailable)
+	require.Equal(t, CodeCancelled, Code(err))
 	require.Nil(t, rows)
 	for _, tc := range retentionInputEdits() {
 		t.Run(tc.name, func(t *testing.T) {

@@ -10,8 +10,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/exactjson"
 	"danny.vn/trachuan/internal/frameworks/downstream"
 	"danny.vn/trachuan/internal/frameworks/parse"
@@ -38,37 +40,117 @@ func recordedRunFixture(t *testing.T) (string, map[string][]byte, RunOptions) {
 	return base, manifests, RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}}
 }
 
-func TestProofDumpPair_AllowsOnlyTheCompiledPair(t *testing.T) {
-	compiled, err := json.MarshalIndent(steprecipe.Dense(), "", " ")
+func densePair(document, query embedding.Recipe) retrieval.DenseRecipe {
+	return retrieval.DenseRecipe{
+		Version: 1, Model: document.Model, Dimensions: document.Dimensions,
+		Document: document, DocumentHash: document.Hash(), Query: query, QueryHash: query.Hash(),
+	}
+}
+
+func reportFile(t *testing.T, name string) embedding.Recipe {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "embedding", "recipes", name))
 	require.NoError(t, err)
-	pair, err := ProofDumpPair(compiled)
+	var report embedding.Recipe
+	require.NoError(t, json.Unmarshal(raw, &report))
+	return report
+}
+
+func otherPairs(t *testing.T) map[string]retrieval.DenseRecipe {
+	t.Helper()
+	registry, err := embedding.EmbeddedRegistry()
 	require.NoError(t, err)
-	canonical, err := exactjson.CanonicalJSON(compiled)
+	writer := registry.Writer()
+	document, query := reportFile(t, "vi-v2-document-python-3.14.11.json"), reportFile(t, "vi-v2-query-go-1.27.5.json")
+	listed := densePair(document, query)
+	_, ok := registry.Lookup(embedding.PairHashes{Document: listed.DocumentHash, Query: listed.QueryHash})
+	require.True(t, ok)
+	documentLanguage, queryLanguage := writer.Document, writer.Query
+	documentLanguage.Language, queryLanguage.Language = "invented", "invented"
+	relabelled := densePair(writer.Document, writer.Query)
+	relabelled.Document.Language = "invented"
+	version := densePair(writer.Document, writer.Query)
+	version.Version = 2
+	return map[string]retrieval.DenseRecipe{
+		"another listed pair":     listed,
+		"another document report": densePair(document, writer.Query),
+		"another query report":    densePair(writer.Document, query),
+		"document language":       densePair(documentLanguage, writer.Query),
+		"query language":          densePair(writer.Document, queryLanguage),
+		"kept hashes":             relabelled,
+		"recipe version":          version,
+		"no pair":                 {},
+	}
+}
+
+func TestCheckProofPair_AllowsOnlyTheWriterPair(t *testing.T) {
+	registry, err := embedding.EmbeddedRegistry()
+	require.NoError(t, err)
+	writer := registry.Writer()
+	pair, err := ProofWriterPair()
+	require.NoError(t, err)
+	require.Equal(t, densePair(writer.Document, writer.Query), pair)
+	for origin, code := range map[PairOrigin]string{SelectedPair: "freeze", StoredPair: "binding", ServicePair: "runtime"} {
+		require.NoError(t, CheckProofPair(pair, origin))
+		for name, other := range otherPairs(t) {
+			t.Run(name+" "+code, func(t *testing.T) {
+				require.Equal(t, code, ProofFailureCode(CheckProofPair(other, origin)))
+			})
+		}
+	}
+}
+
+func TestProofDumpPair_ReturnsTheWriterPairInCanonicalForm(t *testing.T) {
+	writer, err := json.MarshalIndent(steprecipe.Dense(), "", " ")
+	require.NoError(t, err)
+	pair, err := ProofDumpPair(writer)
+	require.NoError(t, err)
+	canonical, err := exactjson.CanonicalJSON(writer)
 	require.NoError(t, err)
 	require.Equal(t, string(canonical), string(pair))
+	decoded, err := DecodeProofPair(writer, StoredPair)
+	require.NoError(t, err)
+	require.Equal(t, steprecipe.Dense(), decoded)
 
-	for name, change := range map[string]func(*retrieval.DenseRecipe){
-		"document language": func(r *retrieval.DenseRecipe) {
-			r.Document.Language = "invented"
-			r.DocumentHash = r.Document.Hash()
-		},
-		"query language": func(r *retrieval.DenseRecipe) {
-			r.Query.Language = "invented"
-			r.QueryHash = r.Query.Hash()
-		},
-	} {
+	_, err = DecodeProofPair([]byte("{}"), ServicePair)
+	require.Equal(t, "runtime", ProofFailureCode(err))
+
+	refused := map[string]string{
+		"empty": "", "null": "null", "no fields": "{}",
+		"extra field":   strings.Replace(string(canonical), "{", `{"invented":true,`, 1),
+		"repeated key":  strings.Replace(string(canonical), "{", `{"version":1,`, 1),
+		"trailing data": string(canonical) + "{}",
+	}
+	for name, other := range otherPairs(t) {
+		raw, marshalErr := json.Marshal(other)
+		require.NoError(t, marshalErr)
+		refused[name] = string(raw)
+	}
+	for name, raw := range refused {
 		t.Run(name, func(t *testing.T) {
-			other := steprecipe.Dense()
-			change(&other)
-			raw, marshalErr := json.Marshal(other)
-			require.NoError(t, marshalErr)
-			_, pairErr := ProofDumpPair(raw)
-			require.Equal(t, "runtime", ProofFailureCode(pairErr))
+			got, pairErr := ProofDumpPair(json.RawMessage(raw))
+			require.Equal(t, "freeze", ProofFailureCode(pairErr))
+			require.Empty(t, got)
 		})
 	}
-	for _, raw := range []string{"", "null", "{}"} {
-		_, err = ProofDumpPair(json.RawMessage(raw))
-		require.Equal(t, "runtime", ProofFailureCode(err), raw)
+}
+
+func TestDecodeProofBuild_RefusesAnotherPair(t *testing.T) {
+	others := otherPairs(t)
+	base, _, _ := recordedRunFixture(t)
+	raw, err := os.ReadFile(filepath.Join(base, "build", "build.json"))
+	require.NoError(t, err)
+	_, pair, err := decodeProofBuild(raw)
+	require.NoError(t, err)
+	require.True(t, exactjson.MatchesJSON(pair, steprecipe.Dense()))
+	for name, other := range others {
+		t.Run(name, func(t *testing.T) {
+			changed := buildOnPair(t, raw, other)
+			_, _, decodeErr := decodeProofBuild(changed)
+			require.Equal(t, "freeze", ProofFailureCode(decodeErr))
+			activeErr := ValidateProofActiveRun("20990101", changed, nil, nil, nil, "", 0, pair)
+			require.Equal(t, "freeze", ProofFailureCode(activeErr))
+		})
 	}
 }
 
@@ -78,7 +160,7 @@ func TestReadProofRecordedRun_RefusesAnotherPairByItsOwnCode(t *testing.T) {
 		manifest []byte
 		want     string
 	}{
-		"another pair": {bytes.ReplaceAll(manifests["build"], []byte(steprecipe.Dense().Document.Language), []byte("invented")), "runtime"},
+		"another pair": {bytes.ReplaceAll(manifests["build"], []byte(steprecipe.Dense().Document.Language), []byte("invented")), "freeze"},
 		"no pair":      {[]byte(`{"invented":"build"}`), "binding"},
 		"not JSON":     {[]byte(`{`), "binding"},
 	} {
@@ -130,4 +212,43 @@ func TestReadProofSignedBuild_RefusesInvalidRecords(t *testing.T) {
 			require.Empty(t, signed)
 		})
 	}
+}
+
+func TestReadProofSignedBuild_RefusesAnotherPair(t *testing.T) {
+	others := otherPairs(t)
+	base, _, _ := recordedRunFixture(t)
+	raw, err := os.ReadFile(filepath.Join(base, "build", "build.json"))
+	require.NoError(t, err)
+	identity, err := os.ReadFile(filepath.Join(base, "build", downstreamIdentityOutput))
+	require.NoError(t, err)
+	for name, other := range others {
+		t.Run(name, func(t *testing.T) {
+			signed, readErr := ReadProofSignedBuild(buildOnPair(t, raw, other), identity)
+			require.Equal(t, "freeze", ProofFailureCode(readErr))
+			require.Empty(t, signed)
+		})
+	}
+}
+
+func TestReadProofBuiltRun_RefusesAnotherPair(t *testing.T) {
+	others := otherPairs(t)
+	base, manifests, options := recordedRunFixture(t)
+	for name, other := range others {
+		t.Run(name, func(t *testing.T) {
+			require.NoError(t, os.WriteFile(filepath.Join(base, "build", "manifest.json"), buildOnPair(t, manifests["build"], other), 0o600))
+			run, err := ReadProofBuiltRun(t.Context(), base, "20990101", options)
+			require.Equal(t, "binding", ProofFailureCode(err))
+			require.Empty(t, run)
+		})
+	}
+}
+
+func buildOnPair(t *testing.T, raw []byte, pair retrieval.DenseRecipe) []byte {
+	t.Helper()
+	var stored map[string]any
+	require.NoError(t, json.Unmarshal(raw, &stored))
+	stored["recipe"].(map[string]any)["parameters"].(map[string]any)["dense_recipe"] = pair
+	changed, err := json.Marshal(stored)
+	require.NoError(t, err)
+	return changed
 }

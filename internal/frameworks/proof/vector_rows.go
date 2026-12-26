@@ -15,8 +15,8 @@ import (
 
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/exactjson"
+	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/serve"
-	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/releaseverify"
 )
 
@@ -34,7 +34,11 @@ type VectorRow struct {
 }
 
 func NewVectorRow(release, caseID string, v embedding.Vector, recipe embedding.Recipe) (VectorRow, error) {
-	if recipe != steprecipe.Dense().Query || serve.ValidateProofVector(v, recipe) != nil {
+	writer, err := build.ProofWriterPair()
+	if err != nil {
+		return VectorRow{}, err
+	}
+	if recipe != writer.Query || serve.ValidateProofVector(v, recipe) != nil {
 		return VectorRow{}, ErrProofRuntime
 	}
 	hash := sha256.New()
@@ -87,7 +91,8 @@ func validVectorRow(row VectorRow) bool {
 		b, err := hex.DecodeString(s)
 		return err == nil && len(b) == 32 && hex.EncodeToString(b) == s
 	}
-	return releaseverify.ValidFrameworksRelease(row.Release) && strings.TrimSpace(row.CaseID) != "" && !strings.ContainsAny(row.CaseID, "\r\n") && row.TokenCount > 0 && row.TokenCount <= steprecipe.Dense().Query.TokenCap && row.RecipeHash == steprecipe.Dense().QueryHash && validHash(row.VectorSHA256)
+	writer, err := build.ProofWriterPair()
+	return err == nil && releaseverify.ValidFrameworksRelease(row.Release) && strings.TrimSpace(row.CaseID) != "" && !strings.ContainsAny(row.CaseID, "\r\n") && row.TokenCount > 0 && row.TokenCount <= writer.Query.TokenCap && row.RecipeHash == writer.QueryHash && validHash(row.VectorSHA256)
 }
 
 type VectorCaseKey struct {

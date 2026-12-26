@@ -163,7 +163,7 @@ func TestProofFreeze_RefusesAnotherPairAndAnotherRetrievalRecipe(t *testing.T) {
 		require.NotEqual(t, raw, other)
 		writePrivate(t, path, other)
 		_, err = Freeze(t.Context(), f.env, f.pools)
-		require.Equal(t, CodeRuntime, Code(err))
+		require.Equal(t, CodeFreeze, Code(err))
 	})
 }
 

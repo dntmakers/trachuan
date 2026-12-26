@@ -154,8 +154,12 @@ Never rebuild per edge. Restore and replay signed and recorded 2 separately.
 Apply the
 [resume checks](frameworks-release-row.md#trusting-stored-artifacts-on-resume)
 on each run. Pin the exact step manifests, dump, measured recipe, calibrations,
-report and trial abstention sidecar in `run/manifest.json`. Read historical runs
-only for verification. Never resume one under a different runtime.
+report and trial abstention sidecar in `run/manifest.json`. Its `pairs` field
+holds these pins per pool. Its `gates` field lists each gate with key, pass and
+reason: `pools` and `comparisons` by ordered release pair, `replay` by release
+and by rebuilt pair, `free_only_parity` by pool, `retention` by trial release.
+Read historical runs only for verification. Never resume one under a different
+runtime.
 
 Verify signed report and build hashes, quality, release and dump size and hash
 against the signed manifest. Reuse
@@ -193,14 +197,15 @@ schema carries over. Read a schema 2 row as one with null blocks.
 Every dump in a proof, signed, recorded or rebuilt, uses the `writer_pair` of
 the compiled [registry](embedding-recipe-files.md#registry), today the
 reference. `freeze` refuses a run built with any other pair, listed or not, and
-even one in the same class, as an invalid selection (`freeze`). Record that
-pool's recipe 2 run again with the ordinary build under `writer_pair` before
-freezing, from the original trial's snapshot digest, so that only the pair
-changes and no pool is chosen from results. After the writer advances, a proof
-needs an active signed release of the new pair. Use one query endpoint,
-`CORPUS_QUERY_EMBEDDER_URL`, as in build. Require its complete report and hash
-to equal the pair's query. Never relabel vectors or override validation. Refuse
-a missing or different service and one that changes mid-run (`runtime`).
+even one in the same class, as an invalid selection (`freeze`). A restored or
+built row on another pair is `binding`. Record that pool's recipe 2 run again
+with the ordinary build under `writer_pair` before freezing, from the original
+trial's snapshot digest, so that only the pair changes and no pool is chosen
+from results. After the writer advances, a proof needs an active signed release
+of the new pair. Use one query endpoint, `CORPUS_QUERY_EMBEDDER_URL`, as in
+build. Require its complete report and hash to equal the pair's query. Never
+relabel vectors or override validation. Refuse a missing or different service
+and one that changes mid-run (`runtime`).
 
 [Evaluation](../../apps/corpus/internal/cli/frameworks_evaluate.go) creates a
 [query cache](../../internal/frameworks/evaluate/query_cache.go) per call.
@@ -218,6 +223,8 @@ returned nil.
 Write `run/vectors.jsonl` with release, case ID, recipe hash, token count and
 SHA-256 of little-endian float32 bytes for each used vector. Require matching
 hashes across uses of each key. Replay cannot establish historical query bytes.
+Without traces a run stays
+[unverified](frameworks-ranking-proof-failures.md#unverified-runs).
 
 Use [Go search](../../internal/frameworks/serve/search.go) on each recipe's own
 dump and [case scoring](../../internal/frameworks/evaluate/cases.go). Record
@@ -241,38 +248,8 @@ in the same process. The owner holdout runs separately.
 
 ## Comparison matrix
 
-`run/comparisons.jsonl` holds one row per directed pair.
-
-1. Signed 2 to every 4, including base. Recompute and require equality with each
-   candidate's `previous`, `previous_diff` and private paired sidecar.
-2. Every smaller 4 to every larger 4, including `base` to `eight` and `two` to
-   `eight`. Derive all strict inclusions from frozen membership.
-3. Each local 2 to its own 4.
-
-Only the signed path uses
-[parsePreviousReport](../../internal/frameworks/build/evaluate_previous.go),
-which still requires `quality_pass: true`. Add a local comparison entry
-accepting two validated evaluation reports from the resume reader. Preserve each
-recomputed `quality_pass`, even false for a measured 2 baseline. A failed 2 gate
-is recorded as failed. It neither passes that baseline nor disqualifies complete
-outcomes from local pairing. Invalid evidence always blocks. Never replace
-`previous`, manufacture a passing predecessor or rewrite a report.
-
-Local rows reuse the paired scoring functions over both sides' frozen CSVs,
-verified cases and counts. In every row store kind, ordered release IDs, recipe,
-dump, CSV and report digests for both sides, both quality verdicts, the
-`previous_diff` structure,
-[paired abstention](frameworks-evaluation.md#paired-abstention-check) evidence,
-membership, label, target and question changes by ID, pass and fixed reason.
-Enforce the shared-ID question check before scoring. Separate rows prevent a
-gain from cancelling a loss.
-
-Require both paired gates per set, both positive modes and no filter loss on the
-candidate. Fail `paired_rank`, `paired_abstention` or `filter`. Run
-[retention](../../internal/frameworks/evaluate/retention.go) with the actual
-grants on each unmutated candidate. Record target, mode, caller and rank in
-`run/retention.jsonl`. Require the full invariant roster and fail errors or lost
-free hits (`retention`).
+[Comparisons](frameworks-ranking-proof-comparisons.md) owns the directed pairs,
+the paired gates and retention.
 
 ## Aggregate verdict
 

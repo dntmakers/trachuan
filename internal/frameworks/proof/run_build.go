@@ -12,7 +12,6 @@ import (
 	"reflect"
 
 	"danny.vn/trachuan/internal/frameworks/build"
-	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
 
 type pairBuilder struct {
@@ -101,8 +100,12 @@ func frozenDifference(run build.ProofBuiltRun, active FrozenActiveBaseline, inpu
 		proofMode = build.ProofBaselineMode
 	}
 	previous := build.DownstreamPrevious{Rel: active.Rel, ManifestSHA256: active.ManifestSHA256, IdentitySHA256: active.Identity.SHA256}
+	writer, err := build.ProofWriterPair()
+	if err != nil {
+		return "writer pair"
+	}
 	calibrated := func(record *build.CalibrationRecord) bool {
-		return record != nil && record.QueryEmbedderRecipeSHA256 == steprecipe.Dense().QueryHash && record.CaseFileSHA256 == inputs.Golden.SHA256
+		return record != nil && record.QueryEmbedderRecipeSHA256 == writer.QueryHash && record.CaseFileSHA256 == inputs.Golden.SHA256
 	}
 	for _, check := range []struct {
 		name string
