@@ -12,6 +12,7 @@ type FrameworkEngine interface {
 	FrameworkCodes() []string
 	Search(context.Context, serve.Request, serve.Caller) (serve.Response, error)
 	Read(context.Context, serve.ReadRequest, serve.Caller) (serve.ReadResponse, error)
+	Outline(serve.OutlineRequest, serve.Caller) (serve.OutlineResponse, error)
 	CorpusStatus(context.Context, serve.StatusRequest, serve.Caller) (serve.StatusResponse, error)
 	QualityGaps(context.Context, serve.GapsRequest, serve.Caller) (serve.GapsResponse, error)
 	Mappings(context.Context, serve.MappingsRequest, serve.Caller) (serve.MappingsResponse, error)
@@ -80,6 +81,8 @@ func (cfg Config) frameworkRequest(ctx context.Context, accountID int64, name st
 		return lease.Engine.Search(ctx, serve.Request{Query: in.Query, Release: in.Release, Limit: in.Limit, Cursor: in.Cursor, Filters: map[string][]string{"frameworks": in.Frameworks, "versions": in.Versions}}, caller)
 	case "read":
 		return lease.Engine.Read(ctx, serve.ReadRequest{Release: in.Release, Items: in.Items, ExpectedHandle: expectedHandle}, caller)
+	case "outline":
+		return lease.Engine.Outline(serve.OutlineRequest{Release: in.Release, Handle: in.Handle}, caller)
 	case "corpus_status":
 		return lease.Engine.CorpusStatus(ctx, serve.StatusRequest{Release: in.Release}, caller)
 	case "quality_gaps":
