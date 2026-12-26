@@ -1,6 +1,8 @@
 import { expect, type Locator } from '@playwright/test'
 
-export function measure(set: Locator) {
+const reads = 10
+
+function readOnce(set: Locator) {
   return set.evaluateAll(elements => elements.map(element => {
     const style = getComputedStyle(element)
     const box = element.getBoundingClientRect()
@@ -17,6 +19,7 @@ export function measure(set: Locator) {
     }
     const classes = Array.from(element.classList, name => `.${name}`).join('')
     return {
+      connected: element.isConnected,
       element: `${element.tagName.toLowerCase()}${classes} "${element.textContent!.trim().replace(/\s+/g, ' ').slice(0, 40)}"`,
       tag: element.tagName,
       chip: element.matches('.chip'),
@@ -36,6 +39,14 @@ export function measure(set: Locator) {
       textLines: tops.size,
     }
   }))
+}
+
+export async function measure(set: Locator) {
+  for (let read = 0; read < reads; read++) {
+    const items = await readOnce(set)
+    if (items.every(item => item.connected)) return items
+  }
+  throw new Error(`Elements of ${set} were replaced during each of ${reads} reads`)
 }
 
 export async function measureSome(set: Locator, context: string) {
