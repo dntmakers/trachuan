@@ -10,12 +10,15 @@ import (
 	"path/filepath"
 	"testing"
 
+	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/proof"
+	"danny.vn/trachuan/internal/frameworks/serve"
+	"danny.vn/trachuan/internal/retrieval"
 	"github.com/stretchr/testify/require"
 )
 
-func (f *pairFixture) releases(t *testing.T) (*proof.Frozen, []proof.ReplayRelease) {
+func (f *pairFixture) releases(t *testing.T) (*proof.Frozen, []proof.BuiltPair, []proof.ReplayRelease) {
 	t.Helper()
 	frozen := f.freeze(t, f.buildActive(t))
 	base := filepath.Join(f.work, pairActiveRel)
@@ -40,42 +43,68 @@ func (f *pairFixture) releases(t *testing.T) (*proof.Frozen, []proof.ReplayRelea
 	for i := range releases {
 		releases[i].LexicalRuntime = map[string]string{"go": releases[i].LexicalRuntime["go"], "golang.org/x/text": "invented"}
 	}
-	return frozen, releases
+	return frozen, pairs, releases
 }
 
-func TestRestoredReleases_MatchTheirBindingsVectorsAndPools(t *testing.T) {
+func TestReplayRestored_ReproducesEveryRelease(t *testing.T) {
 	f := newPairFixture(t)
-	frozen, releases := f.releases(t)
+	frozen, pairs, releases := f.releases(t)
 	require.Len(t, releases, 3)
-	runtime := releases[1].LexicalRuntime
-	logs := map[string]*proof.VectorLog{}
-	rows := make([]proof.PoolRow, 0, len(releases))
-	for _, release := range releases {
-		rel := release.Binding.Rel
-		log := proof.NewVectorLog(rel)
-		logs[rel] = log
-		err := f.database.Restore(t.Context(), rel, release.Dump, func(ctx context.Context, restored proof.RestoredDatabase) error {
-			if err := proof.CheckRestoredRelease(ctx, restored.Conn, f.env.Table, release.Binding); err != nil {
-				return err
-			}
-			row, err := proof.ReadPoolRow(ctx, restored.Conn, release, runtime)
-			if err != nil {
-				return err
-			}
-			rows = append(rows, row)
-			engine, closeEngine, err := restored.OpenEngine(ctx)
-			if err != nil {
-				return err
-			}
-			defer closeEngine()
-			for _, item := range release.Cases {
-				if _, _, err = engine.CalibrationSearch(log.Case(ctx, item), item.Question); err != nil {
-					return err
-				}
-			}
-			return nil
+	signed, baseline, trial := releases[0], releases[1], releases[2]
+	replays := []proof.ReleaseReplay{}
+	var parity proof.GateResult
+	require.NoError(t, f.replay(t, signed, baseline.LexicalRuntime, func(_ context.Context, _ *serve.Engine, replay proof.ReleaseReplay) error {
+		replays = append(replays, replay)
+		return nil
+	}))
+	require.NoError(t, f.replay(t, baseline, baseline.LexicalRuntime, func(ctx context.Context, two *serve.Engine, before proof.ReleaseReplay) error {
+		return f.replay(t, trial, baseline.LexicalRuntime, func(_ context.Context, four *serve.Engine, after proof.ReleaseReplay) error {
+			replays = append(replays, before, after)
+			var err error
+			parity, err = proof.FreeOnlyParity(ctx, "base", baseline.Cases,
+				proof.ParitySide{Engine: two, Vectors: before.Vectors, Public: pairs[0].Baseline.Run.Public},
+				proof.ParitySide{Engine: four, Vectors: after.Vectors, Public: pairs[0].Trial.Run.Public})
+			return err
 		})
-		require.NoError(t, err, "%s %q", release.Role, pairCauses(err))
+	}))
+	require.Equal(t, proof.GateResult{Gate: "free_only_parity", Key: "base", Pass: true}, parity)
+	f.requireReplayEvidence(t, frozen, releases, replays)
+	f.stopAtTheServeTimeLimit(t, signed)
+	f.refuseOtherBindings(t, signed)
+	f.refuseChangedCopies(t, signed)
+	f.requireClean(t)
+}
+
+func (f *pairFixture) replay(t *testing.T, release proof.ReplayRelease, runtime map[string]string, use func(context.Context, *serve.Engine, proof.ReleaseReplay) error) error {
+	t.Helper()
+	err := f.database.Restore(t.Context(), release.Binding.Rel, release.Dump, func(ctx context.Context, restored proof.RestoredDatabase) error {
+		return proof.ReplayRestored(ctx, restored, f.env.Table, release, runtime, use)
+	})
+	if err != nil {
+		t.Logf("%s %q", release.Role, pairCauses(err))
+	}
+	return err
+}
+
+func (f *pairFixture) requireReplayEvidence(t *testing.T, frozen *proof.Frozen, releases []proof.ReplayRelease, replays []proof.ReleaseReplay) {
+	t.Helper()
+	require.Len(t, replays, 3)
+	logs := map[string]*proof.VectorLog{}
+	pools, outcomes := []proof.PoolRow{}, []proof.OutcomeRow{}
+	for _, replay := range replays {
+		rel := replay.Release.Binding.Rel
+		logs[rel] = replay.Vectors
+		pools = append(pools, replay.Pool)
+		rows, err := proof.NewOutcomeRows(replay.Release, replay.Scored)
+		require.NoError(t, err)
+		outcomes = append(outcomes, rows...)
+		require.Equal(t, rel, replay.Former.Release)
+		require.Len(t, replay.Former.Versions, 3)
+		for _, version := range replay.Former.Versions {
+			require.Len(t, version.Controls, 2)
+			require.False(t, version.CISBenchmark)
+			require.Nil(t, version.Released)
+		}
 	}
 	vectors, err := proof.CollectVectorRows(releases, logs)
 	require.NoError(t, err)
@@ -83,16 +112,55 @@ func TestRestoredReleases_MatchTheirBindingsVectorsAndPools(t *testing.T) {
 	for question, calls := range f.source.calls {
 		require.Equal(t, 1, calls, question)
 	}
-	gates, err := proof.ComparePoolRows(frozen, rows)
+	encoded, err := proof.EncodeOutcomes(outcomes)
+	require.NoError(t, err)
+	decoded, err := proof.DecodeOutcomes(bytes.NewReader(encoded), releases)
+	require.NoError(t, err)
+	require.Len(t, decoded, 9)
+	rebuilt, pair := pairActiveRel+":"+pairBaselineRel, pairBaselineRel+":"+pairTrialRel
+	gates, err := proof.ComparePoolRows(frozen, pools)
+	require.NoError(t, err)
+	require.Equal(t, []proof.GateResult{{Gate: "pools", Key: rebuilt, Pass: true}, {Gate: "pools", Key: pair, Pass: true}}, gates)
+	gates, err = proof.ReconcileReplays(frozen, replays)
 	require.NoError(t, err)
 	require.Equal(t, []proof.GateResult{
-		{Gate: "pools", Key: pairActiveRel + ":" + pairBaselineRel, Pass: true},
-		{Gate: "pools", Key: pairBaselineRel + ":" + pairTrialRel, Pass: true},
+		{Gate: "replay", Key: pairActiveRel, Pass: true}, {Gate: "replay", Key: pairBaselineRel, Pass: true},
+		{Gate: "replay", Key: pairTrialRel, Pass: true}, {Gate: "replay", Key: rebuilt, Pass: true},
 	}, gates)
+}
 
-	f.refuseOtherBindings(t, releases[0])
-	f.refuseChangedCopies(t, releases[0])
-	f.requireClean(t)
+type lateQuery struct{ retrieval.Embedder }
+
+func (q lateQuery) Embed(ctx context.Context, text string) (embedding.Vector, error) {
+	vector, err := q.Embedder.Embed(ctx, text)
+	<-ctx.Done()
+	return vector, err
+}
+
+func (f *pairFixture) stopAtTheServeTimeLimit(t *testing.T, release proof.ReplayRelease) {
+	t.Helper()
+	query := f.database.query
+	f.database.query = lateQuery{query}
+	defer func() { f.database.query = query }()
+	err := f.replay(t, release, release.LexicalRuntime, func(context.Context, *serve.Engine, proof.ReleaseReplay) error {
+		t.Error("a timed out search was scored")
+		return nil
+	})
+	require.Equal(t, proof.CodeRestore, proof.Code(err))
+	require.NoError(t, t.Context().Err())
+}
+
+func (f *pairFixture) replayUnused(ctx context.Context, t *testing.T, restored proof.RestoredDatabase, release proof.ReplayRelease) error {
+	t.Helper()
+	open := restored.OpenEngine
+	restored.OpenEngine = func(ctx context.Context) (*serve.Engine, func(), error) {
+		t.Error("a refused copy was opened for scoring")
+		return open(ctx)
+	}
+	return proof.ReplayRestored(ctx, restored, f.env.Table, release, release.LexicalRuntime, func(context.Context, *serve.Engine, proof.ReleaseReplay) error {
+		t.Error("a refused copy was used")
+		return nil
+	})
 }
 
 func (f *pairFixture) refuseOtherBindings(t *testing.T, release proof.ReplayRelease) {
@@ -113,7 +181,9 @@ func (f *pairFixture) refuseOtherBindings(t *testing.T, release proof.ReplayRele
 				binding.RecipeHashes[step] = hash
 			}
 			change(&binding)
-			require.Equal(t, proof.CodeBinding, proof.Code(proof.CheckRestoredRelease(ctx, restored.Conn, f.env.Table, binding)), name)
+			changed := release
+			changed.Binding = binding
+			require.Equal(t, proof.CodeBinding, proof.Code(f.replayUnused(ctx, t, restored, changed)), name)
 		}
 		cancelled, cancel := context.WithCancel(ctx)
 		cancel()
@@ -138,7 +208,7 @@ func (f *pairFixture) refuseChangedCopies(t *testing.T, release proof.ReplayRele
 				if _, err := restored.Conn.Exec(ctx, tc.statement); err != nil {
 					return err
 				}
-				checked = proof.CheckRestoredRelease(ctx, restored.Conn, f.env.Table, release.Binding)
+				checked = f.replayUnused(ctx, t, restored, release)
 				return stop
 			})
 			require.ErrorIs(t, err, stop)

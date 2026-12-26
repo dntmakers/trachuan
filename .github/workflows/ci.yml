@@ -24,6 +24,8 @@ jobs:
       queryembed: ${{ steps.paths.outputs.queryembed }}
       web: ${{ steps.paths.outputs.web }}
       tofu: ${{ steps.paths.outputs.tofu }}
+      image_server: ${{ steps.paths.outputs.image_server }}
+      image_queryembed: ${{ steps.paths.outputs.image_queryembed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,6 +43,8 @@ jobs:
           queryembed=true
           web=true
           tofu=true
+          image_server=true
+          image_queryembed=true
           if [ "$EVENT_NAME" = pull_request ]; then
             paths=$(mktemp)
             git diff --no-ext-diff --no-textconv --no-renames --name-only -z "$BASE_SHA...$HEAD_SHA" -- > "$paths"
@@ -51,6 +55,8 @@ jobs:
             queryembed=false
             web=false
             tofu=false
+            image_server=false
+            image_queryembed=false
             while IFS= read -r -d '' path; do
               case "$path" in
                 packages/schema/*|apps/server/internal/accountapi/*|apps/server/internal/webapi/*|apps/server/internal/weblogin/*|apps/server/internal/websession/*|apps/server/internal/apierror/*|apps/server/internal/contracttest/*|apps/server/internal/mcpapi/*|internal/retrieval/*|internal/releasechanges/*|apps/server/cmd/schema-gen/*|apps/server/internal/schemagen/*|go.mod|go.sum|.github/workflows/ci.yml|.tool-versions|Makefile) schema=true ;;
@@ -71,6 +77,12 @@ jobs:
                 deploy/oci/*|.github/workflows/ci.yml) tofu=true ;;
               esac
               case "$path" in
+                deploy/images/server.Containerfile|go.mod|deploy/images/check-image.py|deploy/images/toolchain_check.py|.github/workflows/ci.yml) image_server=true ;;
+              esac
+              case "$path" in
+                deploy/images/queryembed.Containerfile|internal/embedding/recipes/*|go.mod|deploy/images/check-image.py|deploy/images/toolchain_check.py|deploy/github/embedding_registry.py|deploy/github/embedding_pairs.py|deploy/github/embedding_module.py|.github/workflows/ci.yml|apps/queryembed/internal/bundle/testdata/*|scripts/queryembed-native.sh) image_queryembed=true ;;
+              esac
+              case "$path" in
                 docs/design/*|docs/runbooks/*) go=true ;;
                 *.md) ;;
                 deploy/host/*|deploy/images/*|deploy/github/*|.github/workflows/*) go=true ;;
@@ -81,7 +93,8 @@ jobs:
             rm "$paths"
           fi
           printf '%s\n' "schema=$schema" "go=$go" "docembed=$docembed" "agenteval=$agenteval" \
-            "queryembed=$queryembed" "web=$web" "tofu=$tofu" >> "$GITHUB_OUTPUT"
+            "queryembed=$queryembed" "web=$web" "tofu=$tofu" \
+            "image_server=$image_server" "image_queryembed=$image_queryembed" >> "$GITHUB_OUTPUT"
 
   schema:
     needs: [preflight]
@@ -401,6 +414,41 @@ jobs:
       - run: npm run build
       - run: npm run e2e
 
+  images:
+    needs: [preflight]
+    if: needs.preflight.outputs.image_server == 'true' || needs.preflight.outputs.image_queryembed == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      SERVER: ${{ needs.preflight.outputs.image_server }}
+      QUERYEMBED: ${{ needs.preflight.outputs.image_queryembed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: env.QUERYEMBED == 'true'
+        with:
+          path: work/native/cache
+          key: native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/queryembed/native.lock') }}
+      - if: env.QUERYEMBED == 'true'
+        run: bash scripts/queryembed-native.sh linux-arm64
+      - if: env.SERVER == 'true'
+        run: |
+          docker build --platform linux/arm64 --file deploy/images/server.Containerfile --tag trachuan-server:check .
+          python3 deploy/images/check-image.py trachuan-server:check server
+      - if: env.QUERYEMBED == 'true'
+        run: |
+          docker build --build-context native-cache=work/native/cache --platform linux/arm64 \
+            --file deploy/images/queryembed.Containerfile --tag trachuan-queryembed:check .
+          python3 deploy/images/check-image.py trachuan-queryembed:check queryembed
+
   docembed:
     needs: [preflight]
     if: needs.preflight.outputs.docembed == 'true'
@@ -460,7 +508,7 @@ jobs:
         with:
           path: work/native/cache
           key: native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/queryembed/native.lock') }}
-      - run: echo "GOTOOLCHAIN=go$(awk '$1 == "go" { print $2; exit }' go.mod)" >> "$GITHUB_ENV"
+      - run: echo "GOTOOLCHAIN=go1.27.3" >> "$GITHUB_ENV"
       - run: bash scripts/queryembed-native.sh linux-arm64
       - run: go test -race -tags ort ./apps/queryembed/...
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
@@ -499,7 +547,7 @@ jobs:
 
   ci:
     if: always()
-    needs: [preflight, static, deploy, activation, integration, e2e, docembed, agenteval, queryembed, schema, web, opentofu]
+    needs: [preflight, static, deploy, activation, integration, e2e, docembed, agenteval, queryembed, schema, web, opentofu, images]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
@@ -522,9 +570,19 @@ jobs:
       WEB: ${{ needs.web.result }}
       TOFU_NEEDED: ${{ needs.preflight.outputs.tofu }}
       TOFU: ${{ needs.opentofu.result }}
+      IMAGE_SERVER: ${{ needs.preflight.outputs.image_server }}
+      IMAGE_QUERYEMBED: ${{ needs.preflight.outputs.image_queryembed }}
+      IMAGES: ${{ needs.images.result }}
     steps:
       - run: |
           test "$PREFLIGHT" = success
+          if [ "$IMAGE_SERVER" = true ] || [ "$IMAGE_QUERYEMBED" = true ]; then
+            test "$IMAGES" = success
+          elif [ "$IMAGE_SERVER" = false ] && [ "$IMAGE_QUERYEMBED" = false ]; then
+            test "$IMAGES" = skipped
+          else
+            exit 1
+          fi
           if [ "$TOFU_NEEDED" = true ]; then
             test "$TOFU" = success
           elif [ "$TOFU_NEEDED" = false ]; then

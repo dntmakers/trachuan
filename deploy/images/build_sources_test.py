@@ -34,8 +34,10 @@ class BuildSourcesTest(unittest.TestCase):
         self.assertEqual(filter_gaps(workflow, "queryembed", needed), [])
 
     def test_builder_go_matches_what_each_image_must_build_with(self):
-        self.assertEqual(wrong_builder("server.Containerfile", "1.27.0"), "1.27.3")
-        self.assertIsNone(wrong_builder("server.Containerfile", "1.27.3"))
+        self.assertEqual(wrong_builder("server.Containerfile", "1.27.3"), "1.27.5")
+        self.assertIsNone(wrong_builder("server.Containerfile", "1.27.5"))
+        self.assertEqual(wrong_builder("queryembed.Containerfile", "1.27.5"), "1.27.3")
+        self.assertIsNone(wrong_builder("queryembed.Containerfile", "1.27.3"))
         for containerfile in sorted((ROOT / "deploy/images").glob("*Containerfile")):
             for build in go_builds(containerfile.read_text()):
                 with self.subTest(containerfile=containerfile.name):
