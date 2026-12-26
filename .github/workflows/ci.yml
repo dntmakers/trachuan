@@ -145,6 +145,7 @@ jobs:
           path: |
             ~/.cache/go-build
             ~/go/pkg/mod
+            ~/.cache/golangci-lint
           key: go-${{ runner.os }}-${{ runner.arch }}-static-${{ matrix.part }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
           restore-keys: |
             go-${{ runner.os }}-${{ runner.arch }}-static-${{ matrix.part }}-${{ hashFiles('go.sum') }}-
@@ -160,7 +161,7 @@ jobs:
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a
         with:
           version: v2.16.0
-          skip-save-cache: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+          skip-cache: true
       - if: matrix.part == 'lint'
         run: |
           apt_sources=$(mktemp -d /tmp/trachuan-ci-apt.XXXXXXXXXX)
@@ -186,12 +187,15 @@ jobs:
         run: go mod tidy -diff
       - if: matrix.part == 'test'
         run: make test
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: find ~/.cache/go-build -mindepth 2 -type f -mmin +150 -delete
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           path: |
             ~/.cache/go-build
             ~/go/pkg/mod
+            ~/.cache/golangci-lint
           key: go-${{ runner.os }}-${{ runner.arch }}-static-${{ matrix.part }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
   deploy:
     needs: [preflight]
@@ -350,6 +354,8 @@ jobs:
         run: make test-frameworks-proof-integration
       - if: matrix.shard == 'proof'
         run: make test-proof
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: find ~/.cache/go-build -mindepth 2 -type f -mmin +150 -delete
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
@@ -413,6 +419,8 @@ jobs:
           path: apps/web/test-results
           retention-days: 3
           if-no-files-found: ignore
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: find ~/.cache/go-build -mindepth 2 -type f -mmin +150 -delete
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
@@ -531,6 +539,7 @@ jobs:
           path: |
             ~/.cache/go-build
             ~/go/pkg/mod
+            ~/.cache/golangci-lint
           key: go-${{ runner.os }}-${{ runner.arch }}-queryembed-${{ hashFiles('go.sum') }}-${{ github.sha }}
           restore-keys: |
             go-${{ runner.os }}-${{ runner.arch }}-queryembed-${{ hashFiles('go.sum') }}-
@@ -545,14 +554,17 @@ jobs:
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.16.0
-          skip-save-cache: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+          skip-cache: true
           args: --build-tags ort ./apps/queryembed/...
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: find ~/.cache/go-build -mindepth 2 -type f -mmin +150 -delete
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           path: |
             ~/.cache/go-build
             ~/go/pkg/mod
+            ~/.cache/golangci-lint
           key: go-${{ runner.os }}-${{ runner.arch }}-queryembed-${{ hashFiles('go.sum') }}-${{ github.sha }}
 
   opentofu:

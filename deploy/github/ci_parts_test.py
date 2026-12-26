@@ -27,10 +27,12 @@ STATIC = {
         'make test',
     ],
 }
+TRIM = 'find ~/.cache/go-build -mindepth 2 -type f -mmin +150 -delete'
 SHARED = [
     'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
     'actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e',
     'actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9',
+    TRIM,
     'actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9',
 ]
 SHARDS = {
@@ -186,6 +188,38 @@ class IntegrationShardsTest(unittest.TestCase):
             if step.get('uses', '').startswith(('actions/cache/restore@', 'actions/cache/save@')):
                 for key in [step['with']['key'], *step['with'].get('restore-keys', '').splitlines()]:
                     self.assertIn('-integration-${{ matrix.shard }}-', key)
+
+
+class GoCacheTest(unittest.TestCase):
+    def saving_jobs(self):
+        found = {name: job for name, job in jobs().items()
+                 if any(step.get('uses', '').startswith('actions/cache/save@') for step in job['steps'])}
+        self.assertEqual(set(found), {'static', 'integration', 'e2e', 'queryembed'})
+        return found
+
+    def test_unused_build_entries_are_removed_before_every_save(self):
+        for name, job in self.saving_jobs().items():
+            with self.subTest(job=name):
+                steps = job['steps']
+                [save] = [index for index, step in enumerate(steps)
+                          if step.get('uses', '').startswith('actions/cache/save@')]
+                self.assertEqual(steps[save - 1], {'if': ON_MAIN, 'run': TRIM})
+                self.assertEqual(steps[save]['if'], ON_MAIN)
+                self.assertLess(job['timeout-minutes'] if isinstance(job['timeout-minutes'], int) else
+                                max(leg['timeout'] for leg in job['strategy']['matrix']['include']), 90)
+
+    def test_the_lint_cache_travels_with_the_per_commit_go_cache(self):
+        for name, job in self.saving_jobs().items():
+            actions = [step for step in job['steps'] if step.get('uses', '').startswith('golangci/')]
+            paths = [step['with']['path'].split() for step in job['steps']
+                     if step.get('uses', '').startswith(('actions/cache/restore@', 'actions/cache/save@'))]
+            with self.subTest(job=name):
+                self.assertEqual(len(paths), 2)
+                self.assertEqual(paths[0], paths[1])
+                self.assertEqual('~/.cache/golangci-lint' in paths[0], bool(actions))
+                for action in actions:
+                    self.assertIs(action['with'].get('skip-cache'), True)
+                    self.assertNotIn('skip-save-cache', action['with'])
 
 
 class RequiredCheckTest(unittest.TestCase):
