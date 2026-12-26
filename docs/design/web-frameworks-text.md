@@ -29,6 +29,18 @@ never infers a command, a label or a table from how a line looks.
   reader as a table in text form.
 - **Mapping evidence and snippets** have no `format` and stay prose.
 
+## Jump to a part
+
+A recommendation can be long, and most readers want one part of it. When the
+loaded units hold three or more `label` units, the page lists them under the
+head as links to their headings, in order, in a `nav` named "Các phần của mục
+này" / "Parts of this item". From 1024 px they are one wrapping line; below that
+they are in a closed disclosure with the same name. All labels are listed as
+served: the page does not pick the important ones by their words. The link
+target is the label's place (`#phan-3`), so no publisher text enters a URL.
+Labels that arrive with "Xem tiếp" join the list. Without marks there is no
+list.
+
 ## Wide blocks
 
 A literal or table line never wraps. The frame scrolls sideways
@@ -71,5 +83,7 @@ command, a label and a table and gets none of their elements; a literal whose
 copied text equals the unit byte for byte, blank lines, indentation and trailing
 backslashes included; a literal split over "Xem tiếp", without a button and then
 with one; a reduced control with no frame, heading or button; no sideways page
-scroll at 320 and 390 px with a 300-character line; the frame scrolled by
-keyboard; one tab stop fewer when a frame fits; both themes.
+scroll at 320 and 390 px with a 300-character line; the parts list with two
+labels, three labels, labels after "Xem tiếp", no marks and a reduced control;
+the frame scrolled by keyboard; one tab stop fewer when a frame fits; both
+themes.

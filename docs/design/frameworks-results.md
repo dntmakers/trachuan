@@ -211,13 +211,13 @@ cut. Framework `read` emits the full permitted value in split units.
 `corpus_status` with `corpus: "frameworks"`: `release`, `access_set_version`,
 `retrieval_recipe_status` (`placeholder` or `measured`, also on `quality_gaps`),
 and `versions`, keyed by version handle, each with `name`, `publisher`,
-`released` (omitted when unknown), `position` (1 is the
-[newest](#handles-and-identity) version of its framework in the release),
-`access`, `readable`, `controls`, `edges_resolved`, `edges_unresolved` (edges
-whose `from` end is in that version, so each edge counts once) and `lineage`. A
-readable version adds `sources`: text source and completeness per source file.
-Totals are sums over these fields. No chunk, token, vocabulary or byte count is
-reported.
+`released` (omitted when the registry has no date, stored as `-infinity`),
+`position` (1 is the [newest](#handles-and-identity) version of its framework in
+the release), `access`, `readable`, `controls`, `edges_resolved`,
+`edges_unresolved` (edges whose `from` end is in that version, so each edge
+counts once) and `lineage`. A readable version adds `sources`: text source and
+completeness per source file. Totals are sums over these fields. No chunk,
+token, vocabulary or byte count is reported.
 
 `quality_gaps` with `corpus: "frameworks"`, optional `versions[]` and `kind`. A
 gap's identity is its key (`kind`, version handle, subject citation or business
@@ -234,6 +234,10 @@ Errors are the law set with fixed messages: `invalid_request`, `invalid_handle`,
 `not_found` (read items), `release_expired`, `cursor_expired`, `invalid_next`,
 `unit_too_large`, `rate_limited` and `unavailable` (authentication or release
 failures). None of them depends on text or on whether a licensed body exists.
+The one exception is the read item error
+[`text_unavailable`](frameworks-text-blocks.md#record), which only a caller who
+may read the text can get. A reduced caller gets its ordinary reduced answer for
+the same control, byte for byte, because its read never touches the row.
 
 ## Continuations
 

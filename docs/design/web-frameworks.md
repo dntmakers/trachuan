@@ -71,10 +71,10 @@ over the length limit) therefore falls back one step at a time, and
 **`/frameworks`.** Every edition of the release, by publisher and framework
 ([edition list](web-frameworks-navigation.md#edition-list)): name, version,
 release date, the access label, the account line and the counts the response
-carries (`controls`, then `edges_resolved` and `edges_unresolved` when not
-zero), plus labelled lineage links. Readable versions add their `sources` (text
-source and completeness, under "Nguồn" / "Sources"). Totals come from `totals`.
-A link opens `/frameworks/search`.
+carries (`controls`; `edges_resolved` and `edges_unresolved` when not zero under
+the row's details, with labelled lineage links). Readable versions add their
+`sources` there (text source and completeness, under "Nguồn" / "Sources").
+Totals come from `totals`. A link opens `/frameworks/search`.
 
 **Version page.** The version head from the read's `version` object (name,
 publisher, code, version, access label, account line, lineage), then a link to
@@ -134,8 +134,9 @@ status, lineage, access label. Then the units in the order they arrive, then the
 the same route with it. `invalid_next` or `release_expired` reloads the page
 from the start with one fixed line: after `invalid_next` the units clear first,
 because access may have changed; after `release_expired` they stay until the
-reload returns data. Any other item `error` (`unit_too_large`, `invalid_item`)
-shows the error's fixed message where the units stop, and no button.
+reload returns data. Any other item `error` (`unit_too_large`, `invalid_item`,
+`text_unavailable`, an unknown one) shows the error's fixed message where the
+units stop, and no button.
 
 **Search.** The query form, an
 [edition filter](web-frameworks-navigation.md#search-filter), and the hits. A
@@ -143,8 +144,8 @@ hit shows citation, kind, our title (or citation and kind alone), the name and
 the version from the response's `frameworks` entry for the hit's version, the
 access label when reduced, the mapping count when not zero, the character
 recognition label when the hit carries `text_source`, and a snippet only when
-the hit carries one, verbatim in Noto Serif. A lookup hit is labelled "Tra theo
-số hiệu" / "Citation match". The page shows no `score`: a fused score has no
+the hit carries one, verbatim in Noto Serif. A lookup hit is labelled "Khớp mã
+mục" / "Item number match". The page shows no `score`: a fused score has no
 scale a reader can use, and the order already says it. An abstention is worded
 from its `reason` ([states](web-frameworks-states.md#search)). "Xem thêm" /
 "Show more" continues with `next_cursor`; `cursor_expired` or `release_expired`
@@ -195,10 +196,20 @@ reader's layout.
   cache and no SWR, and are in no sitemap.
 - The pages call only the `/api/v1/frameworks` routes, with the session the
   reader uses; responses are never stored in the browser or shared state beyond
-  the page. What the search page remembers for Back is
+  the page, with one exception, the
+  [outline of the open edition](web-frameworks-navigation.md#contents), which
+  holds only public fields. What the search page remembers for the way back is
   [the request, not the response](web-frameworks-navigation.md#back-to-results).
-- A page that is open when the account changes reloads, so the server decides
-  again and nothing from the earlier account stays on screen.
+- The search page remembers the account a search was sent for. It compares it
+  with the tab's session before each request of that search and when each answer
+  arrives, and it takes an `account_changed` answer the same way. On a
+  difference it sends nothing more, removes the rows, reloads and
+  [says why](web-frameworks-states.md#errors), so the server decides again and
+  nothing from the earlier account stays on screen. It does not watch the
+  session between requests.
+- A version or control page makes no such comparison. A continuation under
+  another access set answers `invalid_next`, which clears the text before the
+  page loads again. Signing in always loads a new page.
 - The server renders the first read of a page once, and hydration reuses it
   without a second request. That data leaves memory with the page.
 - With `SERVER_FRAMEWORKS` off every route answers 404, so every page renders
