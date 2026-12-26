@@ -1,5 +1,6 @@
 import { expect, test } from './test'
 import { withStatusSite } from './status-fixture'
+import { measureSome } from './measure'
 
 test('connect wraps code and displays numbered steps at each width', async ({ page }) => {
   await page.goto('/connect')
@@ -9,9 +10,10 @@ test('connect wraps code and displays numbered steps at each width', async ({ pa
     expect(await grid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(columns)
     await expect(page.locator('.connect-card ol').first()).toHaveCSS('list-style-type', 'decimal')
     await expect(page.locator('.server-address pre')).toHaveCSS('font-size', '16px')
-    for (const block of await page.locator('.page-code pre').all()) {
-      await expect(block).toHaveCSS('white-space', 'pre-wrap')
-      expect(await block.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+    for (const block of await measureSome(page.locator('.page-code pre'), `/connect at ${width}px`)) {
+      const message = `/connect at ${width}px ${block.element}`
+      expect(block.whiteSpace, message).toBe('pre-wrap')
+      expect(block.fits, message).toBe(true)
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   }
