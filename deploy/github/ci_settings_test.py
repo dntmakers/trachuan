@@ -28,7 +28,6 @@ SETUP_GO = 'actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e'
 SETUP_NODE = 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1'
 CHECKOUT = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
 LINT = 'golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a'
-ON_MAIN = "${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}"
 JOB_KEYS = {'needs', 'if', 'runs-on', 'timeout-minutes', 'strategy', 'steps'}
 STEP_KEYS = {'if', 'run', 'uses', 'name', 'with', 'env', 'id'}
 GO_WITH = {'go-version-file': 'go.mod', 'cache': False}
