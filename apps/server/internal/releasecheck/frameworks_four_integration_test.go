@@ -81,7 +81,7 @@ func TestFrameworksSmoke_ExactSteps(t *testing.T) {
 				require.NoError(t, err)
 				if reader == "serve" {
 					q := embedding.QueryRecipe1()
-					_, err = serve.Open(ctx, db, embedding.Query{Client: client, RecipeHash: q.Hash(), ExpectedRecipe: &q}, serve.Options{CursorKey: make([]byte, 32), ParserTable: parse.Default()})
+					_, err = serve.Open(ctx, db, embedding.Query{Client: client, RecipeHash: q.Hash(), ExpectedRecipe: &q}, serve.Options{Pair: serve.PinService(testfixture.EmbeddedRegistry()), CursorKey: make([]byte, 32), ParserTable: parse.Default()})
 				} else {
 					_, err = checkFrameworksDatabase(ctx, db, name, client, parse.Default())
 				}

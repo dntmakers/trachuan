@@ -96,7 +96,7 @@ The builder URL and the shell follow the
 The `embed` step calls the document embedder at `CORPUS_EMBEDDER_URL` (default
 `http://127.0.0.1:8092`) and `evaluate` the Go query embedder at
 `CORPUS_QUERY_EMBEDDER_URL` (default `http://127.0.0.1:8091`,
-[local corpus](corpus-local.md)); start both first.
+[embedding services](embedding-services.md)); start both first.
 
 A rerun skips every step directory that still validates and stops at the first
 that does not, naming it; remove that directory and every later one, or start a

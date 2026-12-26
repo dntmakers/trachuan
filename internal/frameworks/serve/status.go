@@ -18,10 +18,14 @@ type SourceStatus struct {
 
 type VersionStatus struct {
 	Counts
-	Access   string         `json:"access"`
-	Readable bool           `json:"readable"`
-	Lineage  Lineage        `json:"lineage,omitzero"`
-	Sources  []SourceStatus `json:"sources,omitempty"`
+	Name      string         `json:"name,omitempty"`
+	Publisher string         `json:"publisher,omitempty"`
+	Released  string         `json:"released,omitempty"`
+	Position  int            `json:"position,omitempty"`
+	Access    string         `json:"access"`
+	Readable  bool           `json:"readable"`
+	Lineage   Lineage        `json:"lineage,omitzero"`
+	Sources   []SourceStatus `json:"sources,omitempty"`
 }
 
 type StatusResponse struct {
@@ -51,7 +55,10 @@ func (e *Engine) CorpusStatus(ctx context.Context, r StatusRequest, caller Calle
 	for _, v := range e.versions {
 		handles[v.id] = v.handle
 		counts := e.partitions[v.id].counts
-		versions[v.handle] = VersionStatus{Counts: counts, Access: v.info.Access, Readable: p.allowed[v.id], Lineage: v.info.Lineage}
+		versions[v.handle] = VersionStatus{
+			Counts: counts, Name: v.info.Name, Publisher: v.info.Publisher, Released: v.released, Position: v.position,
+			Access: v.info.Access, Readable: p.allowed[v.id], Lineage: v.info.Lineage,
+		}
 		response.Totals.Controls += counts.Controls
 		response.Totals.EdgesResolved += counts.EdgesResolved
 		response.Totals.EdgesUnresolved += counts.EdgesUnresolved

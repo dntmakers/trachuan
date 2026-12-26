@@ -55,8 +55,13 @@ func (r *Resolver) openFrameworks(ctx context.Context, name string, entry *cache
 	}
 	entry.pool, entry.closePool = pool, pool.Close
 	r.mu.Unlock()
-	query := embedding.QueryRecipe1()
-	engine, err := serve.Open(ctx, pool, r.EmbedderFor(query.Hash(), query), *r.Frameworks)
+	registry, err := embedding.EmbeddedRegistry()
+	if err != nil {
+		return fmt.Errorf("load embedding registry: %w", err)
+	}
+	query, options := registry.Service().Query, *r.Frameworks
+	options.Pair = serve.PinService(registry)
+	engine, err := serve.Open(ctx, pool, r.EmbedderFor(query.Hash(), query), options)
 	if err != nil {
 		return err
 	}

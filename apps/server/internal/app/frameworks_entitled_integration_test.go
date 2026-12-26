@@ -80,6 +80,7 @@ func TestFrameworkEntitled_LiveStoreWithoutRelease(t *testing.T) {
 		}{
 			{"GET", "/api/v1/frameworks", nil},
 			{"GET", "/api/v1/frameworks/versions/fw:fw-alpha:1", nil},
+			{"GET", "/api/v1/frameworks/versions/fw:fw-alpha:1/outline", nil},
 			{"GET", "/api/v1/frameworks/controls/fw:fw-alpha:1%23A-1", nil},
 			{"POST", "/api/v1/frameworks/search", map[string]any{"query": "quartz"}},
 			{"GET", "/api/v1/frameworks/mappings?handle=fw%3Afw-alpha%3A1%23A-1", nil},

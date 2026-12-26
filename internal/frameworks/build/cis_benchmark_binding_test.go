@@ -87,7 +87,7 @@ func checkCISSourceError(t *testing.T, err error, mismatch bool) {
 }
 
 func TestCISBenchmark_Binding(t *testing.T) {
-	cisCheckBenchmarkBinding(t, "cisbenchgcpfoundation-v5-0-1-pdf", "cisbenchgcpfoundation", "v5.0.1", "2")
+	cisCheckBenchmarkBinding(t, "cisbenchgcpfoundation-v5-0-1-pdf", "cisbenchgcpfoundation", "v5.0.1", "3")
 }
 
 func TestCISBenchmark_AWS(t *testing.T) {

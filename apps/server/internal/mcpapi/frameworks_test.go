@@ -37,6 +37,7 @@ func TestFrameworkErrors_FixedMessages(t *testing.T) {
 		{serve.ErrReleaseExpired, "release_expired", "Release expired."},
 		{serve.ErrCursorExpired, "cursor_expired", "Cursor expired."},
 		{serve.ErrInvalidNext, "invalid_next", "Invalid continuation."},
+		{serve.ErrNotFound, "not_found", "Not found."},
 		{serve.ErrUnavailable, "unavailable", "Service unavailable."},
 		{serve.ErrRateLimited, "rate_limited", "Rate limited."},
 	} {

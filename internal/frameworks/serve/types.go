@@ -15,6 +15,7 @@ type Caller struct {
 type Options struct {
 	CursorKey   []byte
 	ParserTable parse.Table
+	Pair        PinnedPair
 }
 
 type Request struct {
@@ -94,6 +95,8 @@ type Engine struct {
 type version struct {
 	id           int64
 	ordinal      int
+	position     int
+	released     string
 	handle       string
 	aliases      []string
 	cisBenchmark bool

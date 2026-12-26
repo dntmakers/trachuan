@@ -1,11 +1,12 @@
 import fnmatch
-import json
 import os
 import pathlib
 import re
 import shlex
 import subprocess
 from typing import NamedTuple
+
+from toolchain_check import query_language, server_go
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -165,8 +166,7 @@ def filter_gaps(workflow, output, needed):
 
 def wrong_builder(containerfile, builder):
     if containerfile == "queryembed.Containerfile":
-        recipe = json.loads((ROOT / "internal/embedding/recipes/vi-v2-query.json").read_text())
-        wanted = recipe["language"].removeprefix("go ")
+        wanted = query_language(ROOT).removeprefix("go ")
     else:
-        wanted = re.search(r"(?m)^go (\S+)$", (ROOT / "go.mod").read_text()).group(1)
+        wanted = server_go(ROOT)
     return None if builder == wanted else wanted

@@ -46,8 +46,16 @@ paragraph gaps and tolerances in `geometry.json`. Use points from the top left.
 Freeze only reviewed structural constants in the fingerprint-bound parser. The
 build never reads acceptance files. `TestCISBenchmark_Geometry` uses invented
 boxes at, inside and outside each bound. Private acceptance reruns the real
-binding against every page and compares the canonical record hashes. A changed
-band needs a revision and fresh review.
+binding against every page and compares the canonical record hashes.
+
+A parser revision names the records that a binding emits for its source. Raise
+it when any of those records changes. A changed band needs fresh review and a
+new revision. A change that can only turn a successful parse into a failure
+keeps the revision. So does a change to a shared rule that leaves every field a
+binding emits as it was. For both, a private replay must prove the records and
+the recipe hash byte-identical. It covers every bound edition with the pinned
+reader, on the code that merges. A field outside the canonical record needs its
+own comparison.
 
 An edition can carry reviewed constants that admit one source shape these rules
 reject. [Profile pins](frameworks-cis-profile-pins.md) owns their common rule,

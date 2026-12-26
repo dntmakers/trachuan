@@ -17,6 +17,7 @@ import (
 
 	"danny.vn/trachuan/internal/frameworks/build"
 	frameworkserve "danny.vn/trachuan/internal/frameworks/serve"
+	"danny.vn/trachuan/internal/frameworks/testfixture"
 	"danny.vn/trachuan/internal/testframeworks"
 	"danny.vn/trachuan/internal/testpg"
 	"github.com/jackc/pgx/v5"
@@ -129,7 +130,7 @@ func frameworkFixtureWith(t *testing.T, changed bool, logicalRelease string, ext
 	pool, err := pgxpool.New(ctx, base.String())
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
-	engine, err := frameworkserve.Open(ctx, pool, frameworkFixtureQuery{}, frameworkserve.Options{ParserTable: parse.Default(), CursorKey: []byte(strings.Repeat("s", 32))})
+	engine, err := frameworkserve.Open(ctx, pool, frameworkFixtureQuery{}, frameworkserve.Options{Pair: frameworkserve.PinService(testfixture.EmbeddedRegistry()), ParserTable: parse.Default(), CursorKey: []byte(strings.Repeat("s", 32))})
 	require.NoError(t, err)
 	return engine, pool, base
 }
@@ -184,7 +185,7 @@ func TestFrameworkFixture_ParseRecipeCompatibility(t *testing.T) {
 		t.Run(fmt.Sprint(tc.version), func(t *testing.T) {
 			_, err := pool.Exec(ctx, `UPDATE release SET parse_recipe = jsonb_set(parse_recipe, '{version}', to_jsonb($1::int)) WHERE singleton`, tc.version)
 			require.NoError(t, err)
-			_, err = frameworkserve.Open(ctx, pool, frameworkFixtureQuery{}, frameworkserve.Options{ParserTable: parse.Default(), CursorKey: []byte(strings.Repeat("s", 32))})
+			_, err = frameworkserve.Open(ctx, pool, frameworkFixtureQuery{}, frameworkserve.Options{Pair: frameworkserve.PinService(testfixture.EmbeddedRegistry()), ParserTable: parse.Default(), CursorKey: []byte(strings.Repeat("s", 32))})
 			if tc.valid {
 				require.NoError(t, err)
 			} else {
