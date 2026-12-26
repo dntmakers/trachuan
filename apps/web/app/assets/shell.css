@@ -20,7 +20,7 @@
 .footer-inner { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; padding-block: 28px; color: var(--color-footer-muted); font-size: 14px; }
 .footer-inner a { color: var(--color-footer-muted); }
 .footer-source { margin-left: auto; }
-@media (max-width: 767px) {
+@media (width < 768px) {
   .site-main { padding: 24px 16px; }
   .menu-button { display: flex; justify-content: center; align-items: center; min-width: 44px; min-height: 44px; margin-left: auto; padding: 8px; }
   .header-menu { display: none; flex-basis: 100%; align-items: stretch; flex-direction: column; }

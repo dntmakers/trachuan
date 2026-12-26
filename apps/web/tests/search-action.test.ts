@@ -1,16 +1,17 @@
 // @vitest-environment happy-dom
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, type mount } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import Search from '../app/pages/vn/search.vue'
 import { createApi } from '../app/api/client'
 import { createPinia, setActivePinia } from 'pinia'
 import { useSearchDraftStore } from '../app/stores/search-draft'
+import { mountPage } from './mount-page'
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } })
 const page = { release: '20261111_1', next_cursor: 'cursor-a', abstain: false, hits: [{ doc: 'vn:vbpl:1' }] }
 const expired = () => json({ error: { code: 'release_expired', message: 'expired' } }, 409)
-function setup(fetch: typeof globalThis.fetch, route: { query: Record<string, string> } = { query: {} }) {
+async function setup(fetch: typeof globalThis.fetch, route: { query: Record<string, string> } = { query: {} }) {
   const session = { account: { id: 1, email: 'test@example.invalid', created_at: '2026-01-01T00:00:00Z' }, csrfToken: 'token-a', status: 'signed-in' as const }
   const api = createApi({ origin: 'http://localhost', session, fetch: input => (input as Request).url.endsWith('/api/v1/frameworks') ? Promise.resolve(json({ error: { code: 'not_found' } }, 404)) : (input as Request).url.endsWith('/api/v1/status') ? Promise.resolve(json({ doc_types: [{ value: 'Type fixture', count: 2 }], issuers: [{ value: 'Issuer fixture', count: 1 }] })) : fetch(input) })
   vi.stubGlobal('definePageMeta', () => {})
@@ -24,7 +25,7 @@ function setup(fetch: typeof globalThis.fetch, route: { query: Record<string, st
   vi.stubGlobal('onMounted', onMounted)
   vi.stubGlobal('useApi', () => api)
   setActivePinia(createPinia())
-  const wrapper = mount(Search, { global: { stubs: { NuxtLayout: { template: '<div><slot name="header" /><slot /></div>' }, SearchResults: { props: ['result', 'query'], emits: ['clearFilters'], template: `<div class="result-stub search-results"><h1 tabindex="-1">{{ result.hits?.length }}</h1><span class="highlight-query">{{ query }}</span><button @click="$emit('clearFilters')">Clear filters</button></div>` }, SearchNodePicker: true } } })
+  const wrapper = await mountPage(Search, { global: { stubs: { NuxtLayout: { template: '<div><slot name="header" /><slot /></div>' }, SearchResults: { props: ['result', 'query'], emits: ['clearFilters'], template: `<div class="result-stub search-results"><h1 tabindex="-1">{{ result.hits?.length }}</h1><span class="highlight-query">{{ query }}</span><button @click="$emit('clearFilters')">Clear filters</button></div>` }, SearchNodePicker: true } } })
   return { wrapper, session }
 }
 async function submit(wrapper: ReturnType<typeof mount>) {
@@ -40,7 +41,7 @@ afterEach(() => vi.unstubAllGlobals())
 it('does not resend the query after the account changes during a pinned search', async () => {
   const calls: Request[] = []
   let finish!: (response: Response) => void
-  const { wrapper, session } = setup(async input => {
+  const { wrapper, session } = await setup(async input => {
     calls.push(input as Request)
     if (calls.length === 1) return json(page)
     if (calls.length === 2) return new Promise(resolve => { finish = resolve })
@@ -59,7 +60,7 @@ it('does not resend the query after the account changes during a pinned search',
 it('aborts a pending search on unmount and drops a late expiration response', async () => {
   const calls: Request[] = []
   let finish!: (response: Response) => void
-  const { wrapper } = setup(async input => {
+  const { wrapper } = await setup(async input => {
     calls.push(input as Request)
     if (calls.length === 1) return json(page)
     if (calls.length === 2) return new Promise(resolve => { finish = resolve })
@@ -75,7 +76,7 @@ it('aborts a pending search on unmount and drops a late expiration response', as
 })
 it('stops an expired cursor without restarting the search', async () => {
   const calls: { body: Record<string, unknown>, csrf: string | null }[] = []
-  const { wrapper, session } = setup(async input => {
+  const { wrapper, session } = await setup(async input => {
     const request = input as Request
     calls.push({ body: await request.json(), csrf: request.headers.get('x-csrf-token') })
     return calls.length === 2 ? expired() : json(page)
@@ -92,7 +93,7 @@ it('stops an expired cursor without restarting the search', async () => {
 
 it('appends cursor pages and stops at the end', async () => {
   const calls: Record<string, unknown>[] = []
-  const { wrapper } = setup(async input => {
+  const { wrapper } = await setup(async input => {
     calls.push(await (input as Request).json())
     return json(calls.length === 1 ? page : { release: '20261111_1', abstain: false, hits: [{ doc: 'vn:vbpl:2' }] })
   })
@@ -107,7 +108,7 @@ it('appends cursor pages and stops at the end', async () => {
 it('does not refresh CSRF or retry after unmount during a pending request', async () => {
   const calls: Request[] = []
   let finish!: (response: Response) => void
-  const { wrapper } = setup(async input => {
+  const { wrapper } = await setup(async input => {
     calls.push(input as Request)
     return new Promise(resolve => { finish = resolve })
   })
@@ -120,7 +121,7 @@ it('does not refresh CSRF or retry after unmount during a pending request', asyn
 
 it('loads facets and sends selected filters without writing them to browser state', async () => {
   const calls: { url: string, body?: Record<string, unknown> }[] = []
-  const { wrapper } = setup(async input => {
+  const { wrapper } = await setup(async input => {
     const request = input as Request
     calls.push({ url: request.url, ...(request.method === 'POST' ? { body: await request.json() } : {}) })
     return request.url.endsWith('/api/v1/status') ? json({ doc_types: [{ value: 'Type fixture', count: 2 }], issuers: [{ value: 'Issuer fixture', count: 1 }] }) : json(page)
@@ -137,7 +138,7 @@ it('loads facets and sends selected filters without writing them to browser stat
 it('reads a valid topic node once without persisting form state', async () => {
   const route = { query: { node: '1.2' } }
   const calls: Record<string, unknown>[] = []
-  const { wrapper } = setup(async input => { calls.push(await (input as Request).json()); return json(page) }, route)
+  const { wrapper } = await setup(async input => { calls.push(await (input as Request).json()); return json(page) }, route)
   route.query.node = '3.4'
   await submit(wrapper)
   expect(calls[0]?.nodes).toEqual(['1.2'])
@@ -147,7 +148,7 @@ it('reads a valid topic node once without persisting form state', async () => {
 
 it('keeps paging available after a temporary error', async () => {
   let count = 0
-  const { wrapper } = setup(async () => ++count === 1 ? json(page) : json({ error: { code: 'invalid_request', message: 'error' } }, 400))
+  const { wrapper } = await setup(async () => ++count === 1 ? json(page) : json({ error: { code: 'invalid_request', message: 'error' } }, 400))
   await submit(wrapper)
   await more(wrapper)
   expect(wrapper.findAll('button').some(button => button.text() === 'Show more results')).toBe(true)
@@ -174,7 +175,7 @@ it('limits each facet selection to ten values', async () => {
   vi.stubGlobal('useRouter', () => ({ replace: vi.fn() }))
   vi.stubGlobal('useApi', () => api)
   setActivePinia(createPinia())
-  const wrapper = mount(Search, { global: { stubs: { NuxtLayout: { template: '<div><slot name="header" /><slot /></div>' }, SearchResults: true, SearchNodePicker: true } } })
+  const wrapper = await mountPage(Search, { global: { stubs: { NuxtLayout: { template: '<div><slot name="header" /><slot /></div>' }, SearchResults: true, SearchNodePicker: true } } })
   await flushPromises()
   for (const button of wrapper.findAll('.filter-more')) await button.trigger('click')
   const fieldsets = wrapper.findAll('.search-filters > fieldset')
@@ -191,12 +192,12 @@ it('limits each facet selection to ten values', async () => {
 
 it('consumes a home draft once and submits its filter without persisting the query', async () => {
   const calls: Record<string, unknown>[] = []
-  const { wrapper } = setup(async input => { calls.push(await (input as Request).json()); return json(page) })
+  const { wrapper } = await setup(async input => { calls.push(await (input as Request).json()); return json(page) })
   wrapper.unmount()
   const pinia = createPinia()
   setActivePinia(pinia)
   useSearchDraftStore().draft = { query: 'draft fixture', inForceOnly: false }
-  const mounted = mount(Search, { global: { plugins: [pinia], stubs: { NuxtLayout: { template: '<div><slot name="header" /><slot /></div>' }, SearchResults: true, SearchNodePicker: true } } })
+  const mounted = await mountPage(Search, { global: { plugins: [pinia], stubs: { NuxtLayout: { template: '<div><slot name="header" /><slot /></div>' }, SearchResults: true, SearchNodePicker: true } } })
   await flushPromises()
   expect(calls).toHaveLength(1)
   expect(calls[0]).toMatchObject({ query: 'draft fixture', in_force_only: false })
@@ -207,7 +208,7 @@ it('consumes a home draft once and submits its filter without persisting the que
 
 it('keeps filter changes local until the next submission', async () => {
   const calls: Record<string, unknown>[] = []
-  const { wrapper } = setup(async input => { calls.push(await (input as Request).json()); return json(page) })
+  const { wrapper } = await setup(async input => { calls.push(await (input as Request).json()); return json(page) })
   await flushPromises()
   await wrapper.findAll('.facet-option').find(label => label.text().includes('Type fixture'))!.get('input').setValue(true)
   expect(calls).toHaveLength(0)
@@ -219,7 +220,7 @@ it('keeps filter changes local until the next submission', async () => {
 it('keeps the previous result area while a new search loads', async () => {
   let count = 0
   let finish!: (response: Response) => void
-  const { wrapper } = setup(async () => ++count === 1 ? json(page) : new Promise(resolve => { finish = resolve }))
+  const { wrapper } = await setup(async () => ++count === 1 ? json(page) : new Promise(resolve => { finish = resolve }))
   await submit(wrapper)
   await wrapper.get('form').trigger('submit')
   expect(wrapper.find('.search-results-pending').exists()).toBe(true)
@@ -232,7 +233,7 @@ it('keeps the previous result area while a new search loads', async () => {
 
 it('submits on Enter but not Shift+Enter or during text composition', async () => {
   const calls: Record<string, unknown>[] = []
-  const { wrapper } = setup(async input => { calls.push(await (input as Request).json()); return json(page) })
+  const { wrapper } = await setup(async input => { calls.push(await (input as Request).json()); return json(page) })
   const field = wrapper.get('textarea')
   await field.setValue('fixture question')
   await field.trigger('keydown', { key: 'Enter', shiftKey: true })
@@ -249,7 +250,7 @@ it('submits on Enter but not Shift+Enter or during text composition', async () =
 
 it('retries the failed cursor request and appends its result', async () => {
   const bodies: Record<string, unknown>[] = []
-  const { wrapper } = setup(async input => {
+  const { wrapper } = await setup(async input => {
     bodies.push(await (input as Request).json())
     if (bodies.length === 2) return json({}, 503)
     return json(bodies.length === 1 ? page : { release: page.release, abstain: false, hits: [{ doc: 'vn:vbpl:2' }] })
@@ -267,7 +268,7 @@ it('retries the failed cursor request and appends its result', async () => {
 
 it('clears filters using the submitted query when the field is empty', async () => {
   const bodies: Record<string, unknown>[] = []
-  const { wrapper } = setup(async input => { bodies.push(await (input as Request).json()); return json({ release: page.release, abstain: true, hits: [] }) })
+  const { wrapper } = await setup(async input => { bodies.push(await (input as Request).json()); return json({ release: page.release, abstain: true, hits: [] }) })
   document.body.appendChild(wrapper.element)
   await submit(wrapper)
   await wrapper.get('textarea').setValue('')
@@ -281,7 +282,7 @@ it('clears filters using the submitted query when the field is empty', async () 
 })
 
 it('focuses the error heading when a retry fails again', async () => {
-  const { wrapper } = setup(async () => json({}, 503))
+  const { wrapper } = await setup(async () => json({}, 503))
   document.body.appendChild(wrapper.element)
   await submit(wrapper)
   await wrapper.get('[role="alert"] button').trigger('click')
@@ -292,11 +293,11 @@ it('focuses the error heading when a retry fails again', async () => {
 
 it('replaces disallowed search query parameters through the router', async () => {
   const replace = vi.fn()
-  const { wrapper } = setup(async () => json(page))
+  const { wrapper } = await setup(async () => json(page))
   wrapper.unmount()
   vi.stubGlobal('useRoute', () => ({ query: { node: '1', q: 'private' }, hash: '' }))
   vi.stubGlobal('useRouter', () => ({ replace }))
-  const mounted = mount(Search, { global: { stubs: { NuxtLayout: { template: '<div><slot name="header" /><slot /></div>' }, SearchResults: true, SearchNodePicker: true } } })
+  const mounted = await mountPage(Search, { global: { stubs: { NuxtLayout: { template: '<div><slot name="header" /><slot /></div>' }, SearchResults: true, SearchNodePicker: true } } })
   await flushPromises()
   expect(replace).toHaveBeenCalledWith(expect.objectContaining({ query: { node: '1' } }))
   mounted.unmount()
@@ -305,7 +306,7 @@ it('replaces disallowed search query parameters through the router', async () =>
 
 it('shows restored text and keeps the submitted query for paging and editing', async () => {
   const bodies: Record<string, unknown>[] = []
-  const { wrapper } = setup(async input => {
+  const { wrapper } = await setup(async input => {
     bodies.push(await (input as Request).json())
     return json({ ...page, restored_query: 'câu hỏi <b>fixture</b>' })
   })
@@ -331,7 +332,7 @@ it('shows restored text and keeps the submitted query for paging and editing', a
 
 it('shows restored text on abstention and omits the notice when absent', async () => {
   let count = 0
-  const { wrapper } = setup(async () => json({ release: page.release, abstain: true, hits: [], ...(++count === 1 ? { restored_query: 'câu hỏi' } : {}) }))
+  const { wrapper } = await setup(async () => json({ release: page.release, abstain: true, hits: [], ...(++count === 1 ? { restored_query: 'câu hỏi' } : {}) }))
   await submit(wrapper)
   expect(wrapper.text()).toContain('Searched for')
   expect(wrapper.text()).toContain('câu hỏi')
@@ -344,7 +345,7 @@ it('shows restored text on abstention and omits the notice when absent', async (
 
 it.each(['unavailable', 'release_expired'])('hides the restored line on a %s paging error without removing results', async code => {
   let count = 0
-  const { wrapper } = setup(async () => ++count === 1 ? json({ ...page, restored_query: 'câu hỏi' }) : json({ error: { code } }, code === 'unavailable' ? 503 : 409))
+  const { wrapper } = await setup(async () => ++count === 1 ? json({ ...page, restored_query: 'câu hỏi' }) : json({ error: { code } }, code === 'unavailable' ? 503 : 409))
   await submit(wrapper)
   expect(wrapper.text()).toContain('Searched for')
   await more(wrapper)

@@ -60,5 +60,5 @@ function source(value: string | null) { try { return value && new URL(value).pro
 .summary-outline { list-style: none; padding: 0; }
 .summary-outline li { margin-block: 0.75rem; }
 .summary-outline [data-kind="muc"], .summary-outline [data-kind="dieu"] { padding-inline-start: 1rem; }
-@media (max-width: 1023px) { .summary-content { grid-column: 1; } }
+@media (width < 1024px) { .summary-content { grid-column: 1; } }
 </style>

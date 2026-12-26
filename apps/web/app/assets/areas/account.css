@@ -38,7 +38,7 @@
 .account-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 .token-copy { display: flex; align-items: center; gap: 8px; }
 .token-copy .token-value { flex: 1; min-width: 0; }
-@media (max-width: 767px) {
+@media (width < 768px) {
   .account-page { padding: 24px 16px 48px; }
   .account-heading, .account-card-head, .account-danger, .account-row { align-items: stretch; flex-direction: column; }
   .account-security-head { align-items: stretch; flex-direction: column; }

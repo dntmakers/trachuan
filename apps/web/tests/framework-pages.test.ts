@@ -14,7 +14,7 @@ import { frameworkMessages } from '../i18n/frameworks'
 const alpha = 'fw:fw-alpha:2.1'
 const beta = 'fw:fw-beta:1.0'
 const counts = { controls: 1, edges_resolved: 0, edges_unresolved: 0 }
-function setup(mode: string, page: typeof List, unavailable = false, missing = false, replies: unknown[] = []) {
+function setup(mode: string, page: typeof List, unavailable = false, missing = false, replies: unknown[] = [], language: 'en' | 'vi' = 'en') {
   const readable = mode === 'full'
   const versions = { [alpha]: { ...counts, access: 'licensed', readable }, ...(mode === 'reduced' ? {} : { [beta]: { ...counts, access: 'free', readable: true } }) }
   const framework = { code: 'fw-alpha', version: '2.1', name: 'Synthetic alpha', publisher: 'Synthetic publisher', access: 'licensed', readable }
@@ -40,16 +40,16 @@ function setup(mode: string, page: typeof List, unavailable = false, missing = f
   const notFound = vi.fn()
   vi.stubGlobal('computed', computed)
   vi.stubGlobal('ref', ref)
-  vi.stubGlobal('useState', () => ref('en'))
+  vi.stubGlobal('useState', () => ref(language))
   vi.stubGlobal('definePageMeta', () => {})
   vi.stubGlobal('useRoute', () => ({ params: { code: 'fw-alpha', version: '2.1' }, query: { citation: 'A' } }))
-  vi.stubGlobal('useFrameworkPage', () => ({ language: ref('en'), notFound, api: { client: { GET: get, POST: post }, session: { csrfToken: 'synthetic' }, captureAction: () => ({ accountId: 1, csrfToken: 'synthetic' }), forAction: () => ({ POST: post }) } }))
+  vi.stubGlobal('useFrameworkPage', () => ({ language: ref(language), notFound, api: { client: { GET: get, POST: post }, session: { csrfToken: 'synthetic' }, captureAction: () => ({ accountId: 1, csrfToken: 'synthetic' }), forAction: () => ({ POST: post }) } }))
   vi.stubGlobal('useAsyncData', async (_key: string, callback: () => Promise<unknown>) => ({ data: ref(await callback()), clear }))
   const root = defineComponent({ render: () => h(Suspense, null, { default: () => h(page) }) })
-  const wrapper = mount(root, { global: { components: { FrameworkRead, FrameworkGaps, FrameworkUnits }, stubs: { NuxtLink: { template: '<a><slot /></a>' }, CorpusControl: true } } })
+  const wrapper = mount(root, { global: { components: { FrameworkRead, FrameworkGaps, FrameworkUnits }, stubs: { NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' }, CorpusControl: true } } })
   return { wrapper, get, post, clear, notFound }
 }
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
 for (const mode of ['reduced', 'mixed', 'full']) {
   it(`shows ${mode} data on the list, version, control and search pages`, async () => {
@@ -270,4 +270,178 @@ it('clears the search rows before a failed restart on cursor expiry', async () =
   const { wrapper } = await searchToExpiry([searchResult('first', 'cursor-a'), expired, failed])
   expect(wrapper.find('[role="alert"]').exists()).toBe(true)
   expect(wrapper.text()).not.toContain('first')
+})
+
+it.each([
+  ['en', 'no_hits', [], ['Nothing found.']],
+  ['vi', 'no_hits', undefined, ['Không tìm thấy mục nào.']],
+  ['en', 'low_confidence', [searchHit], ['Weak evidence', 'Results are shown, but the match is weak. Check carefully before citing.', 'A']],
+  ['vi', 'low_confidence', [searchHit], ['Bằng chứng yếu', 'Kết quả vẫn hiện, nhưng độ khớp thấp. Kiểm tra kỹ trước khi dẫn chiếu.', 'A']],
+] as const)('words an abstention without a message in %s for %s', async (language, reason, hits, words) => {
+  const { wrapper } = setup('mixed', Search, false, false, [{ response: { status: 200 }, data: { release: '20990101', abstain: true, reason, message: '', hits } }], language)
+  await flushPromises()
+  await wrapper.get('input').setValue('query')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  for (const text of words) expect(wrapper.text()).toContain(text)
+  expect(wrapper.findAll('p').every(paragraph => paragraph.text() !== '')).toBe(true)
+})
+
+it('shows no abstention words for an ordinary result', async () => {
+  const { wrapper } = setup('mixed', Search, false, false, [searchResult('first')])
+  await flushPromises()
+  await wrapper.get('input').setValue('query')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.text()).not.toContain('Weak evidence')
+  expect(wrapper.text()).not.toContain('Nothing found.')
+})
+
+it('shows no score and puts the title of a hit inside its link', async () => {
+  const hit = { ...searchHit, lookup: undefined, score: 0.03278688524590164, title: 'Synthetic title', mappings: 2 }
+  const { wrapper } = setup('mixed', Search, false, false, [{ response: { status: 200 }, data: { release: '20990101', abstain: false, hits: [hit] } }])
+  await flushPromises()
+  await wrapper.get('input').setValue('query')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.text()).not.toContain('0.03')
+  expect(wrapper.get('article a').text()).toBe('A Synthetic title')
+  expect(wrapper.get('article .fw-meta').text()).toBe('control · 2 Mappings')
+})
+
+it('leaves the main landmark to the layout', async () => {
+  for (const page of [List, Search, Version, Control]) {
+    const { wrapper } = setup('mixed', page)
+    await flushPromises()
+    expect(wrapper.find('main').exists()).toBe(false)
+    expect(wrapper.findAll('h1')).toHaveLength(1)
+    wrapper.unmount()
+  }
+})
+
+it.each([['en', 'Supersedes:'], ['vi', 'Thay thế:']] as const)('labels the lineage of a listed version in %s', async (language, label) => {
+  const { wrapper, get } = setup('mixed', List, false, false, [], language)
+  await flushPromises()
+  expect(wrapper.text()).not.toContain(label)
+  wrapper.unmount()
+  const listed = { data: { totals: counts, versions: { [alpha]: { ...counts, access: 'free', readable: true, lineage: { supersedes: 'fw:fw-alpha:2.0' } } } }, response: { status: 200 } }
+  get.mockResolvedValueOnce(listed)
+  const root = defineComponent({ render: () => h(Suspense, null, { default: () => h(List) }) })
+  const page = mount(root, { global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } } })
+  await flushPromises()
+  expect(page.text()).toContain(`${label} fw-alpha 2.0`)
+  expect(page.findAll('.fw-row a').map(link => link.attributes('href'))).toEqual(['/frameworks/fw-alpha/2.1', '/frameworks/fw-alpha/2.0'])
+})
+
+async function submitQuery(wrapper: ReturnType<typeof setup>['wrapper'], query: string) {
+  await wrapper.get('input').setValue(query)
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+}
+const answer = (data: object) => ({ response: { status: 200 }, data: { release: '20990101', ...data } })
+
+it('drops an empty result when the next search fails', async () => {
+  const { wrapper } = setup('mixed', Search, false, false, [answer({ abstain: true, reason: 'no_hits' }), failed])
+  await flushPromises()
+  await submitQuery(wrapper, 'nothing')
+  expect(wrapper.text()).toContain('Nothing found.')
+  await submitQuery(wrapper, 'other')
+  expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+  expect(wrapper.text()).not.toContain('Nothing found.')
+})
+
+it('drops a weak result and its hits while the next search runs', async () => {
+  let finish: (value: unknown) => void = () => {}
+  const { wrapper } = setup('mixed', Search, false, false, [answer({ abstain: true, reason: 'low_confidence', hits: [searchHit], next_cursor: 'cursor-a' }), new Promise((resolve) => { finish = resolve })])
+  await flushPromises()
+  await submitQuery(wrapper, 'weak')
+  expect(wrapper.text()).toContain('Weak evidence')
+  await submitQuery(wrapper, 'slow')
+  expect(wrapper.text()).not.toContain('Weak evidence')
+  expect(wrapper.find('article').exists()).toBe(false)
+  expect(wrapper.find('button[type="button"]').exists()).toBe(false)
+  finish(searchResult('fresh'))
+  await flushPromises()
+  expect(wrapper.get('article').text()).toContain('fresh')
+})
+
+it('shows the access notice of the newest answer only', async () => {
+  const notice = frameworkMessages('en').accessUnavailable
+  const { wrapper } = setup('mixed', Search, true, false, [searchResult('first'), answer({ abstain: false, access_unavailable: true, hits: [searchHit] }), failed])
+  await flushPromises()
+  expect(wrapper.text()).toContain(notice)
+  await submitQuery(wrapper, 'one')
+  expect(wrapper.text()).not.toContain(notice)
+  await submitQuery(wrapper, 'two')
+  expect(wrapper.text()).toContain(notice)
+  await submitQuery(wrapper, 'three')
+  expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+  expect(wrapper.text()).not.toContain(notice)
+})
+
+it('drops the restart notice when the next search page fails', async () => {
+  const { wrapper } = await searchToExpiry([searchResult('first', 'cursor-a'), expired, searchResult('fresh', 'cursor-b'), failed])
+  expect(wrapper.text()).toContain(reloaded)
+  await wrapper.get('button[type="button"]').trigger('click')
+  await flushPromises()
+  expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+  expect(wrapper.text()).toContain('fresh')
+  expect(wrapper.text()).not.toContain(reloaded)
+})
+
+function held() {
+  let finish: (value: unknown) => void = () => {}
+  const reply = new Promise((resolve) => { finish = resolve })
+  return { reply, finish: (value: unknown) => finish(value) }
+}
+async function wait(time: number) {
+  await vi.advanceTimersByTimeAsync(time)
+  await flushPromises()
+}
+
+it.each([
+  ['a result', searchResult('fresh'), 'fresh'],
+  ['an empty result', answer({ abstain: true, reason: 'no_hits' }), 'Không tìm thấy mục nào.'],
+  ['a weak result', answer({ abstain: true, reason: 'low_confidence', hits: [searchHit] }), 'Bằng chứng yếu'],
+  ['an error', failed, 'Bạn thử lại sau.'],
+] as const)('says that a slow search is loading until %s', async (_name, outcome, words) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const slow = held()
+  const { wrapper } = setup('mixed', Search, false, false, [slow.reply], 'vi')
+  await flushPromises()
+  const regions = wrapper.findAll('[role="status"]')
+  expect(regions).toHaveLength(1)
+  expect(regions[0]!.text()).toBe('')
+  await submitQuery(wrapper, 'slow')
+  await wait(150)
+  expect(regions[0]!.text()).toBe('')
+  await wait(100)
+  expect(regions[0]!.text()).toBe('Đang tải…')
+  expect(regions[0]!.get('.search-loading .search-spinner').attributes('aria-hidden')).toBe('true')
+  slow.finish(outcome)
+  await flushPromises()
+  expect(wrapper.findAll('[role="status"]')).toHaveLength(1)
+  expect(wrapper.get('[role="status"]').element).toBe(regions[0]!.element)
+  expect(regions[0]!.text()).toBe('')
+  expect(wrapper.text()).toContain(words)
+})
+
+it('keeps the hits and says by the button that more are loading', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const slow = held()
+  const { wrapper } = setup('mixed', Search, false, false, [searchResult('first', 'cursor-a'), slow.reply])
+  await flushPromises()
+  await submitQuery(wrapper, 'query')
+  await wrapper.get('button[type="button"]').trigger('click')
+  await wait(250)
+  expect(wrapper.get('article').text()).toContain('first')
+  expect(wrapper.get('button[type="button"]').attributes('disabled')).toBeDefined()
+  expect(wrapper.get('[role="status"]').text()).toBe('Loading…')
+  expect(wrapper.get('[role="status"] > div').classes()).toContain('visually-hidden')
+  expect(wrapper.get('.fw-more [aria-hidden="true"].search-loading').text()).toBe('Loading…')
+  slow.finish(searchResult('second'))
+  await flushPromises()
+  expect(wrapper.findAll('article')).toHaveLength(2)
+  expect(wrapper.find('.search-loading').exists()).toBe(false)
+  expect(wrapper.get('[role="status"]').text()).toBe('')
 })

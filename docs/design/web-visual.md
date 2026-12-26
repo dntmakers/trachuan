@@ -125,7 +125,8 @@ cứu", "Xem cách kết nối").
 | Result cards and reader rail cards          | 16                               |
 | Dialogs                                     | 14                               |
 | Inputs                                      | 10                               |
-| Buttons and chips, relation chips included  | pill                             |
+| Buttons                                     | pill                             |
+| Chips, relation chips included              | 22, a pill at one line           |
 | Stamps                                      | 6                                |
 
 Spacing follows an 8 px module. Buttons are at least 44 px tall, 52 px on home.
@@ -144,11 +145,11 @@ that names the action, and `mist` behind it on hover and focus. A ghost button
 reads as a control by its icon, never by colour, so it keeps the colour rule
 that navy text never stands alone as an action. A button is never underlined.
 Chips are the third kind: compact tags that name a topic or a relation, shaped
-as pills without an underline, and they may navigate. Every link and button is a
-target at least 44 px tall. Below 768 px the same holds for topic names in the
-topic tree, which are the main links of the topic pages; tighter row padding
-offsets most of the added height. Icons are inline SVG with `aria-hidden`, never
-text arrows.
+as pills at one line, without an underline, and they may navigate. Every link
+and button is a target at least 44 px tall. Below 768 px the same holds for
+topic names in the topic tree, which are the main links of the topic pages;
+tighter row padding offsets most of the added height. Icons are inline SVG with
+`aria-hidden`, never text arrows.
 
 - A result's actions: "Đọc trong văn bản" / "Read in document" is the primary
   link, on the left, with an inline arrow icon; "Sao chép trích dẫn" / "Copy

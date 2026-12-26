@@ -43,7 +43,7 @@ async function checkChrome(page: Page, path: string, colorScheme: 'light' | 'dar
   for (const pill of hasPills ? await measureSome(pills, path) : await measure(pills)) {
     const message = `${path} ${pill.element}`
     expect(pill.height, message).toBeGreaterThanOrEqual(44)
-    expect(pill.radius, message).toBeGreaterThanOrEqual(pill.height / 2)
+    expect(pill.radius, message).toBeGreaterThanOrEqual((pill.chip ? Math.min(pill.height, 44) : pill.height) / 2)
   }
   await page.keyboard.press('Tab')
   expect(await page.evaluate(() => {

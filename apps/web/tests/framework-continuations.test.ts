@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils'
-import { computed, defineComponent, h, ref, Suspense } from 'vue'
+import { computed, defineComponent, h, onBeforeUnmount, ref, Suspense } from 'vue'
 import { afterEach, expect, it, vi } from 'vitest'
 import FrameworkRead from '../app/components/FrameworkRead.vue'
 import FrameworkGaps from '../app/components/FrameworkGaps.vue'
@@ -14,6 +14,8 @@ function setup(component: typeof FrameworkRead | typeof FrameworkGaps, replies: 
   const notFound = vi.fn()
   vi.stubGlobal('computed', computed)
   vi.stubGlobal('ref', ref)
+  vi.stubGlobal('onBeforeUnmount', onBeforeUnmount)
+  vi.stubGlobal('useAsyncData', async (_key: string, callback: () => Promise<unknown>) => ({ data: ref(await callback()), clear: vi.fn() }))
   vi.stubGlobal('useState', () => ref('en'))
   vi.stubGlobal('useFrameworkPage', () => ({ language: ref(language), notFound, api: { client: { GET: async (_path: string, options: unknown) => { calls.push(options); return replies.shift() } } } }))
   const root = defineComponent({ render: () => h(Suspense, null, { default: () => h(component, { handle: 'fw:fw-alpha:2.1#A', kind: 'control' }) }) })
@@ -128,7 +130,7 @@ it.each(['release_expired', 'invalid_next'])('restarts after call-level %s on a 
   expect(wrapper.find('button').exists()).toBe(false)
 })
 
-it('does not restart again if the fresh read fails', async () => {
+it('keeps the text and the button, and does not restart again, if the fresh read fails', async () => {
   const { wrapper, calls } = setup(FrameworkRead, [
     response({ release: '20990101', items: [{ units: [head], next: 'next-a' }] }),
     failure('release_expired'),
@@ -139,7 +141,9 @@ it('does not restart again if the fresh read fails', async () => {
   await flushPromises()
   expect(calls).toHaveLength(3)
   expect(wrapper.get('[role="alert"]').text()).toBe('The release has expired.')
-  expect(wrapper.find('button').exists()).toBe(false)
+  expect(wrapper.text()).toContain("The publisher's text needs access to read.")
+  expect(wrapper.text()).not.toContain('The data was updated')
+  expect(wrapper.find('button').exists()).toBe(true)
 })
 
 it('shows the item error if the fresh read also fails', async () => {
