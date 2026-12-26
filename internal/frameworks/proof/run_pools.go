@@ -110,7 +110,7 @@ func poolRowsByRelease(f *Frozen, rows []PoolRow) (map[string]PoolRow, error) {
 	return stored, nil
 }
 
-func poolEdges(f *Frozen) []poolEdge {
+func originalEdges(f *Frozen) []poolEdge {
 	var edges []poolEdge
 	original := map[string]string{"base": f.Baseline.Active.Rel}
 	for name, run := range f.Baseline.Recorded {
@@ -121,6 +121,11 @@ func poolEdges(f *Frozen) []poolEdge {
 			edges = append(edges, poolEdge{rel, pool.Baseline.Rel})
 		}
 	}
+	return edges
+}
+
+func poolEdges(f *Frozen) []poolEdge {
+	edges := originalEdges(f)
 	for _, pool := range f.Pools {
 		edges = append(edges, poolEdge{pool.Baseline.Rel, pool.Trial.Rel})
 	}

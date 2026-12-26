@@ -220,5 +220,8 @@ as its own paragraph.
 
 Join adjacent blocks of different types with two LF bytes. The
 [chunker](frameworks-build.md#steps) splits the resulting body for retrieval
-without changing the control boundary. No public assessment filter, schema
-change or reuse of Controls implementation groups for profile levels.
+without changing the control boundary. No public assessment filter and no reuse
+of Controls implementation groups for profile levels.
+
+The body string alone does not keep the kind of a line. Return the kinds as
+[text blocks](frameworks-text-blocks.md) from the same ownership pass.

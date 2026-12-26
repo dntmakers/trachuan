@@ -34,6 +34,13 @@ const (
 	CodeInternal       = "internal"
 )
 
+const (
+	CodePairedRank       = "paired_rank"
+	CodePairedAbstention = "paired_abstention"
+	CodeFilter           = "filter"
+	CodeRetention        = "retention"
+)
+
 var errTimedOut = errors.New("operation timed out")
 
 type Failure struct {
@@ -165,7 +172,8 @@ func codeRank(code string) int {
 		return 2
 	case CodeUnsafePath:
 		return 3
-	case CodeMembership, CodeControl, CodeChunk, CodeVector, CodeReplayMismatch, CodeFreeOnlyParity:
+	case CodeMembership, CodeControl, CodeChunk, CodeVector, CodeReplayMismatch, CodeFreeOnlyParity,
+		CodePairedRank, CodePairedAbstention, CodeFilter, CodeRetention:
 		return 5
 	case CodeBuild:
 		return 6
@@ -180,7 +188,8 @@ func codeRank(code string) int {
 func allowlistedCode(code string) string {
 	switch code {
 	case CodeUsage, CodeUnsafePath, CodeLocked, CodeInputChanged, CodeBinding, CodeRuntime, CodeRestore, CodeCleanup, CodeIO, CodeCancelled, CodeFreeze,
-		CodeBuild, CodeEvidence, CodeMembership, CodeControl, CodeChunk, CodeVector, CodeReplayMismatch, CodeFreeOnlyParity, CodeInternal:
+		CodeBuild, CodeEvidence, CodeMembership, CodeControl, CodeChunk, CodeVector, CodeReplayMismatch, CodeFreeOnlyParity, CodeInternal,
+		CodePairedRank, CodePairedAbstention, CodeFilter, CodeRetention:
 		return code
 	}
 	return CodeInternal

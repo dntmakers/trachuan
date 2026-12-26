@@ -63,6 +63,9 @@ A release database `frameworks_<rel>` uses schema 2:
 - `quality_gap`: key, class and blocking flag; the kinds are exactly the gap
   kind table in [build](frameworks-build-signing.md), enforced by the schema.
 
+Proposed schema 3 adds the [text blocks](frameworks-text-blocks.md#storage) of a
+body.
+
 Amend schema 2 in place for the first signed release. After the first signature,
 use a new schema version for any DDL change. Schema 1 was never signed and no
 reader accepts it. Old step artifacts follow the

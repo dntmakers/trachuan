@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/ocr"
 	"danny.vn/trachuan/internal/frameworks/parse"
@@ -105,7 +106,12 @@ func BuildGrowthPrefix(ctx context.Context, fixture GrowthFixture, prefixName st
 	if err != nil {
 		return nil, growthWrap("open growth pool", err)
 	}
+	pairs, err := embedding.EmbeddedRegistry()
+	if err != nil {
+		return nil, err
+	}
 	engine, err := serve.Open(ctx, pool, queryEmbedder, serve.Options{
+		Pair:        serve.PinWriter(pairs),
 		ParserTable: parserTable,
 		CursorKey:   append([]byte(nil), cfg.CursorKey...),
 	})
@@ -360,7 +366,11 @@ func runGrowthBuild(ctx context.Context, workspace string, cfg GrowthBuildConfig
 		if poolErr != nil {
 			return nil, nil, poolErr
 		}
-		engine, openErr := serve.Open(ctx, pool, queryEmbedder, serve.Options{ParserTable: table, CursorKey: calKey})
+		pairs, registryErr := embedding.EmbeddedRegistry()
+		if registryErr != nil {
+			return nil, nil, registryErr
+		}
+		engine, openErr := serve.Open(ctx, pool, queryEmbedder, serve.Options{Pair: serve.PinWriter(pairs), ParserTable: table, CursorKey: calKey})
 		if openErr != nil {
 			return nil, nil, openErr
 		}

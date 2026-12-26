@@ -82,20 +82,18 @@ open journals or a failed switch.
   and cache keys. So do
   `apps/server/internal/app/embedder.go:cachedQuery.Recipe` and
   `apps/server/internal/embedcache/client.go:valid`.
-- `internal/frameworks/serve/open.go:Open` defaults to exact matching.
-  `Resolver.openFrameworks` and frameworks smoke explicitly pass a serving
-  option to accept class members. Calibration, evaluation and builds never pass
-  it. `openWithPartitionLimit` applies the selected rule to both columns.
+- `internal/frameworks/serve/open.go:Open` takes the pinned pair and matches
+  both stored hashes exactly; an unset pair fails. `Resolver.openFrameworks` and
+  frameworks smoke explicitly pass a serving option to accept class members.
+  Calibration, evaluation and builds never pass it. `openWithPartitionLimit`
+  applies the selected rule to both columns.
   `internal/frameworks/releaserow/read.go:Read`, which `Open` calls, checks the
-  sealed embed step against the row's own stored document report. Today
-  `steprecipe/steps.go:DecodeStep` compares the step with the compiled `Embed`
-  and `steprecipe/index.go:DecodeDense` compares the row with the compiled
-  `Dense`. With several listed pairs `Read` must bind the two: both hashes in
-  the step must derive from that document report. A step and row that name
-  different documents fail `Read`, and `Open` returns `ErrUnavailable`, even
-  when both pairs are listed or share a class. Keep a separate live recipe for
-  `search.go:embed`, `validateVector` and `identity.go:QueryRecipeHash`. Never
-  replace `e.dense` for calibration.
+  sealed embed step against the row's own stored document report: `DecodeSteps`
+  takes that report, and both hashes in the step must derive from it. A step and
+  row that name different documents fail `Read`, and `Open` returns
+  `ErrUnavailable`, even when both pairs are listed or share a class. Keep a
+  separate live recipe for `search.go:embed`, `validateVector` and
+  `identity.go:QueryRecipeHash`. Never replace `e.dense` for calibration.
 - Under `apps/server/internal/releasecheck`, `database.go:checkDatabase` applies
   the pair rule in place of its comparison with the compiled query hash. It
   binds `embedding.Query` to the image query pin and explicitly passes the

@@ -2,6 +2,7 @@ package embedding
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -157,5 +158,55 @@ func TestRegistry_ZeroValueAcceptsNothing(t *testing.T) {
 	}
 	if registry.Service() != (Pair{}) || registry.Writer() != (Pair{}) || registry.Revision() != 0 {
 		t.Errorf("selections = %+v, %+v, revision %d", registry.Service(), registry.Writer(), registry.Revision())
+	}
+}
+
+func TestValidatePair_NamesTheBrokenRule(t *testing.T) {
+	registry, err := EmbeddedRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	both := func(change func(*Recipe)) func(*Recipe, *Recipe) {
+		return func(document, query *Recipe) { change(document); change(query) }
+	}
+	for _, tc := range []struct {
+		name   string
+		change func(document, query *Recipe)
+		want   registryRule
+	}{
+		{"unchanged", func(*Recipe, *Recipe) {}, ""},
+		{"later patches", func(d, q *Recipe) { d.Language, q.Language = "python 3.14.99", "go 1.27.99" }, ""},
+		{"document text", func(d, _ *Recipe) { d.Revision = "a b" }, ruleReportText},
+		{"query text", func(_, q *Recipe) { q.TokenizerRevision = "" }, ruleReportText},
+		{"document digest", func(d, _ *Recipe) { d.WeightsSHA256 = "ab" }, ruleDigest},
+		{"query digest", func(_, q *Recipe) { q.WeightsSHA256 = strings.Repeat("A", 64) }, ruleDigest},
+		{"document component", func(d, _ *Recipe) { d.Language += "\n" }, ruleReportComponent},
+		{"query component", func(_, q *Recipe) { q.RuntimeLibrary = "onnxruntime" }, ruleReportComponent},
+		{"number", func(_, q *Recipe) { q.TokenCap = 0 }, ruleReportNumber},
+		{"fixed field", both(func(r *Recipe) { r.Pooling = "mean" }), ruleReportFixed},
+		{"runtime", func(d, _ *Recipe) { d.Precision = "int8" }, ruleReportRuntime},
+		{"swapped sides", func(d, q *Recipe) { *d, *q = *q, *d }, ruleReportSide},
+		{"two documents", func(d, q *Recipe) { *q = *d }, ruleReportSide},
+		{"two queries", func(d, q *Recipe) { *d = *q }, ruleReportSide},
+		{"shared model", func(d, _ *Recipe) { d.Model = "example/other" }, ruleSharedFields},
+		{"shared resolved revision", func(d, _ *Recipe) { d.ResolvedRevision = "other" }, ruleSharedFields},
+		{"shared tokenizer", func(d, _ *Recipe) { d.TokenizerSHA256 = strings.Repeat("a", 64) }, ruleSharedFields},
+		{"shared dimensions", func(d, _ *Recipe) { d.Dimensions = 512 }, ruleSharedFields},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			document, query := registry.Writer().Document, registry.Writer().Query
+			tc.change(&document, &query)
+			err := ValidatePair(document, query)
+			if tc.want == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			var rule *registryError
+			if !errors.As(err, &rule) || rule.rule != tc.want {
+				t.Fatalf("ValidatePair = %v, want rule %q", err, tc.want)
+			}
+		})
 	}
 }

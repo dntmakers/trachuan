@@ -29,6 +29,11 @@ type frameworkReadInput struct {
 	Items []serve.ReadItem `json:"items"`
 }
 
+type frameworkOutlineInput struct {
+	frameworkInput
+	Handle string `json:"handle"`
+}
+
 type frameworkGapsInput struct {
 	frameworkInput
 	Versions []string `json:"versions,omitempty"`
@@ -58,6 +63,8 @@ func frameworkSchemas(name string) (*jsonschema.Schema, *jsonschema.Schema) {
 		input.Properties["items"].MaxItems = ptrInt(retrieval.ReadItemsMax)
 		input.Properties["items"].Type = "array"
 		input.Properties["items"].Types = nil
+	case "outline":
+		input, output = schemaFor[frameworkOutlineInput](), schemaFor[serve.OutlineResponse]()
 	case "quality_gaps":
 		input, output = schemaFor[frameworkGapsInput](), schemaFor[serve.GapsResponse]()
 	case "mappings":
