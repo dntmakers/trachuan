@@ -195,7 +195,11 @@ func (f cisText) render(lines []cisLine, m cisMain, mapping bool) (string, error
 			case rawText:
 				b.WriteString(strings.Repeat("\n", 1+l.layout.blanks))
 			default:
-				b.WriteString(m.separator(prev, l))
+				gap, err := m.separator(prev, l)
+				if err != nil {
+					return "", err
+				}
+				b.WriteString(gap)
 			}
 		}
 		if rawText {

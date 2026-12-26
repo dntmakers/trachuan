@@ -6,7 +6,6 @@ import (
 	"reflect"
 
 	"danny.vn/trachuan/internal/frameworks/build"
-	"danny.vn/trachuan/internal/frameworks/serve"
 )
 
 type entitledEngine = build.EntitledCalibrationEngine
@@ -34,52 +33,4 @@ func checkCalibration(ctx context.Context, engine Engine, req EvaluationRequest,
 		return mismatch
 	}
 	return nil
-}
-
-func retentionFailures(ctx context.Context, engine Engine, cases []GoldenCase, scored []CaseResult, caller serve.Caller) []InvariantFailure {
-	var failures []InvariantFailure
-	for i, c := range cases {
-		if c.Adjudication != "accepted" || c.Negative || c.Access != "free" {
-			continue
-		}
-		for _, mode := range []string{"open", "filtered"} {
-			free := scored[i].CaseSets["public"][mode]
-			if free.Rank == 0 && !free.Error {
-				continue
-			}
-			full := scored[i].CaseSets["licensed"][mode]
-			hit := !free.Error && !full.Error && full.Rank > 0 && full.Rank <= 8
-			if caller.Readable != nil {
-				response, err := engine.Search(ctx, caseRequest(c, mode), caller)
-				if err != nil || caseOutcome(c, response, err, nil).Rank == 0 {
-					hit = false
-				}
-			}
-			if !hit {
-				failures = append(failures, InvariantFailure{Operation: "free_hit_retention", Class: "body_index", CaseID: c.ID, Mode: mode})
-			}
-		}
-	}
-	return failures
-}
-
-func checkRetention(ctx context.Context, engine Engine, req EvaluationRequest, rows []CaseResult, result *InvariantResult) {
-	for i := range result.Callers {
-		r := &result.Callers[i]
-		caller := serve.Caller{}
-		if r.Caller != "free-only" {
-			caller.Readable = func(code, access string) bool { return access == "free" || code == r.Caller }
-		}
-		failures := retentionFailures(ctx, engine, req.Cases, rows, caller)
-		if len(failures) > 0 {
-			r.Failures = append(r.Failures, failures...)
-			r.Pass = false
-			result.Pass = false
-			class := r.Classes["body_index"]
-			if class.Status != "not_applicable" {
-				class.Pass = false
-				r.Classes["body_index"] = class
-			}
-		}
-	}
 }

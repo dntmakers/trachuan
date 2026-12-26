@@ -338,7 +338,7 @@ func TestCISBenchmark_AzureAIMLScalarLimits(t *testing.T) {
 		}
 	}
 	for _, gap := range cisAIMLEdges(cisBand{0, 4.548000000000002})[1:] {
-		if (m.separator(cisLine{}, cisLine{pciBox: pciBox{ymin: gap}}) == " ") != (gap <= 4.548000000000002) {
+		if got, err := m.separator(cisLine{}, cisLine{pciBox: pciBox{ymin: gap}}); err != nil || (got == " ") != (gap <= 4.548000000000002) {
 			t.Errorf("paragraph gap %g", gap)
 		}
 	}

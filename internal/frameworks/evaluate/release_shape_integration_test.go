@@ -48,8 +48,10 @@ func TestInvariant_ReleaseShapedFirstStage(t *testing.T) {
 		if mutated {
 			require.NoError(t, mutateClass(ctx, conn, freeCaller(), "control_text"))
 		}
+		opening := time.Now()
 		engine, closeEngine, err := fixtureOpener(ctx, conn, key)
-		require.NoError(t, err)
+		require.NoError(t, err, "open elapsed=%s safe cause: %+v", time.Since(opening), build.IdentifyFailure(err))
+		t.Logf("mutated=%t open elapsed=%s", mutated, time.Since(opening))
 		started := time.Now()
 		observations, err := observe(ctx, engine, req, freeCaller())
 		t.Logf("mutated=%t elapsed=%s cause=%+v", mutated, time.Since(started), build.IdentifyFailure(err))

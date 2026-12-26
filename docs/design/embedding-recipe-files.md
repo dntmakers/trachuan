@@ -1,6 +1,7 @@
 # Embedding compatibility files
 
-Version 1 formats for [runtime upgrades](embedding-runtime-upgrades.md), not
+Version 1 formats for [runtime upgrades](embedding-runtime-upgrades.md). Go and
+Python read the [registry](#registry) and its reports; the other formats are not
 implemented yet. All objects are closed. Require every listed field exactly once
 with its stated case and type. Reject nulls, duplicate keys or IDs, aliases,
 trailing data, invalid UTF-8 and unknown versions. Integers exclude booleans and
@@ -280,8 +281,10 @@ including disabled switches.
   bundle as one data assignment `DATA = "<base64>"` with a final LF. Encode a
   compact JSON object mapping the registry and recipe basenames to base64 of
   their exact bytes. Require canonical standard padded base64. Reject extra
-  modules, assignments, unexpected files and paths in this payload. The updater
-  reads its own immutable copy once. For preflight, parse the target module as
-  bounded data from the verified target archive without importing or executing
-  it. Verify the same registry and report invariants. No proof files, testdata,
-  writable policy or symlink lookup after installation are needed on the host.
+  modules, assignments, unexpected files and paths in this payload. The module
+  has at most 4 MiB (4,194,304 bytes). The generator refuses to write a larger
+  one, and a reader refuses it before parsing. The updater reads its own
+  immutable copy once. For preflight, parse the target module as bounded data
+  from the verified target archive without importing or executing it. Verify the
+  same registry and report invariants. No proof files, testdata, writable policy
+  or symlink lookup after installation are needed on the host.
