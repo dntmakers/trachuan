@@ -21,6 +21,7 @@ requires = ["uv_build==0.14.0"]
 build-backend = "uv_build"
 
 [tool.uv]
+no-build = true
 build-constraint-dependencies = [
     { requirement = "uv_build==0.14.0", hashes = [
         "sha256:1cb29c89fa43ede37d672a98535f24b1a6e8aae2ba95d7cfaca62f07e0bb7c24",

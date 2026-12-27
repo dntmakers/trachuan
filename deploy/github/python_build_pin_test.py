@@ -36,14 +36,18 @@ def locked_violations(project, lock, constraints):
     return found
 
 
-def violations(project, lock):
+def violations(project, lock, files):
     uv = project.get('tool', {}).get('uv', {})
     build = project.get('build-system', {})
     found = [f'unchecked [{table}] key: {key}'
              for table, keys, allowed in (
                  ('build-system', build, {'requires', 'build-backend'}),
-                 ('tool.uv', uv, {'build-constraint-dependencies', 'default-groups'}))
+                 ('tool.uv', uv, {'build-constraint-dependencies', 'default-groups', 'no-build'}))
              for key in sorted(set(keys) - allowed)]
+    if uv.get('no-build') is not True:
+        found.append('tool.uv no-build must be true, or a dependency can build from source')
+    if 'uv.toml' in files:
+        found.append('uv.toml replaces [tool.uv] and escapes this check')
     constraints = {}
     locked = []
     for entry in uv.get('build-constraint-dependencies', []):
@@ -79,9 +83,8 @@ class PythonBuildPinTest(unittest.TestCase):
             with self.subTest(project=path.parent.name):
                 self.assertEqual(violations(
                     tomllib.loads(path.read_text()),
-                    tomllib.loads(path.with_name('uv.lock').read_text())), [])
-                self.assertFalse(path.with_name('uv.toml').exists(),
-                                 'uv.toml replaces [tool.uv] and escapes this check')
+                    tomllib.loads(path.with_name('uv.lock').read_text()),
+                    {entry.name for entry in path.parent.iterdir()}), [])
 
     def test_violations_name_each_unpinned_shape(self):
         digest = 'sha256:' + '0' * 64
@@ -95,8 +98,14 @@ class PythonBuildPinTest(unittest.TestCase):
                 'project': {'name': 'my_app'},
                 'build-system': {'requires': list(requires), 'build-backend': backend,
                                  **(build or {})},
-                'tool': {'uv': {'build-constraint-dependencies': constraints, **(uv or {})}},
+                'tool': {'uv': {'build-constraint-dependencies': constraints, 'no-build': True,
+                               **(uv or {})}},
             }
+
+        def without(key):
+            case = project()
+            del case['tool']['uv'][key]
+            return case
 
         def lock(manifest=None, packages=()):
             if manifest is None:
@@ -150,11 +159,15 @@ class PythonBuildPinTest(unittest.TestCase):
             'source distribution only': (project(), package({'registry': 'r'}, sdist={})),
             'project not built': (project(), {**lock(), 'package': [
                 {'name': 'my-app', 'source': {'virtual': '.'}}]}),
+            'source builds unset': (without('no-build'), lock()),
+            'source builds allowed': (project(uv={'no-build': False}), lock()),
+            'uv.toml': (project(), lock(), {'pyproject.toml', 'uv.toml'}),
         }
-        for name, (case, locked) in cases.items():
+        for name, (case, locked, *files) in cases.items():
             with self.subTest(name):
-                self.assertNotEqual(violations(case, locked), [])
-        self.assertEqual(violations(project(), lock()), [])
+                self.assertNotEqual(violations(case, locked, *(files or [set()])), [])
+        self.assertEqual(violations(project(), lock(), {'pyproject.toml'}), [])
+
 
 if __name__ == '__main__':
     unittest.main()
