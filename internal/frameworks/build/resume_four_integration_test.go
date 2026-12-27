@@ -210,7 +210,7 @@ func TestRetrievalFour_EvaluateAndResume(t *testing.T) {
 	require.NoError(t, err)
 	for _, tc := range []struct{ old, replacement string }{
 		{`"dimensions":1024`, `"dimensions":1024.0`},
-		{`"schema_version":2`, `"schema_version":2.0`},
+		{`"schema_version":3`, `"schema_version":3.0`},
 		{`"loader_version":2`, `"loader_version":2e0`},
 	} {
 		altered := strings.Replace(string(manifestBytes), tc.old, tc.replacement, 1)

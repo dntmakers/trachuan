@@ -61,7 +61,7 @@ func TestRunStepVisionOCRSelectsSnapshotFour(t *testing.T) {
 			require.NoError(t, err)
 			var parseManifest manifest
 			require.NoError(t, json.Unmarshal(raw, &parseManifest))
-			require.Equal(t, 7, parseManifest.Recipe.Version)
+			require.Equal(t, 8, parseManifest.Recipe.Version)
 		})
 	}
 }

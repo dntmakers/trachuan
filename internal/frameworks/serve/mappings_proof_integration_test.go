@@ -71,8 +71,8 @@ func seedTypedProofOperations(changed bool) func(context.Context, *pgx.Conn) err
 }
 
 func TestTypedLinksProof_OperationsInvariantAndProjectionTraces(t *testing.T) {
-	a, traceA := buildSchemaTwoFixtureWith(t, false, seedTypedProofOperations(false))
-	b, traceB := buildSchemaTwoFixtureWith(t, true, seedTypedProofOperations(true))
+	a, traceA := buildTypedFixtureWith(t, false, seedTypedProofOperations(false))
+	b, traceB := buildTypedFixtureWith(t, true, seedTypedProofOperations(true))
 	ctx := context.Background()
 
 	for _, tc := range []struct {
@@ -232,7 +232,7 @@ func TestTypedLinksProof_OperationsInvariantAndProjectionTraces(t *testing.T) {
 	})
 
 	t.Run("synthetic release bytes and latency", func(t *testing.T) {
-		e, _ := buildSchemaTwoFixtureWith(t, false, seedSyntheticReleaseShape)
+		e, _ := buildTypedFixtureWith(t, false, seedSyntheticReleaseShape)
 		logSyntheticBytesAndLatency(t, e)
 	})
 }

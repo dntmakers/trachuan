@@ -65,6 +65,9 @@ func poolBindings(dump, identity Member) map[string]PoolBinding {
 }
 
 func ComparePoolRows(f *Frozen, rows []PoolRow) ([]GateResult, error) {
+	if f == nil {
+		return nil, errNoFreeze
+	}
 	stored, err := poolRowsByRelease(f, rows)
 	if err != nil {
 		return nil, err
@@ -128,10 +131,7 @@ func originalEdges(f *Frozen) []poolEdge {
 }
 
 func poolEdges(f *Frozen) []poolEdge {
-	edges := originalEdges(f)
-	for _, pool := range f.Pools {
-		edges = append(edges, poolEdge{pool.Baseline.Rel, pool.Trial.Rel})
-	}
+	edges := samePoolEdges(f)
 	for i, smaller := range f.Pools {
 		for _, larger := range f.Pools[i+1:] {
 			edges = append(edges, poolEdge{smaller.Baseline.Rel, larger.Baseline.Rel}, poolEdge{smaller.Trial.Rel, larger.Trial.Rel})

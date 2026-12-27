@@ -17,7 +17,7 @@ func digestOf(sql string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func TestSchemaVersions_BuildWritesTwoAndReadersTakeTwoAndThree(t *testing.T) {
+func TestSchemaVersions_ReadersTakeTwoAndThree(t *testing.T) {
 	require.Equal(t, 2, SchemaVersion)
 	require.Equal(t, []int{2, 3}, SupportedSchemaVersions())
 	require.True(t, slices.Contains(SupportedSchemaVersions(), SchemaVersion))
@@ -158,7 +158,7 @@ func TestSchemaVersions_UnknownVersionsNeverReachDatabase(t *testing.T) {
 	require.True(t, errors.Is(err, ErrUnsupportedDimensions))
 }
 
-func TestApply_WritesTheBuildVersion(t *testing.T) {
+func TestApply_WritesTheDefaultVersion(t *testing.T) {
 	applied, versioned := &recordingDB{}, &recordingDB{}
 	require.NoError(t, Apply(context.Background(), applied, 1024))
 	require.NoError(t, ApplyVersion(context.Background(), versioned, SchemaVersion, 1024))

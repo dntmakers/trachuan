@@ -46,7 +46,8 @@ read cannot change anything that caller observes.
 
 ## Data model
 
-A release database `frameworks_<rel>` uses schema 2:
+A new release database `frameworks_<rel>` uses schema 3. Signed releases on
+schema 2 stay readable:
 
 - `release`: singleton with schema version, recipes, the recipe and input hashes
   of each step from `snapshot` through `embed`, and counts.
@@ -63,8 +64,7 @@ A release database `frameworks_<rel>` uses schema 2:
 - `quality_gap`: key, class and blocking flag; the kinds are exactly the gap
   kind table in [build](frameworks-build-signing.md), enforced by the schema.
 
-Proposed schema 3 adds the [text blocks](frameworks-text-blocks.md#storage) of a
-body.
+Schema 3 adds the [text blocks](frameworks-text-blocks.md#storage) of a body.
 
 Amend schema 2 in place for the first signed release. After the first signature,
 use a new schema version for any DDL change. Schema 1 was never signed and no

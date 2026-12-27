@@ -114,3 +114,20 @@ func TestReadFormerPool_RefusesUnusableMetadata(t *testing.T) {
 	_, err := ReadFormerPool(ctx, conn, parse.Default(), "20990101")
 	require.Equal(t, CodeCancelled, Code(err))
 }
+
+func TestStoredReaders_RefuseAnotherPair(t *testing.T) {
+	raw, err := json.Marshal(readerPair(t))
+	require.NoError(t, err)
+	conn := formerFixture(t)
+	_, err = ReadPoolSnapshot(t.Context(), conn, parse.Default())
+	require.NoError(t, err)
+	_, err = conn.Exec(t.Context(), `UPDATE release SET dense_recipe=$1::text::jsonb`, string(raw))
+	require.NoError(t, err)
+	_, err = ReadPoolSnapshot(t.Context(), conn, parse.Default())
+	require.Equal(t, CodeBinding, Code(err))
+	_, err = ReadPoolRow(t.Context(), conn, parse.Default(), ReplayRelease{}, poolRuntime)
+	require.Equal(t, CodeBinding, Code(err))
+	_, err = ReadFormerPool(t.Context(), conn, parse.Default(), "20990101")
+	require.Equal(t, CodeBinding, Code(err))
+	require.Equal(t, CodeBinding, Code(CheckRestoredRelease(t.Context(), conn, parse.Default(), ReleaseBinding{Rel: "20990101"})))
+}

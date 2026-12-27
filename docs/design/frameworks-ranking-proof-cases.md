@@ -244,7 +244,7 @@ calibration cases alone.
 
 Start with a common base. Add a new family and a later same-code edition alone
 and in both orders. Build each prefix independently, replay both recipes and
-apply the [local paired gates](frameworks-ranking-proof.md#comparison-matrix) to
+apply the [local paired gates](frameworks-ranking-proof-comparisons.md) to
 common probes in both classes and sets. Compare full final orders, scores,
 chunks and decisions for equal pools. Test 4 against frozen expectations for
 exact, ambiguous, wrong-child and semantic routes, excluded additions and

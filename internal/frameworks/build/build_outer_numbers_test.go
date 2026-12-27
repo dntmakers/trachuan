@@ -54,7 +54,7 @@ func TestValidBuildVersions_RejectsDecimalIntegerParameters(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ name, old, replacement string }{
-		{"schema", `"schema_version":2`, `"schema_version":2.0`},
+		{"schema", `"schema_version":3`, `"schema_version":3.0`},
 		{"loader", `"loader_version":2`, `"loader_version":2e0`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -3,47 +3,44 @@
 package proof
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
 
-func recordParseEight(t *testing.T, base string) {
+func recordOtherExtractor(t *testing.T, base string) {
 	t.Helper()
-	path := filepath.Join(base, "parse", "controls.jsonl")
-	controls, err := os.ReadFile(path)
-	require.NoError(t, err)
-	marked := bytes.ReplaceAll(controls, []byte("}\n"), []byte(",\"body_blocks\":null}\n"))
-	require.NotEqual(t, controls, marked)
-	writePrivate(t, path, marked)
-	replace := []string{sum(controls), sum(marked), `"version":7,`, `"version":8,`, "controls/1", "controls/2"}
+	changed := func(raw []byte) []byte {
+		out := regexp.MustCompile(`"pdf_extractor_version":"[^"]*"`).ReplaceAll(raw, []byte(`"pdf_extractor_version":"26.11.0"`))
+		require.NotEqual(t, raw, out)
+		return out
+	}
+	var replace []string
 	for _, step := range []string{"parse", "relate", "chunk", "embed"} {
-		path = filepath.Join(base, step, "manifest.json")
-		raw, readErr := os.ReadFile(path)
-		require.NoError(t, readErr)
-		changed := []byte(strings.NewReplacer(replace...).Replace(string(raw)))
-		require.NotEqual(t, raw, changed, step)
-		writePrivate(t, path, changed)
+		path := filepath.Join(base, step, "manifest.json")
+		raw, err := os.ReadFile(path)
+		require.NoError(t, err)
+		next := []byte(strings.NewReplacer(replace...).Replace(string(raw)))
 		if step == "parse" {
-			replace = nil
+			next = changed(raw)
 		}
-		replace = append(replace, sum(raw), sum(changed))
+		writePrivate(t, path, next)
+		replace = append(replace, sum(raw), sum(next))
 	}
 }
 
 func TestProofFreeze_RefusesARecordedRunWithOtherRecipes(t *testing.T) {
-	for _, rel := range []string{twoRel, eightRel} {
-		t.Run(rel, func(t *testing.T) {
+	for name, rel := range map[string]string{"two": twoRel, "eight": eightRel} {
+		t.Run(name, func(t *testing.T) {
 			f := newFreezeFixture(t)
-			codes := map[string]string{twoRel: "two", eightRel: "eight"}
-			f.markedRel = rel
-			f.buildOriginal(t, rel, poolCodes(codes[rel]), false)
+			f.changeParse = recordOtherExtractor
+			f.buildOriginal(t, rel, poolCodes(name), false)
 			_, _, _, err := verifyRecordedRun(t.Context(), f.work, f.env, rel, map[string]Member{}, map[string]FrozenEvidence{})
 			require.NoError(t, err, "%v", errors.Unwrap(err))
 			_, err = Freeze(t.Context(), f.env, f.pools)

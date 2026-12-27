@@ -46,7 +46,7 @@ type buildManifest struct {
 	ProofMode         *string           `json:"proof_mode,omitempty"`
 }
 
-const buildSchemaVersion = 2
+const buildSchemaVersion = 3
 
 func buildRecipe() recipe {
 	return recipe{Name: "build", Version: 2, Parameters: databaseRecipe()}

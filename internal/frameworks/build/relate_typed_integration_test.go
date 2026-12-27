@@ -45,7 +45,7 @@ func TestRelate_AllThreeKindsEndToEndPostgreSQL(t *testing.T) {
 	ctx := context.Background()
 	conn := frameworkDB(t)
 	require.NoError(t, loadDatabase(ctx, conn, env.base, "20990101", d, fakeEmbedder{}))
-	require.NoError(t, schema.CheckSchema(ctx, conn, 2))
+	require.NoError(t, schema.CheckSchema(ctx, conn, buildSchemaVersion))
 
 	var lawBasisRel string
 	require.NoError(t, conn.QueryRow(ctx, `SELECT rel FROM mapping_law_basis WHERE country='vn'`).Scan(&lawBasisRel))
