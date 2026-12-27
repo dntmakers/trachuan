@@ -152,10 +152,19 @@ func BuildGrowthPrefix(ctx context.Context, fixture GrowthFixture, prefixName st
 }
 
 func verifyBuiltReleaseRow(ctx context.Context, pool *pgxpool.Pool, table parse.Table, expectedRelease string, expectedVersion int, expectedFamilies [][2]string) (steprecipe.Retrieval, error) {
-	row, err := releaserow.Read(ctx, pool, table, releaserow.Recipes)
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return steprecipe.Retrieval{}, growthWrap("begin growth release row", err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	row, err := readStoredRelease(ctx, tx, table, releaserow.Recipes)
 	if err != nil {
 		return steprecipe.Retrieval{}, growthWrap("read growth release row", err)
 	}
+	return checkGrowthRow(row, expectedRelease, expectedVersion, expectedFamilies)
+}
+
+func checkGrowthRow(row *releaserow.Row, expectedRelease string, expectedVersion int, expectedFamilies [][2]string) (steprecipe.Retrieval, error) {
 	if row.Rel != expectedRelease {
 		return steprecipe.Retrieval{}, fmt.Errorf("release row does not match expected release")
 	}

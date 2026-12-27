@@ -15,6 +15,9 @@ const replayGate = "replay"
 var errReplayEvidence = codedSentinel{message: "replay evidence incomplete", code: CodeEvidence}
 
 func ReconcileReplays(f *Frozen, replays []ReleaseReplay) ([]GateResult, error) {
+	if f == nil {
+		return nil, errNoFreeze
+	}
 	stored, err := replaysByRelease(f, replays)
 	if err != nil {
 		return nil, err

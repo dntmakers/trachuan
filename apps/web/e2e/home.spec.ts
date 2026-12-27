@@ -1,5 +1,6 @@
 import { expect, test } from './test'
 import { withStatusSite } from './status-fixture'
+import { measureSome } from './measure'
 
 const account = { id: 1, email: 'test@example.invalid', created_at: '2099-01-01T00:00:00Z', csrf_token: 'token' }
 
@@ -84,14 +85,8 @@ for (const width of [320, 390, 767, 768, 1023, 1024, 1280]) {
           const values = page.locator('.coverage-stats dd')
           await expect(values).toHaveCount(4)
           await expect(values.last()).toContainText('2099')
-          for (const value of await values.all()) {
-            expect(await value.evaluate(element => {
-              const range = document.createRange()
-              range.selectNodeContents(element)
-              const text = range.getBoundingClientRect()
-              const box = element.getBoundingClientRect()
-              return text.width <= box.width + 0.5 && range.getClientRects().length === 1
-            }), `${language} ${path}`).toBe(true)
+          for (const value of await measureSome(values, `${language} ${path}`)) {
+            expect(value.textWidth <= value.width + 0.5 && value.textRects === 1, `${language} ${path} ${value.element}`).toBe(true)
           }
           expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
           if (path === '/sources') {

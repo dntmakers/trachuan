@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 )
@@ -236,12 +237,12 @@ func (p failingPool) BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error) { r
 
 func TestReadPoolRow_ReportsAnUnreadableDatabase(t *testing.T) {
 	_, releases := poolReplay(t)
-	_, err := ReadPoolRow(t.Context(), failingPool{errors.New("invented")}, releases[0], poolRuntime)
+	_, err := ReadPoolRow(t.Context(), failingPool{errors.New("invented")}, parse.Default(), releases[0], poolRuntime)
 	require.Equal(t, CodeRestore, Code(err))
-	_, err = ReadPoolRow(t.Context(), failingPool{context.DeadlineExceeded}, releases[0], poolRuntime)
+	_, err = ReadPoolRow(t.Context(), failingPool{context.DeadlineExceeded}, parse.Default(), releases[0], poolRuntime)
 	require.Equal(t, CodeRestore, Code(err))
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	_, err = ReadPoolRow(ctx, failingPool{errors.New("invented")}, releases[0], poolRuntime)
+	_, err = ReadPoolRow(ctx, failingPool{errors.New("invented")}, parse.Default(), releases[0], poolRuntime)
 	require.Equal(t, CodeCancelled, Code(err))
 }
