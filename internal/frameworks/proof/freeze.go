@@ -255,10 +255,8 @@ func assembleFreeze(ctx context.Context, work string, env Env, pools []Pool, sel
 		frozenRecipes[d.name] = d.recipes
 		frozenPoolInputs[d.name] = d.inputs
 	}
-	for _, name := range []string{"two", "eight"} {
-		if err = matchRecordedRecipes(work, recorded[name], frozenRecipes[name].Baseline.Steps); err != nil {
-			return Record{}, Frozen{}, err
-		}
+	if err = checkFrozenRecipes(work, recorded, frozenRecipes); err != nil {
+		return Record{}, Frozen{}, err
 	}
 	frozen := Frozen{
 		ID:    env.ID,

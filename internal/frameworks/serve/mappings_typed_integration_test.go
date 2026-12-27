@@ -21,12 +21,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func buildSchemaTwoFixture(t *testing.T, changed bool) (*Engine, *queryTrace) {
+func buildTypedFixture(t *testing.T, changed bool) (*Engine, *queryTrace) {
 	t.Helper()
-	return buildSchemaTwoFixtureWith(t, changed, nil)
+	return buildTypedFixtureWith(t, changed, nil)
 }
 
-func buildSchemaTwoFixtureWith(t *testing.T, changed bool, extra func(context.Context, *pgx.Conn) error) (*Engine, *queryTrace) {
+func buildTypedFixtureWith(t *testing.T, changed bool, extra func(context.Context, *pgx.Conn) error) (*Engine, *queryTrace) {
 	t.Helper()
 	ctx := context.Background()
 	template := testpg.NewBuilder(t)
@@ -52,12 +52,12 @@ func buildSchemaTwoFixtureWith(t *testing.T, changed bool, extra func(context.Co
 	fixtureOptions.ParserTable = parse.Default()
 	err = build.RunWithOptions(ctx, "20990101", &progress, syntheticEmbedder{}, fixtureDatabase{conn: conn}, fixtureOptions, openFixtureCalibration)
 	require.NoError(t, err)
-	require.NoError(t, populateSchemaTwoEdges(ctx, conn, changed))
+	require.NoError(t, populateTypedEdges(ctx, conn, changed))
 	if extra != nil {
 		require.NoError(t, extra(ctx, conn))
 	}
 	require.NoError(t, execFixture(ctx, conn, `ANALYZE control_mapping, mapping_law_basis, mapping_evidence`))
-	require.NoError(t, schema.CheckSchema(ctx, conn, 2))
+	require.NoError(t, schema.CheckSchema(ctx, conn, 3))
 	classes := readRelationClasses(t, conn)
 	require.NoError(t, conn.Close(ctx))
 	config, err := pgxpool.ParseConfig(base.String())
@@ -74,7 +74,7 @@ func buildSchemaTwoFixtureWith(t *testing.T, changed bool, extra func(context.Co
 	return engine, trace
 }
 
-func populateSchemaTwoEdges(ctx context.Context, conn *pgx.Conn, changed bool) error {
+func populateTypedEdges(ctx context.Context, conn *pgx.Conn, changed bool) error {
 	tx, err := conn.Begin(ctx)
 	if err != nil {
 		return err
@@ -131,8 +131,8 @@ func populateSchemaTwoEdges(ctx context.Context, conn *pgx.Conn, changed bool) e
 }
 
 func TestTypedEdges_OrderShapeSelectorsRelationsPagingReadCountsAndInvariant(t *testing.T) {
-	a, traceA := buildSchemaTwoFixture(t, false)
-	b, traceB := buildSchemaTwoFixture(t, true)
+	a, traceA := buildTypedFixture(t, false)
+	b, traceB := buildTypedFixture(t, true)
 	ctx := context.Background()
 	reduced := fakeCaller()
 	entitled := fakeCaller("fw-alpha")
@@ -423,7 +423,7 @@ func TestTypedEdges_OrderShapeSelectorsRelationsPagingReadCountsAndInvariant(t *
 		require.Equal(t, "Invented law quote for licensed control.", entA.Edges[7].Evidence)
 	})
 
-	t.Run("schema 2 queries use indexes", func(t *testing.T) {
+	t.Run("typed queries use indexes", func(t *testing.T) {
 		tx, err := a.db.Begin(ctx)
 		require.NoError(t, err)
 		defer func() { require.NoError(t, tx.Rollback(ctx)) }()

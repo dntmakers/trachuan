@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"danny.vn/trachuan/internal/frameworks/parse"
+	rowfixture "danny.vn/trachuan/internal/frameworks/releaserow/testfixture"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"github.com/stretchr/testify/require"
 )
@@ -25,6 +26,7 @@ func TestOpenValidatesRecipePairs(t *testing.T) {
 	require.NoError(t, json.Unmarshal(data, &fixtures))
 	engine, _ := buildFixture(t, false)
 	ctx := context.Background()
+	require.NoError(t, rowfixture.UseSchema(ctx, engine.db, 2))
 	open := func(snapshot, parseRecipe map[string]any, valid bool) {
 		t.Helper()
 		s, marshalErr := json.Marshal(snapshot)

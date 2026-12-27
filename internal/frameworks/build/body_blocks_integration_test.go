@@ -39,8 +39,8 @@ func TestDatabase_BodyBlocksFollowTheParseRecipe(t *testing.T) {
 		require.NoError(t, loadDatabase(ctx, conn, base, "20990101", d, fakeEmbedder{}))
 		return conn, d
 	}
-	two, _ := load("20990101", recipePair{})
-	three, inputs := load("20990102", recipePair{4, 8})
+	two, _ := load("20990101", recipePair{4, 7})
+	three, inputs := load("20990102", recipePair{})
 	require.NoError(t, schema.CheckSchema(ctx, two, 2))
 	require.NoError(t, schema.CheckSchema(ctx, three, 3))
 
@@ -82,7 +82,7 @@ func TestDatabase_BodyBlocksFollowTheParseRecipe(t *testing.T) {
 func TestDatabase_RefusesInvalidBodyBlocksWithoutNamingThem(t *testing.T) {
 	fixture(t)
 	table := blockTable(textBlocks)
-	base, _, err := runBlocks(t, "20990102", table, recipePair{4, 8})
+	base, _, err := runBlocks(t, "20990102", table, recipePair{})
 	require.NoError(t, err)
 	d, err := readTestDatabaseInputs(base, table)
 	require.NoError(t, err)

@@ -32,10 +32,10 @@ func TestFrameworksRestore_UpdaterCommandsRestoreImageObjectsAndLogSettings(t *t
 		}
 		requireFrameworksRestore(t, 2, rel, source, serve.SourceStatus{Name: "invented.pdf", TextSource: "ocr"})
 	})
-	t.Run("2/build", func(t *testing.T) {
+	t.Run("3/build", func(t *testing.T) {
 		rel := testpg.Release(t)
 		source := frameworkBuildFixture(t, rel)
-		requireFrameworksRestore(t, 2, rel, source, serve.SourceStatus{Name: "fw-alpha.json", TextSource: "structured", TextComplete: true})
+		requireFrameworksRestore(t, 3, rel, source, serve.SourceStatus{Name: "fw-alpha.json", TextSource: "structured", TextComplete: true})
 	})
 	t.Run("2/corrected", func(t *testing.T) {
 		rel := testpg.Release(t)

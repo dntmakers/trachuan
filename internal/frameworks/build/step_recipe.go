@@ -24,6 +24,7 @@ func stepRecipe(step string) recipe {
 	case "parse":
 		version = newRunRecipePair().parse
 		params = steprecipe.NewParseParameters(nil, "").BaseMap()
+		params["schema"] = steprecipe.RecordSchema(version)
 	case "relate":
 		return steprecipe.Relate(6)
 	case "embed":

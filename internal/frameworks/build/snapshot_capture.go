@@ -102,7 +102,7 @@ func verifySnapshotOCR(frozen *snapshotParseInputs, capture OCRCapture) error {
 
 type recipePair struct{ snapshot, parse int }
 
-func newRunRecipePair() recipePair { return recipePair{snapshot: 4, parse: 7} }
+func newRunRecipePair() recipePair { return recipePair{snapshot: 4, parse: 8} }
 
 func parseVersionFor(pair recipePair, snapshot int) int {
 	for _, version := range []int{pair.parse, newRunRecipePair().parse} {

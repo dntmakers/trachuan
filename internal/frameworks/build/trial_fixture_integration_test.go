@@ -98,7 +98,7 @@ func TrialRetrievalFourForTest(t *testing.T, allFree, filteredError bool, opener
 	built := readRows[buildManifest](t, filepath.Join(base, "build/build.json"))[0]
 	require.Equal(t, 4, built.Recipe.Version)
 	if allFree {
-		require.Equal(t, "ok", signerDumpCheck(t, deploy, filepath.Join(base, "build/frameworks.dump"), buildSchemaVersion, built.RetrievalRecipe))
+		require.Equal(t, signerVerdict(t, deploy, buildSchemaVersion, buildSchemaVersion), signerDumpCheck(t, deploy, filepath.Join(base, "build/frameworks.dump"), buildSchemaVersion, built.RetrievalRecipe))
 	} else {
 		checkTrialBundle(t, deploy, base, active)
 	}

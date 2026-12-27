@@ -147,9 +147,9 @@ func buildSchemaOf(t *testing.T, base string) (recipe, int) {
 func TestRun_RecipeEightChangesOnlyBodyBlocks(t *testing.T) {
 	fixture(t)
 	table := blockTable(textBlocks)
-	seven, _, err := runBlocks(t, "20990101", table, recipePair{})
+	seven, _, err := runBlocks(t, "20990101", table, recipePair{4, 7})
 	require.NoError(t, err)
-	eight, log, err := runBlocks(t, "20990102", table, recipePair{4, 8})
+	eight, log, err := runBlocks(t, "20990102", table, recipePair{})
 	require.NoError(t, err)
 	read := func(base, name string) []byte {
 		data, readErr := os.ReadFile(filepath.Join(base, name))
@@ -177,9 +177,9 @@ func TestRun_RecipeEightChangesOnlyBodyBlocks(t *testing.T) {
 	require.Equal(t, old, next)
 	sevenBuild, schemaVersion := buildSchemaOf(t, seven)
 	require.Equal(t, 2, schemaVersion)
-	require.True(t, sameRecipe(buildRecipe(), sevenBuild))
 	eightBuild, schemaVersion := buildSchemaOf(t, eight)
 	require.Equal(t, 3, schemaVersion)
+	require.True(t, sameRecipe(buildRecipe(), eightBuild))
 	hash, err := schema.SchemaSHA256(3, embedding.DocumentRecipe1().Dimensions)
 	require.NoError(t, err)
 	require.Equal(t, hash, eightBuild.Parameters["schema_sha256"])
@@ -202,7 +202,7 @@ func TestRun_RecipeEightChangesOnlyBodyBlocks(t *testing.T) {
 		return nil
 	}))
 
-	for base, pair := range map[string]recipePair{seven: {4, 8}, eight: {}} {
+	for base, pair := range map[string]recipePair{seven: {}, eight: {4, 7}} {
 		before := read(base, "parse/manifest.json")
 		_, _, err = runBlocks(t, filepath.Base(base), table, pair)
 		require.NoError(t, err)
@@ -213,7 +213,7 @@ func TestRun_RecipeEightChangesOnlyBodyBlocks(t *testing.T) {
 func TestRun_RefusesInvalidBodyBlocksWithoutNamingThem(t *testing.T) {
 	fixture(t)
 	bad := func(string) []parse.TextBlock { return []parse.TextBlock{{Format: "text", First: 0, Last: 7}} }
-	base, log, err := runBlocks(t, "20990101", blockTable(bad), recipePair{4, 8})
+	base, log, err := runBlocks(t, "20990101", blockTable(bad), recipePair{})
 	require.ErrorContains(t, err, invalidControlRecord)
 	for _, text := range []string{err.Error(), log} {
 		require.NotContains(t, strings.ToLower(text), "block")
@@ -221,16 +221,16 @@ func TestRun_RefusesInvalidBodyBlocksWithoutNamingThem(t *testing.T) {
 		require.NotContains(t, text, "private")
 	}
 	require.NoFileExists(t, filepath.Join(base, "parse", "controls.jsonl"))
-	_, _, err = runBlocks(t, "20990102", blockTable(bad), recipePair{})
+	_, _, err = runBlocks(t, "20990102", blockTable(bad), recipePair{4, 7})
 	require.NoError(t, err)
 }
 
 func TestReaders_RefuseControlsOfTheOtherRecord(t *testing.T) {
 	fixture(t)
 	table := blockTable(textBlocks)
-	seven, _, err := runBlocks(t, "20990101", table, recipePair{})
+	seven, _, err := runBlocks(t, "20990101", table, recipePair{4, 7})
 	require.NoError(t, err)
-	eight, _, err := runBlocks(t, "20990102", table, recipePair{4, 8})
+	eight, _, err := runBlocks(t, "20990102", table, recipePair{})
 	require.NoError(t, err)
 	for base, other := range map[string]string{seven: eight, eight: seven} {
 		data, readErr := os.ReadFile(filepath.Join(other, "parse", "controls.jsonl"))
@@ -265,19 +265,57 @@ func TestParseVersionFor(t *testing.T) {
 		snapshot int
 		want     int
 	}{
-		{recipePair{}, 2, 5}, {recipePair{}, 3, 6}, {recipePair{}, 4, 7},
-		{recipePair{4, 7}, 4, 7}, {recipePair{4, 8}, 4, 8}, {recipePair{4, 8}, 3, 6}, {recipePair{4, 8}, 2, 5}, {recipePair{3, 6}, 4, 7}, {recipePair{4, 8}, 9, 0},
+		{recipePair{}, 2, 5}, {recipePair{}, 3, 6}, {recipePair{}, 4, 8},
+		{recipePair{4, 7}, 4, 7}, {recipePair{4, 8}, 4, 8}, {recipePair{4, 8}, 3, 6}, {recipePair{4, 8}, 2, 5}, {recipePair{3, 6}, 4, 8}, {recipePair{4, 8}, 9, 0},
 	} {
 		require.Equal(t, tc.want, parseVersionFor(tc.pair, tc.snapshot))
 	}
-	require.Equal(t, recipePair{4, 7}, newRunRecipePair())
+	require.Equal(t, recipePair{4, 8}, newRunRecipePair())
+	require.Equal(t, 3, buildSchemaVersion)
 	require.Equal(t, buildSchemaVersion, steprecipe.ReleaseSchema(newRunRecipePair().parse))
+}
+
+func TestRun_ResumesAnOldRunOnItsOwnParseRecipe(t *testing.T) {
+	fixture(t)
+	table := blockTable(textBlocks)
+	base, _, err := runBlocks(t, "20990101", table, recipePair{4, 7})
+	require.NoError(t, err)
+	parsed, err := os.ReadFile(filepath.Join(base, "parse", "manifest.json"))
+	require.NoError(t, err)
+	resume := func(steps ...string) (map[string]any, int) {
+		for _, step := range steps {
+			require.NoError(t, os.RemoveAll(filepath.Join(base, step)))
+		}
+		_, _, resumeErr := runBlocks(t, "20990101", table, recipePair{})
+		require.NoError(t, resumeErr)
+		step := testStepSnapshot(t, base, table).artifactState()
+		stored, resumeErr := step.capture(base, "parse")
+		require.NoError(t, resumeErr)
+		_, version := buildSchemaOf(t, base)
+		require.Equal(t, steprecipe.ReleaseSchema(stored.manifest.Recipe.Version), version)
+		return stored.manifest.Recipe.Parameters, version
+	}
+	params, version := resume("relate", "chunk", "embed", "build", "evaluate")
+	require.Equal(t, "controls/1", params["schema"])
+	require.Equal(t, 2, version)
+	kept, err := os.ReadFile(filepath.Join(base, "parse", "manifest.json"))
+	require.NoError(t, err)
+	require.Equal(t, parsed, kept)
+	params, version = resume("parse", "relate", "chunk", "embed", "build", "evaluate")
+	require.Equal(t, "controls/2", params["schema"])
+	require.Equal(t, 3, version)
+}
+
+func TestStepRecipe_ParseNamesTheRecordItWrites(t *testing.T) {
+	r := stepRecipe("parse")
+	require.Equal(t, 8, r.Version)
+	require.Equal(t, "controls/2", r.Parameters["schema"])
 }
 
 func TestRun_RefusesABuildOfTheOtherSchema(t *testing.T) {
 	fixture(t)
 	table := blockTable(textBlocks)
-	for rel, pair := range map[string]recipePair{"20990101": {}, "20990102": {4, 8}} {
+	for rel, pair := range map[string]recipePair{"20990101": {4, 7}, "20990102": {}} {
 		base, _, err := runBlocks(t, rel, table, pair)
 		require.NoError(t, err)
 		m, version := buildSchemaOf(t, base)

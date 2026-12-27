@@ -15,11 +15,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 
-	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/downstream"
@@ -49,7 +49,8 @@ type freezeFixture struct {
 	activeIdentity     []byte
 	golden             []byte
 	activeSchemaSHA    string
-	markedRel          string
+	oldRels            []string
+	changeParse        func(*testing.T, string)
 	caseless           bool
 }
 
@@ -67,17 +68,17 @@ func poolCodes(name string) []string {
 
 func newFreezeFixture(t *testing.T) *freezeFixture {
 	t.Helper()
-	return newFreezeFixtureWith(t, "")
+	return newFreezeFixtureOf(t, "", []string{activeRel})
 }
 
-func newFreezeFixtureWith(t *testing.T, activeSchemaSHA string) *freezeFixture {
+func newFreezeFixtureOf(t *testing.T, activeSchemaSHA string, oldRels []string) *freezeFixture {
 	t.Helper()
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
-	f := &freezeFixture{root: root, work: filepath.Join(root, "work"), source: filepath.Join(root, "source"), activeSchemaSHA: activeSchemaSHA}
+	f := &freezeFixture{root: root, work: filepath.Join(root, "work"), source: filepath.Join(root, "source"), activeSchemaSHA: activeSchemaSHA, oldRels: oldRels}
 	t.Chdir(root)
 	t.Setenv("TMPDIR", root)
 	t.Setenv("HOME", filepath.Join(root, "home"))
@@ -156,8 +157,13 @@ func (f *freezeFixture) buildOriginal(t *testing.T, rel string, codes []string, 
 	}
 	_ = build.RunWithOptions(t.Context(), rel, io.Discard, syntheticEmbedder{}, stopAtBuildDB{}, opts)
 	base := filepath.Join(f.work, rel)
-	if rel == f.markedRel {
-		recordParseEight(t, base)
+	version := 3
+	if slices.Contains(f.oldRels, rel) {
+		recordParseSeven(t, base)
+		version = 2
+	}
+	if f.changeParse != nil {
+		f.changeParse(t, base)
 	}
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed"} {
 		require.FileExists(t, filepath.Join(base, step, "manifest.json"))
@@ -177,15 +183,10 @@ func (f *freezeFixture) buildOriginal(t *testing.T, rel string, codes []string, 
 	buildDir := filepath.Join(base, "build")
 	casesRaw := encodeJSONL(t, cases)
 	writePrivate(t, filepath.Join(buildDir, "cases.jsonl"), casesRaw)
-	buildRecipe := canonicalBuildRecipe2(t)
+	buildRecipe := canonicalBuildRecipe2(t, version)
 	parameters := buildRecipe["parameters"].(map[string]any)
 	if rel == activeRel && f.activeSchemaSHA != "" {
 		parameters["schema_sha256"] = f.activeSchemaSHA
-	}
-	if rel == f.markedRel {
-		hash, hashErr := schema.SchemaSHA256(3, embedding.DocumentRecipe1().Dimensions)
-		require.NoError(t, hashErr)
-		parameters["schema_version"], parameters["schema_sha256"] = 3, hash
 	}
 	stepOutputs := map[string]string{}
 	retrievalRecipe := parameters["retrieval_recipe"]

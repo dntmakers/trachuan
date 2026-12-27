@@ -54,7 +54,7 @@ func NonOCRSnapshotFourAcceptanceForTest(t *testing.T, capture OCRCapture) {
 	require.NoError(t, err)
 	var parseManifest map[string]any
 	require.NoError(t, json.Unmarshal(rawParse, &parseManifest))
-	require.EqualValues(t, 7, parseManifest["recipe"].(map[string]any)["version"])
+	require.EqualValues(t, 8, parseManifest["recipe"].(map[string]any)["version"])
 	require.EqualValues(t, 2, parseManifest["recipe"].(map[string]any)["parameters"].(map[string]any)["ocr_gate"])
 	catalogs := readRows[catalog](t, filepath.Join(base, "parse", "catalogs.jsonl"))
 	require.Len(t, catalogs, 2)

@@ -11,6 +11,7 @@ import (
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"github.com/stretchr/testify/require"
 )
 
@@ -65,11 +66,13 @@ func TestWritableRecipePair(t *testing.T) {
 }
 
 func TestInitializeRelease_StoresTheAppliedSchemaVersion(t *testing.T) {
-	steps := map[string]stepProvenance{"snapshot": {Recipe: recipe{Version: 3}}, "parse": {Recipe: recipe{Version: 6}}}
-	db := &releaseRecorder{}
-	require.NoError(t, initializeRelease(context.Background(), db, "20990101", databaseInputs{steps: steps, build: buildRecipe()}))
-	require.Contains(t, db.sql, "VALUES(true,'frameworks',$1,$2,")
-	require.Equal(t, []any{"20990101", buildSchemaVersion}, db.args[:2])
+	for _, c := range steprecipe.Combinations() {
+		steps := map[string]stepProvenance{"snapshot": {Recipe: recipe{Version: c.Snapshot}}, "parse": {Recipe: recipe{Version: c.Parse}}}
+		db := &releaseRecorder{}
+		require.NoError(t, initializeRelease(context.Background(), db, "20990101", databaseInputs{steps: steps, build: buildRecipe()}))
+		require.Contains(t, db.sql, "VALUES(true,'frameworks',$1,$2,")
+		require.Equal(t, []any{"20990101", c.Schema}, db.args[:2])
+	}
 }
 
 func TestBuildRecipe_FollowsTheAppliedSchema(t *testing.T) {
@@ -78,11 +81,11 @@ func TestBuildRecipe_FollowsTheAppliedSchema(t *testing.T) {
 	require.Equal(t, 2, current.Version)
 	require.Equal(t, lexicalRuntime(), current.Parameters["lexical_runtime"])
 	require.Equal(t, buildSchemaVersion, current.Parameters["schema_version"])
-	hashTwo, err := schema.SchemaSHA256(buildSchemaVersion, embedding.DocumentRecipe1().Dimensions)
+	hashThree, err := schema.SchemaSHA256(buildSchemaVersion, embedding.DocumentRecipe1().Dimensions)
 	require.NoError(t, err)
-	require.Equal(t, hashTwo, current.Parameters["schema_sha256"])
+	require.Equal(t, hashThree, current.Parameters["schema_sha256"])
 	const hashOne = "fd1def7ada68f465bf4e319cd03dd0769f51613d1b8807d2d532ee5cd93fea15"
-	require.NotEqual(t, hashOne, hashTwo)
+	require.NotEqual(t, hashOne, hashThree)
 	previous := buildRecipe()
 	previous.Parameters["schema_version"] = 1
 	previous.Parameters["schema_sha256"] = hashOne

@@ -241,8 +241,8 @@ func TestSnapshotWaiverSizeBound(t *testing.T) {
 	}
 }
 
-func TestNewRunRecipePairUsesOCR(t *testing.T) {
-	require.Equal(t, recipePair{snapshot: 4, parse: 7}, newRunRecipePair())
+func TestNewRunRecipePairUsesOCRAndTextBlocks(t *testing.T) {
+	require.Equal(t, recipePair{snapshot: 4, parse: 8}, newRunRecipePair())
 }
 
 func testEnvConfig(sourceDir, work string) (Config, error) {
