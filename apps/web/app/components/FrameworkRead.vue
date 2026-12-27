@@ -4,7 +4,7 @@ import type { components } from '@trachuan/schema/gen/openapi'
 import { frameworkMessages } from '../../i18n/frameworks'
 import { errorMessage } from '../../i18n'
 import { handleParts } from '../utils/framework-handles'
-import { frameworkItemError } from '../utils/framework-read'
+import { frameworkCallError, frameworkItemError } from '../utils/framework-read'
 
 type Unit = components['schemas']['FrameworkReadUnit']
 type Page = { status: number, data?: components['schemas']['FrameworkReadResult'], code?: string }
@@ -35,14 +35,14 @@ async function fetchPage(query: { next?: string, release?: string } = {}): Promi
 async function show(page: Page | undefined, mode: 'first' | 'more' | 'restart') {
   const item = page?.data?.items?.[0]
   const code = item ? item.error : page?.code || 'unavailable'
-  const outcome = frameworkItemError(code)
+  const outcome = item ? frameworkItemError(code) : frameworkCallError(code)
   if (page?.status === 404 || outcome === 'not-found') { notFound(); return }
   if (mode === 'more' && outcome === 'restart') {
     if (code === 'invalid_next') { units.value = []; next.value = '' }
     await load('restart')
     return
   }
-  error.value = code || ''
+  error.value = outcome === 'text_unavailable' ? outcome : code || ''
   if (code && !item?.units?.length) {
     if (outcome && outcome !== 'restart') next.value = ''
     return
