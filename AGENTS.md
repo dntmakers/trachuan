@@ -38,7 +38,7 @@ Precedence: an accepted ADR wins over design text; design wins over a plan. Code
 
 ## Agents
 
-The primary session owns documentation, design and ADR decisions, briefs, verification, Git, tags and deploys. A writer model drafts designs and implements, and a reviewer on a different model reviews designs and code; `instructions/workflow.md` owns the routes (Claude models design and write, Gemini Carbon reviews, both through Antigravity first; Claude Code's own models are the fallback), dispatch and fallbacks. No model reviews its own work.
+The primary session owns documentation, design and ADR decisions, briefs, verification, Git, tags and deploys. A writer model drafts designs and implements, and a reviewer on a different model reviews designs and code; `instructions/workflow.md` owns the routes, dispatch and fallbacks. No model family is bound to a role: the owner may name one for any work, and without a name every role uses Claude models. No model reviews its own work.
 
 |Lane|Owned paths|Never|
 |-|-|-|

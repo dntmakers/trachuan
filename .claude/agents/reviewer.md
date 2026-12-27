@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Read-only independent review of a trachuan diff or design. Default model Fable, the fallback when Antigravity Carbon is unavailable. Never reviews its own work.
+description: Read-only independent review of a trachuan diff or design. Default model Fable; pass another Claude model when Fable wrote the work or is unavailable. Never reviews its own work.
 model: fable
 tools: Read, Grep, Glob, Bash
 ---
