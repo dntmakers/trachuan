@@ -18,6 +18,9 @@ import (
 	"unicode"
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
+	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
+	"danny.vn/trachuan/internal/frameworks/testfixture"
 	"danny.vn/trachuan/internal/testpg"
 	"github.com/jackc/pgx/v5"
 )
@@ -50,6 +53,12 @@ func poolFixture(t *testing.T, renumber ...bool) *pgx.Conn {
 	}
 	_, err = conn.Exec(ctx, statement)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = conn.Exec(ctx, testfixture.UpdateRecipes, testfixture.RecipeFixture(t, "parse", steprecipe.ParseVersion).Columns()...); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = conn.Exec(ctx, `UPDATE release SET versions_sealed=true; ALTER TABLE framework_version DISABLE TRIGGER USER`); err != nil {
 		t.Fatal(err)
 	}
 	return conn
@@ -346,7 +355,7 @@ func TestPoolSnapshot_DuplicatePosting(t *testing.T) {
 		if _, err := db.Exec(ctx, sql); err != nil {
 			t.Fatal(err)
 		}
-		snapshot, err := ReadPoolSnapshot(ctx, db)
+		snapshot, err := ReadPoolSnapshot(ctx, db, parse.Default())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -377,7 +386,7 @@ func TestPoolSnapshot_DateTimezone(t *testing.T) {
 				if _, err := db.Exec(ctx, `SELECT pg_catalog.set_config('TimeZone',$1,false)`, zone); err != nil {
 					t.Fatal(err)
 				}
-				snapshot, err := ReadPoolSnapshot(ctx, db)
+				snapshot, err := ReadPoolSnapshot(ctx, db, parse.Default())
 				if err != nil {
 					t.Fatalf("%s: %v", zone, err)
 				}
@@ -407,14 +416,14 @@ func TestPoolSnapshot_DateStyle(t *testing.T) {
 	if _, err := db.Exec(ctx, `SET DateStyle = 'ISO, YMD'`); err != nil {
 		t.Fatal(err)
 	}
-	old, err := ReadPoolSnapshot(ctx, db)
+	old, err := ReadPoolSnapshot(ctx, db, parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err = db.Exec(ctx, `SET DateStyle = 'SQL, MDY'`); err != nil {
 		t.Fatal(err)
 	}
-	next, err := ReadPoolSnapshot(ctx, db)
+	next, err := ReadPoolSnapshot(ctx, db, parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -446,7 +455,7 @@ func TestPoolSnapshot_DateStyle(t *testing.T) {
 	if _, err = simple.Exec(ctx, `SET DateStyle = 'SQL, MDY'`); err != nil {
 		t.Fatal(err)
 	}
-	simpleSnapshot, err := ReadPoolSnapshot(ctx, simple)
+	simpleSnapshot, err := ReadPoolSnapshot(ctx, simple, parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -465,7 +474,7 @@ func TestPoolSnapshot_OrphanOwnerOutsideRoster(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	snapshot, err := ReadPoolSnapshot(ctx, db)
+	snapshot, err := ReadPoolSnapshot(ctx, db, parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -486,7 +495,7 @@ func TestPoolSnapshot_OrphanOwners(t *testing.T) {
 		if _, err := db.Exec(ctx, sql); err != nil {
 			t.Fatal(err)
 		}
-		snapshot, err := ReadPoolSnapshot(ctx, db)
+		snapshot, err := ReadPoolSnapshot(ctx, db, parse.Default())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -506,7 +515,7 @@ func TestPoolSnapshot_MissingEndpointReference(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	snapshot, err := ReadPoolSnapshot(ctx, db)
+	snapshot, err := ReadPoolSnapshot(ctx, db, parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -522,7 +531,7 @@ func TestPoolSnapshot_DuplicateMapping(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	snapshot, err := ReadPoolSnapshot(ctx, db)
+	snapshot, err := ReadPoolSnapshot(ctx, db, parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -541,7 +550,7 @@ func TestPoolSnapshot_EvidenceRenumbering(t *testing.T) {
 		if _, err := db.Exec(ctx, query); err != nil {
 			t.Fatal(err)
 		}
-		snapshot, err := ReadPoolSnapshot(ctx, db)
+		snapshot, err := ReadPoolSnapshot(ctx, db, parse.Default())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -568,11 +577,11 @@ func TestPoolSnapshot_EntrantMapping(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	old, err := ReadPoolSnapshot(ctx, oldDB)
+	old, err := ReadPoolSnapshot(ctx, oldDB, parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
-	next, err := ReadPoolSnapshot(ctx, nextDB)
+	next, err := ReadPoolSnapshot(ctx, nextDB, parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -590,7 +599,7 @@ func TestPoolSnapshot_EntrantMapping(t *testing.T) {
 	if _, err = nextDB.Exec(ctx, `UPDATE mapping_evidence SET evidence='changed'`); err != nil {
 		t.Fatal(err)
 	}
-	changed, err := ReadPoolSnapshot(ctx, nextDB)
+	changed, err := ReadPoolSnapshot(ctx, nextDB, parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -635,7 +644,7 @@ func TestPoolSnapshot_Databases(t *testing.T) {
 	}
 	ctx := context.Background()
 	oldDB := poolFixture(t)
-	old, err := ReadPoolSnapshot(ctx, oldDB)
+	old, err := ReadPoolSnapshot(ctx, oldDB, parse.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -647,7 +656,7 @@ func TestPoolSnapshot_Databases(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			got, err := ReadPoolSnapshot(ctx, db)
+			got, err := ReadPoolSnapshot(ctx, db, parse.Default())
 			if err != nil {
 				t.Fatal(err)
 			}
