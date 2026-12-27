@@ -12,6 +12,7 @@ REL = '20990102'
 PREVIOUS = '20990101'
 SENTINEL = 'LICENSED-SENTINEL-TEXT'
 VECTORS = Path(__file__).with_name('testdata') / 'frameworks-recipe-vectors.json'
+COMBINATIONS = Path(__file__).resolve().parents[2] / 'internal/frameworks/steprecipe/testdata/release-combinations.json'
 COMMIT = 'a' * 40
 OBJECTS = {'frameworks.dump': 'build/frameworks.dump', 'build.json': 'build/build.json',
            'evaluate.json': 'evaluate/manifest.json', 'report.json': 'evaluate/report.json',
@@ -265,14 +266,22 @@ def use_fake_pg_restore(test, directory):
     test.addCleanup(patcher.stop)
 
 
-def schema_sql(version, evidence=None, sources=None, release=None):
+def control_text_sql(blocks):
+    return ('CREATE TABLE public.control_text (\n    control_id bigint NOT NULL,\n    title_original text NOT NULL,\n'
+            '    body text NOT NULL,\n    notes text[] NOT NULL,\n    tables text[] NOT NULL' + blocks + '\n);\n\n')
+
+
+def schema_sql(version, evidence=None, sources=None, release=None, blocks=None):
     sources = sources or ("'structured'::text, 'pdf_text'::text, 'ocr'::text"
-                          + (", 'ocr_agent_corrected'::text" if version == 2 else ''))
+                          + (", 'ocr_agent_corrected'::text" if version != 1 else ''))
     if evidence is None:
         evidence = (",\n    text_source text,\n    CONSTRAINT mapping_evidence_text_source_check CHECK ((text_source = ANY "
-                    "(ARRAY['ocr'::text, 'ocr_agent_corrected'::text])))") if version == 2 else ''
+                    "(ARRAY['ocr'::text, 'ocr_agent_corrected'::text])))") if version != 1 else ''
     release = release or f'CHECK ((schema_version = {version}))'
-    return ('SET standard_conforming_strings = on;\n\n'
+    if blocks is None:
+        blocks = (",\n    body_blocks jsonb,\n    CONSTRAINT control_text_body_blocks_check CHECK "
+                  "((jsonb_typeof(body_blocks) = 'array'::text))") if version == 3 else ''
+    return ('SET standard_conforming_strings = on;\n\n' + control_text_sql(blocks) +
             'CREATE TABLE public.mapping_evidence (\n    mapping_id bigint NOT NULL,\n    evidence text NOT NULL,\n'
             '    licensed_version_ids bigint[] NOT NULL' + evidence + '\n);\n\n'
             'CREATE TABLE public.release (\n    singleton boolean NOT NULL,\n    kind text COLLATE pg_catalog."C" NOT NULL,\n'
@@ -284,8 +293,8 @@ def schema_sql(version, evidence=None, sources=None, release=None):
             '    CONSTRAINT source_file_text_source_check CHECK ((text_source = ANY (ARRAY[' + sources + '])))\n);\n')
 
 
-def release_sql(version, rows=None, rel=REL, versions=3, controls=1612):
-    recipes, steps = release_recipes(), valid_steps()
+def release_sql(version, rows=None, rel=REL, versions=3, controls=1612, steps=None):
+    recipes, steps = release_recipes(), steps or valid_steps(version)
     if rows is None:
         rows = [f't\tframeworks\t{version}\t' + json.dumps(recipes['retrieval'])]
     expanded = []
@@ -359,11 +368,27 @@ def vector_values():
     return {item['name']: item['value'] for item in json.loads(VECTORS.read_text())['vectors']}
 
 
-def valid_steps():
+def step_recipe(name, version):
     cases = json.loads(VECTORS.read_text())['step_cases']
-    versions = {'snapshot': 2, 'parse': 5, 'relate': 4, 'chunk': 1, 'embed': 1}
-    return {name: json.loads(next(case['recipe'] for case in cases if case['name'] == f'{name}/{version}/valid'))
-            for name, version in versions.items()}
+    return json.loads(next(case['recipe'] for case in cases if case['name'] == f'{name}/{version}/valid'))
+
+
+def valid_steps(schema_version=2):
+    snapshot, parse = (4, 8) if schema_version == 3 else (2, 5)
+    versions = {'snapshot': snapshot, 'parse': parse, 'relate': 4, 'chunk': 1, 'embed': 1}
+    return {name: step_recipe(name, version) for name, version in versions.items()}
+
+
+def combination_cases():
+    return json.loads(COMBINATIONS.read_text())
+
+
+def combination_steps(case):
+    snapshot, parse = min(max(case['snapshot'], 2), 4), min(max(case['parse'], 5), 8)
+    steps = dict(valid_steps(), snapshot=step_recipe('snapshot', snapshot), parse=step_recipe('parse', parse))
+    steps['snapshot']['version'], steps['parse']['version'] = case['snapshot'], case['parse']
+    steps['parse']['parameters']['schema'] = case['record']
+    return steps
 
 
 def release_recipes():
@@ -378,7 +403,7 @@ def release_recipes():
 
 def state(rel=REL, schema_version=2):
     from frameworks_release import SCHEMA_SHA256
-    recipes, steps = release_recipes(), valid_steps()
+    recipes, steps = release_recipes(), valid_steps(schema_version)
     row = dict(kind='frameworks', rel=rel, schema_version=schema_version, dense_recipe=recipes['dense'], chunk_recipe=recipes['chunk'],
                lexical_recipe=recipes['lexical'], retrieval_recipe=recipes['retrieval'],
                snapshot_recipe=steps['snapshot'], parse_recipe=steps['parse'], relate_recipe=steps['relate'],

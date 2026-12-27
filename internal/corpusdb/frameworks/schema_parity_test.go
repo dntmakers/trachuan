@@ -33,7 +33,7 @@ func TestSchemaVersions_MatchSignerDumpAndHostValidators(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(output, &validators))
 	want, facts := map[string]string{}, map[string][]string{}
-	signed := []int{SchemaVersion}
+	signed := SupportedSchemaVersions()
 	for _, version := range signed {
 		hash, hashErr := SchemaSHA256(version, 1024)
 		require.NoError(t, hashErr)
@@ -45,4 +45,5 @@ func TestSchemaVersions_MatchSignerDumpAndHostValidators(t *testing.T) {
 	require.Equal(t, facts, validators.Facts)
 	require.Equal(t, signed, validators.Host)
 	require.Equal(t, "b23a9a9635b510c24a9ec23bcc28249d069d3e6b0d3b864e6f0a3712ad8ea351", validators.Signer["2"])
+	require.Equal(t, "766c367768bbca7716dc385000b5ed219234d0c1e541e47c2e1a44ea13827fd0", validators.Signer["3"])
 }

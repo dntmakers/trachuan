@@ -86,6 +86,7 @@ type Engine struct {
 	dense          retrieval.DenseRecipe
 	lexical        lexical.Recipe
 	recipe         recipe
+	bodyBlocks     bool
 	versions       []version
 	partitions     map[int64]*partition
 	partitionBytes int64

@@ -21,6 +21,7 @@ type frameworkEngine struct {
 	outline serve.OutlineRequest
 	entries []serve.OutlineEntry
 	edges   []serve.MappingEdge
+	items   []serve.ReadItemResult
 	err     error
 }
 
@@ -30,6 +31,9 @@ func (e *frameworkEngine) Search(context.Context, serve.Request, serve.Caller) (
 }
 func (e *frameworkEngine) Read(_ context.Context, r serve.ReadRequest, _ serve.Caller) (serve.ReadResponse, error) {
 	e.read = r
+	if e.items != nil {
+		return serve.ReadResponse{Metadata: frameworkMetadata(), Items: e.items}, e.err
+	}
 	return serve.ReadResponse{Metadata: frameworkMetadata(), Items: []serve.ReadItemResult{{Handle: "fw:fw-alpha:1#A", Complete: true, Units: []serve.ReadUnit{{Kind: "head", Head: &serve.ReadHead{Handle: "fw:fw-alpha:1#A", Citation: "A", Kind: "control", Access: "licensed", FrameworkName: "Invented framework", Previous: &serve.Outline{Citation: "0", Kind: "section"}, Following: &serve.Outline{Citation: "B", Kind: "control", Title: "Invented next"}}}, {Kind: "body", Text: "Invented text", TextSource: "ocr"}}}}}, e.err
 }
 func (e *frameworkEngine) Outline(r serve.OutlineRequest, _ serve.Caller) (serve.OutlineResponse, error) {

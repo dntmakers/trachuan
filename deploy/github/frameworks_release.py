@@ -21,7 +21,8 @@ SIGNABLE_PAIRS = frozenset({(2, 2)})
 ROW_STEPS = ('snapshot', 'parse', 'relate', 'chunk', 'embed')
 CASE_TEXT = ('code', 'version')
 CASE_NUMBERS = ('accepted', 'rejected', 'unverified', 'out_of_release')
-SCHEMA_SHA256 = {2: 'b23a9a9635b510c24a9ec23bcc28249d069d3e6b0d3b864e6f0a3712ad8ea351'}
+SCHEMA_SHA256 = {2: 'b23a9a9635b510c24a9ec23bcc28249d069d3e6b0d3b864e6f0a3712ad8ea351',
+                 3: '766c367768bbca7716dc385000b5ed219234d0c1e541e47c2e1a44ea13827fd0'}
 
 
 class Facts(NamedTuple):
@@ -251,7 +252,6 @@ def validate_release(rel, paths):
     if row.get('kind') != 'frameworks':
         raise ValueError('release row is not a frameworks release')
     comparison_row = parse(row_bytes, parse_float=parse_float)
-    check_steps({name: comparison_row.get(name + '_recipe') for name in ROW_STEPS})
     comparison_build = parse(build_bytes, parse_float=parse_float)
     recipe = comparison_build.get('recipe')
     parameters = recipe.get('parameters') if isinstance(recipe, dict) else None
@@ -280,6 +280,7 @@ def validate_release(rel, paths):
         raise ValueError('schema_version')
     if parameters.get('schema_sha256') != SCHEMA_SHA256[version]:
         raise ValueError('schema_sha256')
+    check_steps({name: comparison_row.get(name + '_recipe') for name in ROW_STEPS}, version)
     check_recipes(report, row_numbers, build_numbers, evaluate_numbers, comparison_row, comparison_build,
                   parse(evaluate_bytes, parse_float=parse_float))
     downstream, downstream_previous = check_downstream(build.get('downstream'))

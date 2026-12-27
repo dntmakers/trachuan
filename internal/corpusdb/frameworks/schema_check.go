@@ -36,7 +36,7 @@ const bodyBlocksFactsSQL = `
  WHERE r.relnamespace='public'::regnamespace AND c.contype='c' AND c.conname='control_text_body_blocks_check'`
 
 func factsSQL(version int) string {
-	if version < bodyBlocksVersion {
+	if !StoresBodyBlocks(version) {
 		return schemaFactsSQL
 	}
 	return schemaFactsSQL + bodyBlocksFactsSQL
@@ -53,7 +53,7 @@ func schemaFacts(version int) ([]string, error) {
 		"source_file column text_source text true",
 		"source_file constraint source_file_text_source_check " + textCheck(schemaTextSources) + " true",
 	}
-	if version >= bodyBlocksVersion {
+	if StoresBodyBlocks(version) {
 		facts = append(facts,
 			"control_text column body_blocks jsonb false",
 			"control_text constraint control_text_body_blocks_check CHECK ((jsonb_typeof(body_blocks) = 'array'::text)) true",

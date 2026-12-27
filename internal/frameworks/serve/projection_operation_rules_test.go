@@ -4,6 +4,8 @@ func operationProjectionRules() []statementRule {
 	return []statementRule{
 		{"projected", `SELECT t.title_original,t.body,t.notes,t.tables,(SELECT s.text_source FROM source_file s WHERE s.version_id=c.version_id AND s.text_source IN ('ocr','ocr_agent_corrected')) FROM control_text t JOIN control c ON c.id=t.control_id
  WHERE c.version_id=ANY($1::bigint[]) AND c.id=$2`},
+		{"projected", `SELECT t.title_original,t.body,t.notes,t.tables,(SELECT s.text_source FROM source_file s WHERE s.version_id=c.version_id AND s.text_source IN ('ocr','ocr_agent_corrected')),t.body_blocks::text FROM control_text t JOIN control c ON c.id=t.control_id
+ WHERE c.version_id=ANY($1::bigint[]) AND c.id=$2`},
 		{"public", `SELECT id,kind,from_code,from_version,from_citation,is_law,to_a,to_b,to_c,relation,source,resolved,from_version_id,to_version_id,law_release
  FROM (
   (SELECT m.id,'cross_version'::text AS kind,m.from_code,m.from_version,m.from_citation,false AS is_law,

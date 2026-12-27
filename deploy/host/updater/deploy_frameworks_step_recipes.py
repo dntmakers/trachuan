@@ -25,6 +25,8 @@ LAYOUT_FLAGS = ['-layout', '-enc', 'UTF-8', '-eol', 'unix', '-', '-']
 BBOX_FLAGS = ['-bbox-layout', '-enc', 'UTF-8', '-eol', 'unix', '-', '-']
 BINDING_FIELDS = {'id', 'revision', 'layout', 'bbox', 'source_sha256', 'replacement', 'replacement_count'}
 BINDING_OPTIONAL = {'edition_code', 'edition_version', 'amends_code', 'amends_version'}
+COMBINATIONS = {(2, 2, 5, 'controls/1'), (2, 3, 6, 'controls/1'), (2, 4, 7, 'controls/1'), (3, 4, 8, 'controls/2')}
+OCR_GATES = {6: 1, 7: 2, 8: 2}
 CHUNK_1 = {'name': 'chunk', 'version': 1, 'parameters': {'limit': 512, 'prefix_format_version': 1, 'schema': 'chunks/1'}}
 
 
@@ -84,11 +86,11 @@ def parse(params, version):
         required |= {'ocr_gate', 'ocr_waivers'}
     if not isinstance(params, dict) or not required <= set(params) or set(params) - required - {'pdf_runtime_sha256'}:
         return False
-    if (params['schema'] != 'controls/1' or params['csa_normalization'] != 'trim-replace-linebreaks/1'
+    if (params['schema'] != ('controls/1' if version < 8 else 'controls/2') or params['csa_normalization'] != 'trim-replace-linebreaks/1'
             or params['pdf_extractor_version'] not in ('26.11.0', '26.12.0')
             or params['pdf_layout_flags'] != LAYOUT_FLAGS or params['pdf_bbox_flags'] != BBOX_FLAGS):
         return False
-    if version > 5 and (type(params['ocr_gate']) is not int or params['ocr_gate'] != version - 5
+    if version > 5 and (type(params['ocr_gate']) is not int or params['ocr_gate'] != OCR_GATES[version]
                         or type(params['ocr_waivers']) is not int or params['ocr_waivers'] != 1):
         return False
     parsers = params['parsers']
@@ -112,18 +114,19 @@ def relate(params, version):
     return same_json(params, expected)
 
 
-def check_steps(steps):
+def check_steps(steps, schema_version):
     names = ('snapshot', 'parse', 'relate', 'chunk', 'embed')
     if not isinstance(steps, dict) or set(steps) != set(names):
         raise ValueError('invalid frameworks step recipe set')
     for name in names:
         check_step(name, steps[name])
-    if (steps['snapshot']['version'], steps['parse']['version']) not in {(2, 5), (3, 6), (4, 7)}:
-        raise ValueError('invalid frameworks snapshot and parse pair')
+    row = (schema_version, steps['snapshot']['version'], steps['parse']['version'], steps['parse']['parameters']['schema'])
+    if type(schema_version) is not int or row not in COMBINATIONS:
+        raise ValueError('invalid frameworks release combination')
 
 
 def check_step(name, value):
-    versions = {'snapshot': (2, 3, 4), 'parse': (5, 6, 7), 'relate': (4, 5, 6), 'chunk': (1,), 'embed': (1,)}
+    versions = {'snapshot': (2, 3, 4), 'parse': (5, 6, 7, 8), 'relate': (4, 5, 6), 'chunk': (1,), 'embed': (1,)}
     if (name not in versions or not isinstance(value, dict) or not unicode_valid(value) or set(value) != {'name', 'version', 'parameters'}
             or value['name'] != name or type(value['version']) is not int or value['version'] not in versions[name]):
         raise ValueError('invalid frameworks ' + name + ' recipe')

@@ -16,6 +16,7 @@ import (
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
+	rowfixture "danny.vn/trachuan/internal/frameworks/releaserow/testfixture"
 	"danny.vn/trachuan/internal/frameworks/serve"
 	"danny.vn/trachuan/internal/testpg"
 	"github.com/jackc/pgx/v5"
@@ -44,6 +45,15 @@ func TestFrameworksRestore_UpdaterCommandsRestoreImageObjectsAndLogSettings(t *t
 			t.Fatal(err)
 		}
 		requireFrameworksRestore(t, 2, rel, source, serve.SourceStatus{Name: "invented.pdf", TextSource: "ocr_agent_corrected"})
+	})
+	t.Run("3/marked", func(t *testing.T) {
+		rel := testpg.Release(t)
+		source, _, _ := frameworkSmokeFixtureVersion(t, 3, "ocr")
+		useSchemaThreeSteps(t, source)
+		if _, err := source.Exec(t.Context(), `UPDATE release SET rel='`+rel+`'; `+rowfixture.MarkBodies); err != nil {
+			t.Fatal(err)
+		}
+		requireFrameworksRestore(t, 3, rel, source, serve.SourceStatus{Name: "invented.pdf", TextSource: "ocr"})
 	})
 }
 

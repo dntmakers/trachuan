@@ -5253,7 +5253,7 @@ export interface components {
             /** @enum {string} */
             not_read?: "call_cap";
             /** @enum {string} */
-            error?: "invalid_item" | "invalid_handle" | "not_found" | "release_expired" | "invalid_next" | "unit_too_large";
+            error?: "invalid_item" | "invalid_handle" | "not_found" | "release_expired" | "invalid_next" | "unit_too_large" | "text_unavailable";
         };
         FrameworkReadResult: {
             release: string;

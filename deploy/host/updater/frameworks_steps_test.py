@@ -26,10 +26,13 @@ GUARD = tuple("pg_catalog.current_setting('" + name + "') OPERATOR(pg_catalog.<>
                                   ('log_min_duration_statement', '-1'), ('log_statement', 'none')))
 
 
-def step_recipes():
+COMBINATIONS = Path(__file__).resolve().parents[3] / 'internal/frameworks/steprecipe/testdata/release-combinations.json'
+
+
+def step_recipes(snapshot=2, parse=5):
     path = Path(__file__).resolve().parents[2] / 'github/testdata/frameworks-recipe-vectors.json'
     cases = json.loads(path.read_text())['step_cases']
-    versions = {'snapshot': 2, 'parse': 5, 'relate': 4, 'chunk': 1, 'embed': 1}
+    versions = {'snapshot': snapshot, 'parse': parse, 'relate': 4, 'chunk': 1, 'embed': 1}
     return {name: json.loads(next(case['recipe'] for case in cases if case['name'] == f'{name}/{version}/valid'))
             for name, version in versions.items()}
 

@@ -68,6 +68,18 @@ it.each(['unit_too_large', 'invalid_item'] as const)('shows the fixed %s message
   expect(wrapper.find('button').exists()).toBe(false)
 })
 
+it.each([
+  ['text_unavailable', 'en', 'The text of this item has a fault and is not shown.'],
+  ['text_unavailable', 'vi', 'Phần nội dung của mục này đang lỗi nên chưa hiện được.'],
+  ['invented_future_code', 'en', 'The text of this item has a fault and is not shown.'],
+] as const)('keeps the head and shows the fault message for item error %s in %s', async (code, language, message) => {
+  const { wrapper } = setup(FrameworkRead, [response({ release: '20990101', items: [{ error: code, complete: false, units: [head] }] })], language)
+  await flushPromises()
+  expect(wrapper.get('[role="alert"]').text()).toBe(message)
+  expect(wrapper.findComponent(FrameworkUnits).props('units')).toEqual([head])
+  expect(wrapper.find('button').exists()).toBe(false)
+})
+
 it('appends read units and shows the access notice', async () => {
   const { wrapper, calls } = setup(FrameworkRead, [
     response({ release: '20990101', access_unavailable: true, items: [{ units: [head], next: 'next-a' }] }),

@@ -186,13 +186,6 @@ func stepFixtures(t *testing.T, name string, version int) []stepFixture {
 	return fixtures
 }
 
-func versionsUnknownToPython(name string) []int {
-	if name == "parse" {
-		return []int{8}
-	}
-	return nil
-}
-
 func TestParseEight_RefusesEveryChangedLeaf(t *testing.T) {
 	for _, fixture := range stepFixtures(t, "parse", 8) {
 		raw := string(fixture.raw)
@@ -229,12 +222,12 @@ func stepCases(t *testing.T) []stepCase {
 		name     string
 		versions []int
 	}{
-		{"snapshot", []int{2, 3, 4}}, {"parse", []int{5, 6, 7}}, {"relate", []int{4, 5, 6}},
+		{"snapshot", []int{2, 3, 4}}, {"parse", []int{5, 6, 7, 8}}, {"relate", []int{4, 5, 6}},
 		{"chunk", []int{1}}, {"embed", []int{1}}, {"dense", []int{1}}, {"lexical", []int{1}},
 		{"retrieval", []int{2, 4}},
 	} {
 		if spec.name == "snapshot" || spec.name == "parse" || spec.name == "relate" || spec.name == "chunk" || spec.name == "embed" {
-			if !slices.Equal(append(slices.Clone(spec.versions), versionsUnknownToPython(spec.name)...), steprecipe.StepVersions(spec.name)) {
+			if !slices.Equal(spec.versions, steprecipe.StepVersions(spec.name)) {
 				t.Fatal("step versions changed for " + spec.name)
 			}
 		} else if spec.name == "retrieval" && !slices.Equal(spec.versions, steprecipe.SupportedRetrievalVersions()) {

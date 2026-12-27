@@ -14,7 +14,7 @@ from .deploy_verify import positive
 
 
 STEPS = ('configuration', 'create reader pool', 'connect reader', 'log settings', 'release row',
-         'release identity or schema', 'create smoke key', 'open engine', 'engine release identity',
+         'release identity or schema', 'create smoke key', 'open engine', 'engine release identity', 'text blocks',
          'edge source version', 'evidence dependencies', 'control law evidence',
          'search', 'search hits', 'read', 'read result',
          'mapping targets', 'mappings handle', 'mappings handle result',
@@ -118,7 +118,7 @@ class Steps:
         if isinstance(actual, dict):
             steps = actual.pop('steps', None)
             try:
-                check_steps(steps)
+                check_steps(steps, actual.get('schema_version'))
             except ValueError:
                 raise ValueError('restored release row differs from manifest') from None
             if not isinstance(actual.get('recipes'), dict) or not same_json(steps['chunk'], actual['recipes'].get('chunk')):

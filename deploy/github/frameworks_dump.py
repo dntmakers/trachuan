@@ -19,19 +19,27 @@ from manifest import canonical
 
 LIMIT = 16 * 1024**2
 TIMEOUT = 600
-TABLES = ('mapping_evidence', 'release', 'source_file')
-CONSTRAINTS = ('mapping_evidence_text_source_check', 'release_schema_version_check', 'source_file_text_source_check')
+COLUMNS = {'control_text': 'body_blocks', 'mapping_evidence': 'text_source', 'release': None, 'source_file': 'text_source'}
+CONSTRAINTS = ('control_text_body_blocks_check', 'mapping_evidence_text_source_check', 'release_schema_version_check',
+               'source_file_text_source_check')
 VERSION = re.compile(r'pg_restore \(PostgreSQL\) ([0-9]+)(?:\.[0-9]+)*(?: [^\n]*)?\n?')
 TEXT_SOURCES = ("CHECK ((text_source = ANY (ARRAY['structured'::text, 'pdf_text'::text, 'ocr'::text, "
                 "'ocr_agent_corrected'::text])))")
 EVIDENCE_SOURCES = "CHECK ((text_source = ANY (ARRAY['ocr'::text, 'ocr_agent_corrected'::text])))"
-FACTS = {
-    2: ['mapping_evidence column text_source text false',
-        'mapping_evidence constraint mapping_evidence_text_source_check ' + EVIDENCE_SOURCES + ' true',
-        'release constraint release_schema_version_check CHECK ((schema_version = 2)) true',
-        'source_file column text_source text true',
-        'source_file constraint source_file_text_source_check ' + TEXT_SOURCES + ' true'],
-}
+BLOCKS = ['control_text column body_blocks jsonb false',
+          "control_text constraint control_text_body_blocks_check CHECK ((jsonb_typeof(body_blocks) = 'array'::text)) true"]
+
+
+def expected_facts(version):
+    return [*(BLOCKS if version == 3 else ()),
+            'mapping_evidence column text_source text false',
+            'mapping_evidence constraint mapping_evidence_text_source_check ' + EVIDENCE_SOURCES + ' true',
+            f'release constraint release_schema_version_check CHECK ((schema_version = {version})) true',
+            'source_file column text_source text true',
+            'source_file constraint source_file_text_source_check ' + TEXT_SOURCES + ' true']
+
+
+FACTS = {version: expected_facts(version) for version in (2, 3)}
 
 
 def environment():
@@ -104,16 +112,16 @@ def program():
 
 def schema_facts(script):
     found = []
-    for table in TABLES:
+    for table, column in COLUMNS.items():
         blocks = re.findall(r'^CREATE TABLE public\.' + table + r' \(\n(.*?)\n\);$', script, re.M | re.S)
         if len(blocks) != 1:
             raise ValueError('frameworks dump schema differs from release schema version')
         for line in blocks[0].split('\n'):
             item = line.strip().removesuffix(',')
-            if item.startswith('text_source '):
-                kind = item.removeprefix('text_source ')
+            if column and item.startswith(column + ' '):
+                kind = item.removeprefix(column + ' ')
                 required = kind.endswith(' NOT NULL')
-                found.append(f"{table} column text_source {kind.removesuffix(' NOT NULL')} {str(required).lower()}")
+                found.append(f"{table} column {column} {kind.removesuffix(' NOT NULL')} {str(required).lower()}")
             constraint = re.fullmatch(r'CONSTRAINT ([a-z_]+) (.*)', item)
             if constraint and constraint[1] in CONSTRAINTS:
                 found.append(f'{table} constraint {constraint[1]} {constraint[2]} true')
@@ -182,7 +190,7 @@ def check_row(script, version, retrieval, expected_row=None):
         except (ValueError, InvalidOperation):
             raise ValueError('invalid frameworks dump step recipe') from None
     try:
-        check_steps(steps)
+        check_steps(steps, version)
     except ValueError:
         raise ValueError('invalid frameworks dump step recipe') from None
     if expected_row is not None:

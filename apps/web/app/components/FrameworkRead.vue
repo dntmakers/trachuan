@@ -46,7 +46,7 @@ await load()
 <template>
   <div>
     <FrameworkUnits :units="units" :handle="handle"><template #notices><p v-if="unavailable" class="notice">{{ labels.accessUnavailable }}</p><p v-if="notice" role="status">{{ notice }}</p></template></FrameworkUnits>
-    <p v-if="error" class="container notice" role="alert">{{ error === 'unit_too_large' || error === 'invalid_item' ? labels[error] : errorMessage(language, error) }}</p>
+    <p v-if="error" class="container notice" role="alert">{{ error === 'unit_too_large' || error === 'invalid_item' || error === 'text_unavailable' ? labels[error] : errorMessage(language, error) }}</p>
     <button v-if="next && !error" class="container btn btn-secondary" :disabled="loading" type="button" @click="load(true)">{{ labels.next }}</button>
   </div>
 </template>

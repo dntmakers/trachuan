@@ -8,8 +8,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from frameworks_test_support import (SENTINEL, VECTORS, fake_dump, release_recipes, release_sql, schema_sql, use_fake_pg_restore,
-                                     valid_steps, write_pg_restore)
+from frameworks_test_support import (SENTINEL, VECTORS, combination_cases, combination_steps, fake_dump, release_recipes,
+                                     release_sql, schema_sql, use_fake_pg_restore, valid_steps, write_pg_restore)
 
 
 COREFOUNDATION_CHILD_VARIABLES = {'__CF_USER_TEXT_ENCODING'}
@@ -107,10 +107,12 @@ class FrameworksDumpTest(unittest.TestCase):
         for version, facts in self.module.FACTS.items():
             self.assertEqual(facts, sorted(facts))
 
-    def test_dump_accepts_only_schema_two(self):
-        self.module.check_dump(self.dump(fake_dump(2)), 2, self.retrieval)
-        self.refused(fake_dump(1), 2, 'schema differs')
-        for version in (1, 3, 2.0, True, '2'):
+    def test_dump_accepts_only_schemas_two_and_three(self):
+        for version in (2, 3):
+            self.module.check_dump(self.dump(fake_dump(version)), version, self.retrieval)
+        for actual, version in ((1, 2), (3, 2), (1, 3), (2, 3)):
+            self.refused(fake_dump(actual), version, 'schema differs')
+        for version in (1, 4, 2.0, 3.0, True, '2'):
             self.refused(fake_dump(2), version, 'unsupported frameworks schema version')
 
     def test_version_distinguishing_ddl_must_match(self):
@@ -133,6 +135,32 @@ class FrameworksDumpTest(unittest.TestCase):
         for name, schema in cases.items():
             with self.subTest(name=name):
                 self.refused(fake_dump(2, schema=schema), 2, 'schema differs')
+
+    def test_block_column_and_check_must_match_the_schema_version(self):
+        check = ",\n    CONSTRAINT control_text_body_blocks_check CHECK ((jsonb_typeof(body_blocks) = 'array'::text))"
+        column = ',\n    body_blocks jsonb'
+        cases = {
+            'missing column': (3, ''),
+            'missing check': (3, column),
+            'json column': (3, ',\n    body_blocks json' + check),
+            'required column': (3, column + ' NOT NULL' + check),
+            'weaker check': (3, column + check.replace("'array'", "'object'")),
+            'schema 2 with the column': (2, column),
+            'schema 2 with the column and check': (2, column + check),
+        }
+        for name, (version, blocks) in cases.items():
+            with self.subTest(name=name):
+                self.refused(fake_dump(version, schema=schema_sql(version, blocks=blocks)), version, 'schema differs')
+
+    def test_dump_row_holds_one_of_the_four_release_combinations(self):
+        for case in combination_cases():
+            script = release_sql(case['schema'], steps=combination_steps(case))
+            with self.subTest(case=case['name']):
+                if case['valid']:
+                    self.module.check_row(script, case['schema'], self.retrieval)
+                else:
+                    with self.assertRaisesRegex(ValueError, '^invalid frameworks dump step recipe$'):
+                        self.module.check_row(script, case['schema'], self.retrieval)
 
     def test_release_row_must_carry_the_version(self):
         cases = {

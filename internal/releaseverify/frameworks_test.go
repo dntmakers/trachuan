@@ -73,6 +73,8 @@ func TestFrameworksManifest_RejectsInvalidFields(t *testing.T) {
 		{"dense", []string{"recipes", "dense", "extra"}, true}, {"document", []string{"recipes", "dense", "document", "extra"}, true}, {"query", []string{"recipes", "dense", "query", "extra"}, true}, {"chunk", []string{"recipes", "chunk", "extra"}, true}, {"parameters", []string{"recipes", "chunk", "parameters", "extra"}, true}, {"lexical", []string{"recipes", "lexical", "extra"}, true}, {"retrieval", []string{"recipes", "retrieval", "extra"}, true}, {"rrf", []string{"recipes", "retrieval", "rrf", "extra"}, true}, {"abstention", []string{"recipes", "retrieval", "abstention", "extra"}, true}, {"source", []string{"recipes", "retrieval", "source", "extra"}, true},
 		{"rounded integer", []string{"recipes", "lexical", "k1"}, json.Number("9007199254740993")},
 		{"schema version 1", []string{"schema_version"}, json.Number("1")},
+		{"schema version 4", []string{"schema_version"}, json.Number("4")},
+		{"schema version text", []string{"schema_version"}, "3"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

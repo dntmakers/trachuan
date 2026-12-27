@@ -44,7 +44,7 @@ func TablesSQL(version, dimensions int) (string, error) {
 		return "", fmt.Errorf("dimensions %d: %w", dimensions, ErrUnsupportedDimensions)
 	}
 	blocks := ""
-	if version >= bodyBlocksVersion {
+	if StoresBodyBlocks(version) {
 		blocks = ",\n body_blocks jsonb CONSTRAINT control_text_body_blocks_check CHECK (jsonb_typeof(body_blocks) = 'array')"
 	}
 	return strings.NewReplacer("{{dimensions}}", "1024", "{{schema_version}}", strconv.Itoa(version), "{{body_blocks}}", blocks).Replace(schema), nil

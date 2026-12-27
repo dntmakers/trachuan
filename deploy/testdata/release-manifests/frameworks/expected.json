@@ -109,6 +109,11 @@
     "rel": "20990101",
     "sha256": ""
   },
+  "schema-4.json": {
+    "accept": false,
+    "rel": "20990101",
+    "sha256": ""
+  },
   "unknown-abstention-field.json": {
     "accept": false,
     "rel": "20990101",
@@ -193,6 +198,11 @@
     "accept": true,
     "rel": "20990102_1",
     "sha256": "61a5aa350bebc6319c4c1be7de137ea3e83ab836d54cc801e3f31866a98a3069"
+  },
+  "valid-schema-3.json": {
+    "accept": true,
+    "rel": "20990101",
+    "sha256": "98e4b74e992e514783f7b139795ef6c484bb471e15f78d22bd689d3a04608037"
   },
   "valid.json": {
     "accept": true,
