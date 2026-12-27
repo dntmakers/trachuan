@@ -45,9 +45,13 @@ list.
 
 A literal or table line never wraps. The frame scrolls sideways
 (`overflow-x: auto`) and the page never does, at any width from 320 px. A frame
-that overflows has `tabindex="0"`, `role="group"` and the name below, so a
-keyboard can scroll it; a frame that fits has none of them. Chrome focuses a
-scroller by itself only when it holds no focusable child
+that overflows has `tabindex="0"`, `role="group"` and its name, so a keyboard
+can scroll it; a frame that fits has none of them. The name also stands under
+the frame as a small `muted` line, because phones hide scroll bars and a line
+can be cut at a space, where nothing shows that the command or the row goes on.
+There is no edge shadow: it breaks the [visual rules](web-visual.md), dims the
+cut characters and hardly shows in the dark theme. Chrome focuses a scroller by
+itself only when it holds no focusable child
 ([Chrome](https://developer.chrome.com/blog/keyboard-focusable-scrollers)), so
 the copy button sits in the frame's header row, outside the scrolling part.
 
@@ -84,8 +88,8 @@ Invented text: each row of the table; a unit without `format` that looks like a
 command, a label and a table and gets none of their elements; a literal whose
 copied text equals the unit byte for byte, blank lines, indentation and trailing
 backslashes included; a literal split over "Xem tiếp", without a button and then
-with one; a reduced control with no frame, heading or button; no sideways page
-scroll at 320 and 390 px with a 300-character line; the parts list with two
-labels, three labels, labels after "Xem tiếp", no marks and a reduced control;
-the frame scrolled by keyboard; one tab stop fewer when a frame fits; both
-themes.
+with one; a part whose first part is missing, never with a button; a reduced
+control with no frame, heading or button; no sideways page scroll at 320 and 390
+px with a 300-character line; the parts list with two labels, three labels,
+labels after "Xem tiếp", no marks and a reduced control; the frame scrolled by
+keyboard; one tab stop fewer and no name line when a frame fits; both themes.
