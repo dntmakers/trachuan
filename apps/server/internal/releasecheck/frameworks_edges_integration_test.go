@@ -113,6 +113,9 @@ func TestFrameworksReleaseCheck_TypedEdgesAndRestoreIntegrity(t *testing.T) {
  VALUES($1,$2,NULL,99,'A 1/2:3','A1/2:3','control','Invented encoded citation','active')`, maxControlID+1, betaID); err != nil {
 			t.Fatal(err)
 		}
+		if _, err := admin.Exec(t.Context(), `INSERT INTO control_text(control_id,title_original,body,notes,tables) VALUES($1,'Invented','Invented','{}','{}')`, maxControlID+1); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := admin.Exec(t.Context(), `DELETE FROM mapping_evidence WHERE kind='within_version'; DELETE FROM control_mapping WHERE kind='within_version'`); err != nil {
 			t.Fatal(err)
 		}

@@ -9,11 +9,12 @@ import (
 )
 
 const (
-	readTextColumns = `SELECT t.title_original,t.body,t.notes,t.tables,` + ocrSourceSQL
-	readTextFrom    = ` FROM control_text t JOIN control c ON c.id=t.control_id
+	readTextColumns = `SELECT s.fits,CASE WHEN s.fits THEN t.title_original ELSE '' END,CASE WHEN s.fits THEN t.body ELSE '' END,
+ CASE WHEN s.fits THEN t.notes ELSE '{}' END,CASE WHEN s.fits THEN t.tables ELSE '{}' END,` + ocrSourceSQL
+	readTextFrom = ` FROM control_text t JOIN control c ON c.id=t.control_id` + controlTextFits + `
  WHERE c.version_id=ANY($1::bigint[]) AND c.id=$2`
 	readTextSQL       = readTextColumns + readTextFrom
-	readMarkedTextSQL = readTextColumns + `,t.body_blocks::text` + readTextFrom
+	readMarkedTextSQL = readTextColumns + `,CASE WHEN octet_length(t.body_blocks::text)>$4 THEN '' ELSE t.body_blocks::text END` + readTextFrom
 )
 
 func (e *Engine) readSequence(ctx context.Context, tx pgx.Tx, cursor continuation, p projection) ([]ReadUnit, string, error) {
@@ -38,26 +39,34 @@ func (e *Engine) readSequence(ctx context.Context, tx pgx.Tx, cursor continuatio
 	} else {
 		units = append(units, ReadUnit{Kind: "head", Head: e.controlHead(v, target, p.allowed[v.id])})
 		if p.allowed[v.id] {
+			var fits bool
 			var title, body string
 			var notes, tables []string
-			var source, blocks *string
-			sql, dest := readTextSQL, []any{&title, &body, &notes, &tables, &source}
+			var source *string
+			var blocks []byte
+			sql, args, dest := readTextSQL, []any{p.readable, target.id, parse.MaxControlTextBytes}, []any{&fits, &title, &body, &notes, &tables, &source}
 			if e.bodyBlocks {
-				sql, dest = readMarkedTextSQL, append(dest, &blocks)
+				sql, args, dest = readMarkedTextSQL, append(args, parse.MaxTextBlockBytes), append(dest, &blocks)
 			}
-			if tx.QueryRow(ctx, sql, p.readable, target.id).Scan(dest...) != nil {
+			if tx.QueryRow(ctx, sql, args...).Scan(dest...) != nil {
 				return nil, "", ErrUnavailable
 			}
+			if !fits {
+				return units, textUnavailable, nil
+			}
+			var bodyBlocks []parse.TextBlock
 			if blocks != nil {
-				if _, blocksErr := parse.DecodeTextBlocks([]byte(*blocks), body); blocksErr != nil {
+				decoded, blocksErr := parse.DecodeTextBlocks(blocks, body)
+				if blocksErr != nil {
 					return units, textUnavailable, nil
 				}
+				bodyBlocks = decoded
 			}
 			label := ""
 			if source != nil {
 				label = *source
 			}
-			units = append(units, textUnits(title, body, notes, tables, label)...)
+			units = append(units, textUnits(title, body, bodyBlocks, notes, tables, label)...)
 		}
 		rows, mappingErr := e.loadMappingRows(ctx, tx, MappingsRequest{Handle: h.String()}, nil, 0)
 		if mappingErr != nil {

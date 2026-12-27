@@ -15,6 +15,7 @@ import (
 )
 
 func TestCISBenchmark_BindingMatrix(t *testing.T) {
+	t.Parallel()
 	t.Run("rendered source mismatch", func(t *testing.T) {
 		managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
 		renderer := &fakePrepareRenderer{dir: t.TempDir(), info: pdftext.Version, raster: pdftext.Version, pages: prepareVisionImages(t)}

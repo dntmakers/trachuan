@@ -103,7 +103,9 @@ func frameworkSchemas(name string) (*jsonschema.Schema, *jsonschema.Schema) {
 	case "mappings":
 		tightenMappingEdgeSchema(output.Properties["edges"].Items)
 	case "read":
-		tightenMappingEdgeSchema(output.Properties["items"].Items.Properties["units"].Items.Properties["edge"])
+		unit := output.Properties["items"].Items.Properties["units"].Items
+		unit.Properties["format"].Enum = []any{"text", "label", "literal", "table"}
+		tightenMappingEdgeSchema(unit.Properties["edge"])
 	}
 	return input, output
 }

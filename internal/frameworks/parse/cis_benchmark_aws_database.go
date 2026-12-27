@@ -65,6 +65,7 @@ func cisAWSDatabase211() cisProfile {
 			}},
 		},
 		text: cisText{
+			labelLines:  cisLabelLines{10.379999999999995, 9.900000000000006, "ee836faa4e80afa0901dc99970150b2d4d565ef0fd48043e34b84e64f16bb454"},
 			fieldSHA:    "a59ae6f3a2e633ec8ce75e205fe837d38769d59986178b43fb4a1df33d9ea165",
 			proseHeight: cisBand{10.034999999999968, 14.652000000000044},
 			codeHeight:  cisBand{9.188999999999965, 9.189000000000078},

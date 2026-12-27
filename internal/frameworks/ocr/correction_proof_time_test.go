@@ -6,6 +6,7 @@ import (
 )
 
 func TestCorrectionProofTime_UsesLatestVerifiedTerminal(t *testing.T) {
+	t.Parallel()
 	f := newCorrectionFixture(t, correctionTexts(2), []int{1})
 	_, source, err := resolveCorrectionSourceBundle(f.l, f.visionKey, hashLine(f.vision.Manifest), f.source, f.reg.Frameworks[0].OCR.Checkers, f.reg.OCRProviderTerms)
 	if err != nil {

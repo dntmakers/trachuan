@@ -61,6 +61,20 @@ func TestOpen_RefusesDDLThatDisagreesWithTheReleaseRow(t *testing.T) {
 	require.ErrorIs(t, err, ErrUnavailable)
 }
 
+func TestOpen_RefusesSchemaThreeTablesLabeledTwo(t *testing.T) {
+	ctx := context.Background()
+	e, _ := buildFixture(t, false)
+	_, err := e.db.Exec(ctx, `ALTER TABLE release DROP CONSTRAINT release_schema_version_check; UPDATE release SET schema_version=2;
+ ALTER TABLE release ADD CONSTRAINT release_schema_version_check CHECK (schema_version = 2);
+ UPDATE release SET parse_recipe=jsonb_set(jsonb_set(parse_recipe,'{version}','7'),'{parameters,schema}','"controls/1"')`)
+	require.NoError(t, err)
+	_, err = Open(ctx, e.db, syntheticQuery{}, Options{Pair: writerPin(), ParserTable: parse.Default(), CursorKey: e.key})
+	require.ErrorIs(t, err, ErrUnavailable)
+	require.NoError(t, rowfixture.UseSchema(ctx, e.db, 2))
+	_, err = Open(ctx, e.db, syntheticQuery{}, Options{Pair: writerPin(), ParserTable: parse.Default(), CursorKey: e.key})
+	require.NoError(t, err)
+}
+
 func TestOpen_ServesAReleaseMadeBeforeTextBlocks(t *testing.T) {
 	ctx := context.Background()
 	e, trace := buildFixture(t, false)

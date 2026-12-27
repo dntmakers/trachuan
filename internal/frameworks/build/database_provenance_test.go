@@ -29,8 +29,7 @@ func TestStepInputHash_CanonicalMap(t *testing.T) {
 }
 
 func TestDatabaseInputs_ReadsStepRecipesAndInputHashes(t *testing.T) {
-	work := fixture(t)
-	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+	work := completedFixture(t)
 	base := filepath.Join(work, "20990101")
 	d, err := readTestDatabaseInputs(base, parse.Default())
 	require.NoError(t, err)

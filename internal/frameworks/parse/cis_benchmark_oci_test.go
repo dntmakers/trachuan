@@ -157,6 +157,7 @@ func cisOCIFixture() PDFInputs {
 func cisOCIGridFixture() cisProfile {
 	p := cisOCIFoundations312()
 	p.gridSHA = cisTestGridHash([8]uint32{71, 4, 4, 0, 0, 1, 0, 2}, [8]uint32{73, 37, 17, 0, 0, 1, 0, 2}, [8]uint32{73, 38, 17, 1, 0, 1, 0, 2}, [8]uint32{76, 0, 0, 0, 0, 1, 0, 2}, [8]uint32{77, 13, 13, 0, 0, 1, 0, 2})
+	p.text.labelLines = cisLabelLines{sha: cisTestLabelHash([5]uint32{4, 4, 73, 40, 18})}
 	return p
 }
 

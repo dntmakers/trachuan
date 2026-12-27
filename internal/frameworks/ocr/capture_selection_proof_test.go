@@ -22,6 +22,7 @@ import (
 )
 
 func TestCaptureSelection_VerifiedBundles(t *testing.T) {
+	t.Parallel()
 	for _, recipeID := range []string{registry.VisionRecipeV1, registry.VisionRecipeV2} {
 		t.Run(recipeID, func(t *testing.T) { testCaptureSelectionVerifiedBundles(t, recipeID) })
 	}

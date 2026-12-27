@@ -48,6 +48,7 @@ func replaceInFile(t *testing.T, path, old, replacement string) {
 }
 
 func TestCorrectionProof_RefusesTampering(t *testing.T) {
+	t.Parallel()
 	for name, tamper := range map[string]func(*testing.T, *correctionFixture, ledgerRecord){
 		"bundle receipts": func(t *testing.T, f *correctionFixture, r ledgerRecord) {
 			for _, path := range []string{filepath.Join(f.work, "ocr", "agent-bundles", "correction", r.CorrectionKey, r.AgentRunID, "correction.json"), filepath.Join(f.work, "ocr", "correction-results", r.AgentRunID, "correction.json")} {
@@ -101,6 +102,7 @@ func TestCorrectionProof_RefusesTampering(t *testing.T) {
 }
 
 func TestCorrectionProof_RefusesWrongBindings(t *testing.T) {
+	t.Parallel()
 	f, record := committedCorrection(t, false)
 	if _, err := proofCorrection(f.l, record, strings.Repeat("f", 64), f.reg.Frameworks[0].OCR, f.reg.OCRProviderTerms); err == nil {
 		t.Fatal("accepted another edition's Vision key")
@@ -123,6 +125,7 @@ func TestCorrectionProof_RefusesWrongBindings(t *testing.T) {
 }
 
 func TestCorrectionProof_RecomputesForgedRecords(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		mutate func(*testing.T, *correctionFixture, string, *correctionInput, *correctionOutput)

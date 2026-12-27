@@ -127,6 +127,7 @@ func TestLedgerAudit_GoogleOAuthIsPinnedAndRecorded(t *testing.T) {
 }
 
 func TestLedgerAudit_ClaudeTokenCallsAreRecorded(t *testing.T) {
+	t.Parallel()
 	testClaudeTokenCalls(t, false)
 }
 
@@ -135,10 +136,12 @@ func TestLedgerAudit_ClaudeBillingPostDoesNotSwitch(t *testing.T) {
 }
 
 func TestLedgerAudit_ClaudeBillingPostIncomplete(t *testing.T) {
+	t.Parallel()
 	testClaudeTokenCalls(t, true, true)
 }
 
 func TestLedgerAudit_ClaudeEarlyRefusal(t *testing.T) {
+	t.Parallel()
 	testClaudeTokenCalls(t, true, false, true)
 }
 

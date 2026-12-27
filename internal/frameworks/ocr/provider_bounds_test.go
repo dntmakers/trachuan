@@ -35,6 +35,7 @@ func TestProviderBounds_RejectsDeepVision(t *testing.T) {
 }
 
 func TestProviderBounds_AcceptsDenseSinglePage(t *testing.T) {
+	t.Parallel()
 	data := denseVisionFixture()
 	if len(data) >= 50_000_000 {
 		t.Fatal("fixture exceeds response byte limit")

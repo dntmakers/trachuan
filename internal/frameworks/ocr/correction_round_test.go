@@ -44,6 +44,7 @@ func (f *roundFixture) assertVisionBaseExport(t *testing.T, run, source string) 
 }
 
 func TestCorrectionRounds_SecondRoundUsesCorrectedBase(t *testing.T) {
+	t.Parallel()
 	f := newRoundFixture(t)
 	source := f.visionCheck(t, map[int]roundFinding{1: {"article_label", "Article 7", "Article 7a"}})
 	first, err := f.exportRound(t, source)

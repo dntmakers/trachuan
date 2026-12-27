@@ -64,10 +64,7 @@ func bridgeCall(ctx context.Context, req bridgeRequest, result any) error {
 	if err != nil {
 		return err
 	}
-	command := exec.CommandContext(ctx, os.Getenv("FRAMEWORKS_TEST_BRIDGE_BINARY"), "-test.run=^TestFrameworksBridge$")
-	command.Env = append(os.Environ(), "FRAMEWORKS_TEST_BRIDGE_MODE=1")
-	command.Stdin = bytes.NewReader(data)
-	out, err := command.Output()
+	out, err := bridgeOutputs.run(ctx, data)
 	if err != nil {
 		return err
 	}
@@ -184,8 +181,7 @@ func TestEmbed_FailedCheckLeavesNoStep(t *testing.T) {
 func TestEmbed_ChangedRecipeStopsResume(t *testing.T) {
 	for _, field := range []string{"embedding_recipe_hash", "law_stage_recipe_hash"} {
 		t.Run(field, func(t *testing.T) {
-			work := fixture(t)
-			require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+			work := completedFixture(t)
 			path := filepath.Join(work, "20990101/embed/manifest.json")
 			data, err := os.ReadFile(path)
 			require.NoError(t, err)
@@ -264,8 +260,7 @@ func TestEmbed_CountsRejectedChunksAcrossIndexes(t *testing.T) {
 func TestEmbed_RejectsHashConsistentInvalidArtifact(t *testing.T) {
 	for _, scenario := range []string{"invalid index", "vector size", "input hash", "unknown ordinal", "unknown rejection", "invalid dimensions", "missing row", "chunk hash"} {
 		t.Run(scenario, func(t *testing.T) {
-			work := fixture(t)
-			require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+			work := completedFixture(t)
 			dir := filepath.Join(work, "20990101/embed")
 			paths, err := filepath.Glob(filepath.Join(dir, "artifacts/*/index.json"))
 			require.NoError(t, err)

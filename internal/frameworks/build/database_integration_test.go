@@ -28,8 +28,7 @@ func frameworkDB(t *testing.T) *pgx.Conn {
 
 func databaseFixture(t *testing.T) (string, databaseInputs) {
 	t.Helper()
-	work := fixture(t)
-	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+	work := completedFixture(t)
 	base := filepath.Join(work, "20990101")
 	d, err := readTestDatabaseInputs(base, parse.Default())
 	require.NoError(t, err)

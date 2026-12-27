@@ -132,6 +132,7 @@ func (p *countedVisionPages) read(i int) ([]byte, func(), error) {
 	return data, func() { p.outstanding-- }, nil
 }
 func TestPrepareVision_RetainsAtMostTwoPages(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	pages := &countedVisionPages{pages: prepareVisionImages(t), reads: make([]int, 2)}
 	run := func() error {

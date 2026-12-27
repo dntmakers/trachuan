@@ -14,6 +14,7 @@ import (
 )
 
 func TestPrepareVision_RetriesDamagedEvidenceAndBundle(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
 	cap.VisionRequests = 3
 	reg.OCRCaps[0] = cap
@@ -70,6 +71,7 @@ func TestPrepareVision_RetriesDamagedEvidenceAndBundle(t *testing.T) {
 }
 
 func TestPrepareCheck_RetriesDamagedEvidenceAndBundle(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	cap.ClaudeUSD = "10.00"
 	reg.OCRCaps[0] = cap
@@ -129,6 +131,7 @@ func TestPrepareCheck_RetriesDamagedEvidenceAndBundle(t *testing.T) {
 }
 
 func TestPrepare_RejectsStageProofBeforeRetirement(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	fake := &fakeCheckTransport{}
 	client.http.Transport = fake
@@ -209,6 +212,7 @@ func TestPrepare_RejectsStageProofBeforeRetirement(t *testing.T) {
 }
 
 func TestPrepareVision_RetriesAfterReplacementFailure(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
 	cap.VisionRequests = 4
 	reg.OCRCaps[0] = cap
@@ -248,6 +252,7 @@ func TestPrepareVision_RetriesAfterReplacementFailure(t *testing.T) {
 }
 
 func TestPrepareVision_ExhaustedRetryPreservesEvidence(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
 	images := prepareVisionImages(t)
 	run := func(retry bool) error {
@@ -293,6 +298,7 @@ func TestPrepareVision_ExhaustedRetryPreservesEvidence(t *testing.T) {
 }
 
 func TestPrepareCheck_ExhaustedRetryPreservesEvidence(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	fake := &fakeCheckTransport{}
 	client.http.Transport = fake
@@ -343,6 +349,7 @@ func TestPrepareCheck_ExhaustedRetryPreservesEvidence(t *testing.T) {
 }
 
 func TestPrepareCheck_SymlinkedDamagedBundleSendsNothing(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	cap.ClaudeUSD = "10.00"
 	reg.OCRCaps[0] = cap
@@ -382,6 +389,7 @@ func TestPrepareCheck_SymlinkedDamagedBundleSendsNothing(t *testing.T) {
 }
 
 func TestPrepareVision_SymlinkedDamagedBundleSendsNothing(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
 	cap.VisionRequests = 3
 	reg.OCRCaps[0] = cap
@@ -413,6 +421,7 @@ func TestPrepareVision_SymlinkedDamagedBundleSendsNothing(t *testing.T) {
 }
 
 func TestPrepareVision_InsufficientLedgerCapacityPreservesEvidence(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
 	cap.VisionRequests = 3
 	reg.OCRCaps[0] = cap
@@ -477,6 +486,7 @@ func TestPrepareVision_InsufficientLedgerCapacityPreservesEvidence(t *testing.T)
 }
 
 func TestPrepareVision_SymlinkedRetiredSendsNothing(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
 	cap.VisionRequests = 3
 	reg.OCRCaps[0] = cap
@@ -511,6 +521,7 @@ func TestPrepareVision_SymlinkedRetiredSendsNothing(t *testing.T) {
 }
 
 func TestPrepareCheck_SymlinkedRetiredSendsNothing(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	cap.ClaudeUSD = "10.00"
 	reg.OCRCaps[0] = cap
@@ -571,6 +582,7 @@ func (p *symlinkVisionPages) reference(i int) (fileReference, error) {
 }
 
 func TestOpenRetirableBundle_RejectsSymlinkedRetired(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	if err := prepareVisionForTest(context.Background(), managed, work, reg, cap, googleTermsID, prepareVisionImages(t), 2, 4640000, false, func() time.Time { return *now }, client); err != nil {
 		t.Fatal(err)

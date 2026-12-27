@@ -109,6 +109,7 @@ func TestCorrectionImport_RejectsChangedManifestAfterAppend(t *testing.T) {
 }
 
 func TestCorrectionImport_RecoversMissingSuccessHandoff(t *testing.T) {
+	t.Parallel()
 	f := newCorrectionFixture(t, correctionTexts(1), []int{1})
 	run, _ := f.validRun(t)
 	at := f.sourceAt.Add(time.Hour)
@@ -241,6 +242,7 @@ func TestCorrectionImport_InterruptedBeforeAppend(t *testing.T) {
 }
 
 func TestCorrectionImport_UsedRunRefused(t *testing.T) {
+	t.Parallel()
 	f := newCorrectionFixture(t, correctionTexts(10), correctionFindingPages())
 	run, _ := f.validRun(t)
 	if err := os.MkdirAll(filepath.Join(f.work, "ocr", "correction-results", run), 0700); err != nil {

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 )
 
@@ -62,6 +63,29 @@ func TestSchemaFacts_NameTheVersionDistinguishingDDL(t *testing.T) {
 		"control_text column body_blocks jsonb false",
 		"control_text constraint control_text_body_blocks_check CHECK ((jsonb_typeof(body_blocks) = 'array'::text)) true",
 	}, two[0], two[1], "release constraint release_schema_version_check CHECK ((schema_version = 3)) true", two[3], two[4]), three)
+}
+
+type factsRecorder struct{ statements []string }
+
+func (r *factsRecorder) Query(_ context.Context, sql string, _ ...any) (pgx.Rows, error) {
+	r.statements = append(r.statements, sql)
+	return nil, errors.New("recorded")
+}
+
+func TestCheckSchema_ReadsTheBlockFactsOnEverySchema(t *testing.T) {
+	recorder := &factsRecorder{}
+	for _, version := range SupportedSchemaVersions() {
+		require.Error(t, CheckSchema(context.Background(), recorder, version))
+		guard, err := guardSQL(version)
+		require.NoError(t, err)
+		require.Contains(t, guard, recorder.statements[len(recorder.statements)-1])
+	}
+	require.Len(t, recorder.statements, len(SupportedSchemaVersions()))
+	for _, statement := range recorder.statements {
+		require.Equal(t, recorder.statements[0], statement)
+		require.Contains(t, statement, "r.relname='control_text' AND a.attname='body_blocks'")
+		require.Contains(t, statement, "c.conname='control_text_body_blocks_check'")
+	}
 }
 
 func TestApplyVersion_LocksAndGuardsBeforeDDLInOneStatement(t *testing.T) {

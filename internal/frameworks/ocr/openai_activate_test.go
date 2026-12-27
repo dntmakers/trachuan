@@ -18,6 +18,7 @@ import (
 )
 
 func TestActivateOpenAI(t *testing.T) {
+	t.Parallel()
 	requireOCRFS(t)
 	raw, err := os.ReadFile("../../../sources/frameworks.yaml")
 	if err != nil {

@@ -13,6 +13,7 @@ import (
 )
 
 func TestCheckerLedger_UnexpectedCacheCannotBeAbandoned(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}
@@ -84,6 +85,7 @@ func TestCheckerLedger_UnexpectedCacheCannotBeAbandoned(t *testing.T) {
 }
 
 func TestCheckerLedger_OverflowUsageIsUnpriced(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}
@@ -155,6 +157,7 @@ func TestCheckerLedger_OverflowUsageIsUnpriced(t *testing.T) {
 }
 
 func TestCheckerLedger_LostAttemptBecomesUncertain(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}

@@ -82,8 +82,9 @@ func TestFrameworks_ReadItemErrorsMatchTheContract(t *testing.T) {
 		t.Run(item.Error, func(t *testing.T) {
 			h, resolver := frameworkHarness(true)
 			resolver.engine.items = []serve.ReadItemResult{item}
+			var checked []string
 			for _, route := range frameworkRoutes() {
-				if !strings.HasPrefix(route.path, "/api/v1/frameworks/controls/") && !strings.HasSuffix(route.path, "/read") {
+				if route.path != "/api/v1/frameworks/controls/{handle}" && route.path != "/api/v1/frameworks/versions/{handle}" {
 					continue
 				}
 				w := httptest.NewRecorder()
@@ -91,7 +92,9 @@ func TestFrameworks_ReadItemErrorsMatchTheContract(t *testing.T) {
 				require.Equal(t, 200, w.Code)
 				require.Contains(t, w.Body.String(), `"error":"`+item.Error+`"`)
 				coverage.Check(t, route.method, route.path, w)
+				checked = append(checked, route.path)
 			}
+			require.Equal(t, []string{"/api/v1/frameworks/versions/{handle}", "/api/v1/frameworks/controls/{handle}"}, checked)
 		})
 	}
 }

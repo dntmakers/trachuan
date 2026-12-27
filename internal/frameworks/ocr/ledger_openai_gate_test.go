@@ -92,6 +92,7 @@ func TestOpenAISend_ApprovalWriteFailure(t *testing.T) {
 }
 
 func TestOpenAISend_ApprovalDurableBeforeBody(t *testing.T) {
+	t.Parallel()
 	for _, incomplete := range []bool{false, true} {
 		t.Run(map[bool]string{false: "lost", true: "incomplete"}[incomplete], func(t *testing.T) {
 			testOpenAILostResponse(t, incomplete)

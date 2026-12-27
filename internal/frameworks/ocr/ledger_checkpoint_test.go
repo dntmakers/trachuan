@@ -130,6 +130,7 @@ func TestLedger_AdvancesLaggingCheckpoint(t *testing.T) {
 }
 
 func TestLedger_InitCrashBoundaries(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}

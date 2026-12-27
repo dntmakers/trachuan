@@ -36,6 +36,7 @@ func cisWalkPrepared(g cisGeometry, m cisMain, f *cisText, pages [][]cisLine) ([
 		witnesses = f.headingWitnesses()
 	}
 	consumed := 0
+	var listText cisListText
 	state := cisNewBlockState(f)
 	for i, aligned := range pages {
 		if len(aligned) == 1 && aligned[0].exclusion == cisAzureFurniture && f != nil && f.azure && aligned[0].page == 109 {
@@ -100,6 +101,9 @@ func cisWalkPrepared(g cisGeometry, m cisMain, f *cisText, pages [][]cisLine) ([
 					return nil, fmt.Errorf("unexpected benchmark profile")
 				}
 				h.Profile = true
+			}
+			if listText.misplaced(&l) {
+				return nil, fmt.Errorf("misplaced benchmark field label")
 			}
 			h.lines = append(h.lines, l)
 		}

@@ -8,6 +8,7 @@ import (
 )
 
 func TestCorrectionPublish_Layout(t *testing.T) {
+	t.Parallel()
 	s, work, _, files := testBundleStore(t)
 	key, run := strings.Repeat("e", 64), strings.Repeat("a", 32)
 	if err := s.publishBundle("vision", key, files); err != nil {

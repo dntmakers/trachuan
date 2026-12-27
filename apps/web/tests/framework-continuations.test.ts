@@ -70,15 +70,35 @@ it.each(['unit_too_large', 'invalid_item'] as const)('shows the fixed %s message
   expect(wrapper.find('button').exists()).toBe(false)
 })
 
+const fault = { en: "A fault in this item's data prevents showing the rest of it.", vi: 'Dữ liệu của mục này có lỗi nên không hiện được phần nội dung còn lại.' }
+const readableHead = { kind: 'head', head: { ...head.head, text_withheld: false } }
 it.each([
-  ['text_unavailable', 'en', 'The text of this item has a fault and is not shown.'],
-  ['text_unavailable', 'vi', 'Phần nội dung của mục này đang lỗi nên chưa hiện được.'],
-  ['invented_future_code', 'en', 'The text of this item has a fault and is not shown.'],
-] as const)('keeps the head and shows the fault message for item error %s in %s', async (code, language, message) => {
-  const { wrapper } = setup(FrameworkRead, [response({ release: '20990101', items: [{ error: code, complete: false, units: [head] }] })], language)
+  ['text_unavailable', 'en'],
+  ['text_unavailable', 'vi'],
+  ['invented_future_code', 'en'],
+] as const)('keeps the readable head and shows the fault message for item error %s in %s', async (code, language) => {
+  const { wrapper } = setup(FrameworkRead, [response({ release: '20990101', items: [{ error: code, complete: false, units: [readableHead] }] })], language)
   await flushPromises()
-  expect(wrapper.get('[role="alert"]').text()).toBe(message)
-  expect(wrapper.findComponent(FrameworkUnits).props('units')).toEqual([head])
+  expect(wrapper.get('[role="alert"]').text()).toBe(fault[language])
+  expect(wrapper.findComponent(FrameworkUnits).props('units')).toEqual([readableHead])
+  expect(wrapper.find('.fw-withheld').exists()).toBe(false)
+  expect(wrapper.find('button').exists()).toBe(false)
+})
+
+it('keeps the units already shown when a continuation returns text_unavailable', async () => {
+  const body = { kind: 'body', text: 'Synthetic first line' }
+  const { wrapper, calls } = setup(FrameworkRead, [
+    response({ release: '20990101', items: [{ units: [readableHead, body], next: 'next-a' }] }),
+    response({ release: '20990101', items: [{ handle: 'fw:fw-alpha:2.1#A', error: 'text_unavailable', complete: false }] }),
+  ])
+  await flushPromises()
+  await wrapper.get('button').trigger('click')
+  await flushPromises()
+  expect(calls).toHaveLength(2)
+  expect(calls[1]).toMatchObject({ params: { query: { next: 'next-a', release: '20990101' } } })
+  expect(wrapper.findComponent(FrameworkUnits).props('units')).toEqual([readableHead, body])
+  expect(wrapper.get('[role="alert"]').text()).toBe(fault.en)
+  expect(wrapper.text()).not.toContain('The data was updated; the page starts again from the top.')
   expect(wrapper.find('button').exists()).toBe(false)
 })
 

@@ -176,6 +176,7 @@ func TestVisionLedger_RecoversPageWrittenBeforeLedgerRecord(t *testing.T) {
 }
 
 func TestVisionLedger_ResumesFortySevenPages(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}

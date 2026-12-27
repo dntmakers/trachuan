@@ -139,18 +139,22 @@ func TestLedgerReplay_OpenAIDebitConsumesPreflight(t *testing.T) {
 }
 
 func TestOpenAIDebit_Admission(t *testing.T) {
+	t.Parallel()
 	testOpenAISettlement(t, `{}`, stateUnpriced, "unpriced_usage")
 }
 
 func TestOpenAIDebit_BillingRefusalDoesNotSwitch(t *testing.T) {
+	t.Parallel()
 	testOpenAISettlement(t, `{"error":{"code":"credit_balance_exhausted"}}`, stateUnpriced, "unpriced_usage", false, true)
 }
 
 func TestOpenAIDebit_EarlyRefusal(t *testing.T) {
+	t.Parallel()
 	testOpenAISettlement(t, `{}`, stateNotSent, "", false, true, true)
 }
 
 func TestOpenAIDebit_AuditFailureReleasesReservation(t *testing.T) {
+	t.Parallel()
 	testOpenAISettlement(t, ``, stateNotSent, "", false, false, false, true)
 }
 

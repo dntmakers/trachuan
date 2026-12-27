@@ -45,6 +45,7 @@ func (f *correctedFixture) checkedCorrection(t *testing.T) ledgerRecord {
 }
 
 func TestCaptureCorrection_LiveSelection(t *testing.T) {
+	t.Parallel()
 	f := newCorrectedFixture(t, false)
 	reg := f.captureRegistry()
 	row := f.captureRows(t, reg, 2, nil)[0]
@@ -90,6 +91,7 @@ func TestCaptureCorrection_LiveSelection(t *testing.T) {
 }
 
 func TestLocalGate_UsesCorrection(t *testing.T) {
+	t.Parallel()
 	f := newCorrectedFixture(t, false)
 	f.checkedCorrection(t)
 	reg := f.captureRegistry()

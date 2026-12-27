@@ -67,6 +67,7 @@ func (f *roundFixture) limitChain(t *testing.T, depth int) limitChain {
 }
 
 func TestCorrectionRounds_DepthLimit(t *testing.T) {
+	t.Parallel()
 	if maxCorrectionDepth != 6 {
 		t.Fatalf("correction chain limit %d, the design allows six corrections", maxCorrectionDepth)
 	}

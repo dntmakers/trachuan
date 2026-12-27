@@ -115,9 +115,7 @@ func TestProofFreeze_RecordedRunUsesBuildResumeReaders(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}
-	work := fixture(t)
-	require.NoError(t, os.WriteFile("sources/frameworks-floors.yaml", []byte("baselines: []\n"), 0o600))
-	require.NoError(t, testRun(t.Context(), "20990101", &bytes.Buffer{}))
+	work := completedFixtureFloors(t, "baselines: []\n")
 	base, err := filepath.EvalSymlinks(filepath.Join(work, "20990101"))
 	require.NoError(t, err)
 	steps := []string{"snapshot", "parse", "relate", "chunk", "embed", "build", "evaluate"}
@@ -148,9 +146,7 @@ func TestProofFreeze_RejectsHardLinkedHistoricalFile(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}
-	work := fixture(t)
-	require.NoError(t, os.WriteFile("sources/frameworks-floors.yaml", []byte("baselines: []\n"), 0o600))
-	require.NoError(t, testRun(t.Context(), "20990101", &bytes.Buffer{}))
+	work := completedFixtureFloors(t, "baselines: []\n")
 	base, err := filepath.EvalSymlinks(filepath.Join(work, "20990101"))
 	require.NoError(t, err)
 	steps := []string{"snapshot", "parse", "relate", "chunk", "embed", "build", "evaluate"}
@@ -181,9 +177,7 @@ func TestProofFreeze_RecordedRunAllowsDifferentSupportedLexicalRuntime(t *testin
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}
-	work := fixture(t)
-	require.NoError(t, os.WriteFile("sources/frameworks-floors.yaml", []byte("baselines: []\n"), 0o600))
-	require.NoError(t, testRun(t.Context(), "20990101", &bytes.Buffer{}))
+	work := completedFixtureFloors(t, "baselines: []\n")
 	base, err := filepath.EvalSymlinks(filepath.Join(work, "20990101"))
 	require.NoError(t, err)
 	otherLex := map[string]string{"go": "go1.25.0", "golang.org/x/text": "v0.29.0"}
@@ -220,9 +214,7 @@ func TestProofFreeze_RejectsUnknownAndDuplicateStepManifestKeys(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}
-	work := fixture(t)
-	require.NoError(t, os.WriteFile("sources/frameworks-floors.yaml", []byte("baselines: []\n"), 0o600))
-	require.NoError(t, testRun(t.Context(), "20990101", &bytes.Buffer{}))
+	work := completedFixtureFloors(t, "baselines: []\n")
 	base, err := filepath.EvalSymlinks(filepath.Join(work, "20990101"))
 	require.NoError(t, err)
 	steps := []string{"snapshot", "parse", "relate", "chunk", "embed", "build", "evaluate"}
@@ -322,9 +314,7 @@ func TestProofFreeze_RejectsOversizedHashOnlyAndConsumedMembers(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}
-	work := fixture(t)
-	require.NoError(t, os.WriteFile("sources/frameworks-floors.yaml", []byte("baselines: []\n"), 0o600))
-	require.NoError(t, testRun(t.Context(), "20990101", &bytes.Buffer{}))
+	work := completedFixtureFloors(t, "baselines: []\n")
 	base, err := filepath.EvalSymlinks(filepath.Join(work, "20990101"))
 	require.NoError(t, err)
 	steps := []string{"snapshot", "parse", "relate", "chunk", "embed", "build", "evaluate"}
@@ -433,9 +423,7 @@ func TestProofFreeze_RejectsWrongCaseStepManifestName(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}
-	work := fixture(t)
-	require.NoError(t, os.WriteFile("sources/frameworks-floors.yaml", []byte("baselines: []\n"), 0o600))
-	require.NoError(t, testRun(t.Context(), "20990101", &bytes.Buffer{}))
+	work := completedFixtureFloors(t, "baselines: []\n")
 	base, err := filepath.EvalSymlinks(filepath.Join(work, "20990101"))
 	require.NoError(t, err)
 	steps := []string{"snapshot", "parse", "relate", "chunk", "embed", "build", "evaluate"}
@@ -457,9 +445,7 @@ func TestProofFreeze_ReportSizeLimitReusesSixteenMiB(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}
-	work := fixture(t)
-	require.NoError(t, os.WriteFile("sources/frameworks-floors.yaml", []byte("baselines: []\n"), 0o600))
-	require.NoError(t, testRun(t.Context(), "20990101", &bytes.Buffer{}))
+	work := completedFixtureFloors(t, "baselines: []\n")
 	base, err := filepath.EvalSymlinks(filepath.Join(work, "20990101"))
 	require.NoError(t, err)
 	steps := []string{"snapshot", "parse", "relate", "chunk", "embed", "build", "evaluate"}
