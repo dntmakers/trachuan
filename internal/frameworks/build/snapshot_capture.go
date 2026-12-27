@@ -104,6 +104,20 @@ type recipePair struct{ snapshot, parse int }
 
 func newRunRecipePair() recipePair { return recipePair{snapshot: 4, parse: 7} }
 
+func parseVersionFor(pair recipePair, snapshot int) int {
+	for _, version := range []int{pair.parse, newRunRecipePair().parse} {
+		if steprecipe.ValidPair(snapshot, version) {
+			return version
+		}
+	}
+	for _, c := range steprecipe.Combinations() {
+		if c.Snapshot == snapshot {
+			return c.Parse
+		}
+	}
+	return 0
+}
+
 func runRecipePair(requested recipePair, step string, exists bool, frozen *snapshotParseInputs, r *recipe) (recipePair, error) {
 	pair := requested
 	if pair == (recipePair{}) {

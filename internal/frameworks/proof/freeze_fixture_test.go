@@ -19,6 +19,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/downstream"
@@ -48,6 +49,7 @@ type freezeFixture struct {
 	activeIdentity     []byte
 	golden             []byte
 	activeSchemaSHA    string
+	markedRel          string
 	caseless           bool
 }
 
@@ -154,6 +156,9 @@ func (f *freezeFixture) buildOriginal(t *testing.T, rel string, codes []string, 
 	}
 	_ = build.RunWithOptions(t.Context(), rel, io.Discard, syntheticEmbedder{}, stopAtBuildDB{}, opts)
 	base := filepath.Join(f.work, rel)
+	if rel == f.markedRel {
+		recordParseEight(t, base)
+	}
 	for _, step := range []string{"snapshot", "parse", "relate", "chunk", "embed"} {
 		require.FileExists(t, filepath.Join(base, step, "manifest.json"))
 	}
@@ -176,6 +181,11 @@ func (f *freezeFixture) buildOriginal(t *testing.T, rel string, codes []string, 
 	parameters := buildRecipe["parameters"].(map[string]any)
 	if rel == activeRel && f.activeSchemaSHA != "" {
 		parameters["schema_sha256"] = f.activeSchemaSHA
+	}
+	if rel == f.markedRel {
+		hash, hashErr := schema.SchemaSHA256(3, embedding.DocumentRecipe1().Dimensions)
+		require.NoError(t, hashErr)
+		parameters["schema_version"], parameters["schema_sha256"] = 3, hash
 	}
 	stepOutputs := map[string]string{}
 	retrievalRecipe := parameters["retrieval_recipe"]

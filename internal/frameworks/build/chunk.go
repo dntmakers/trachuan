@@ -11,7 +11,7 @@ import (
 
 func chunkStep(ctx context.Context, base, dir string, frozen *snapshotParseInputs) error {
 	reg := frozen.registry
-	controls, err := readStepRows[Control](frozen, base, "parse", "controls.jsonl")
+	controls, err := readControls(frozen, base)
 	if err != nil {
 		return err
 	}

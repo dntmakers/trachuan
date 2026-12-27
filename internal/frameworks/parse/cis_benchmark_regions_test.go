@@ -81,7 +81,7 @@ func TestCISBenchmark_Regions(t *testing.T) {
 	in, p := cisFixtureDocument()
 	got, err := cisBenchmarkPages(in, cisFixtureDigest, p)
 	want := []Node{{Citation: "1", CitationNorm: "1", Parent: -1, Kind: "recommendation", PublisherTitle: "Round clock", Body: cisFixtureBodyText, Status: "active"}}
-	if err != nil || !reflect.DeepEqual(got, want) {
+	if err != nil || !reflect.DeepEqual(cisWithoutBlocks(t, got), want) {
 		t.Fatalf("region inventory mismatch: %d, %v", len(got), err)
 	}
 }

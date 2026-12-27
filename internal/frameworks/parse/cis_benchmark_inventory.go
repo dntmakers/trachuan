@@ -20,6 +20,7 @@ type cisBodyHeading struct {
 	ID, Title, Body string
 	Assessment      cisAssessment
 	lines           []cisLine
+	blocks          []TextBlock
 	Profile         bool
 	Page            int
 }
@@ -132,7 +133,7 @@ func cisBenchmarkInventory(rows []cisChecklistRow, headings []cisBodyHeading, so
 			assessed++
 		}
 		seen[r.ID] = next
-		nodes = append(nodes, Node{Citation: r.ID, CitationNorm: r.ID, Kind: kind, Parent: parent, Ordinal: next, PublisherTitle: h.Title, Body: h.Body, Status: "active"})
+		nodes = append(nodes, Node{Citation: r.ID, CitationNorm: r.ID, Kind: kind, Parent: parent, Ordinal: next, PublisherTitle: h.Title, Body: h.Body, BodyBlocks: h.blocks, Status: "active"})
 	}
 	if len(nodes) != len(headings) || marked != assessed || len(gaps) != 0 || len(omissions) != 0 {
 		return nil, fmt.Errorf("unmatched benchmark inventory")

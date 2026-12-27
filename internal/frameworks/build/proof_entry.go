@@ -163,7 +163,7 @@ func proofLoadAndCalibrate(ctx context.Context, base string, request DatabaseReq
 	if err = writableRecipePair(data.steps); err != nil {
 		return options.stepFailure("build", err)
 	}
-	current, err := buildRecipeFor(expected.Version, frozen.registry)
+	current, err := releaseBuildRecipe(base, frozen, expected.Version)
 	if err != nil {
 		return options.stepFailure("build", err)
 	}

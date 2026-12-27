@@ -50,8 +50,14 @@ func mutateClass(ctx context.Context, conn *pgx.Conn, caller serve.Caller, class
 			return &mutationFailure{class: class, cause: mutationErr}
 		}
 	}
+	blocks := ""
+	if class == "control_text" {
+		if blocks, err = bodyBlocksMutation(ctx, tx); err != nil {
+			return &mutationFailure{class: class, cause: err}
+		}
+	}
 	queries := []string{
-		`UPDATE control_text t SET body='Invariant replacement body',title_original='Invariant replacement title',notes=ARRAY['Invariant replacement note'],tables=ARRAY['Invariant replacement table'] FROM control c WHERE c.id=t.control_id AND c.version_id=ANY($1::bigint[])`,
+		`UPDATE control_text t SET body='Invariant replacement body',title_original='Invariant replacement title',notes=ARRAY['Invariant replacement note'],tables=ARRAY['Invariant replacement table']` + blocks + ` FROM control c WHERE c.id=t.control_id AND c.version_id=ANY($1::bigint[])`,
 		`UPDATE mapping_evidence SET evidence='Invariant replacement evidence' WHERE licensed_version_ids && $1::bigint[]`,
 		`INSERT INTO mapping_evidence(mapping_id,kind,evidence,licensed_version_ids) SELECT chosen.id,chosen.kind,'Invariant added evidence',(SELECT array_agg(e.id ORDER BY e.id) FROM framework_version e WHERE e.access='licensed' AND e.id=ANY(ARRAY[chosen.from_version_id,chosen.to_version_id])) FROM framework_version v CROSS JOIN LATERAL (SELECT m.id,m.kind,m.from_version_id,m.to_version_id FROM control_mapping m WHERE m.kind IN ('within_version','cross_version') AND (m.from_version_id=v.id OR m.to_version_id=v.id) AND NOT EXISTS(SELECT 1 FROM mapping_evidence e WHERE e.mapping_id=m.id) ORDER BY m.id LIMIT 1) chosen WHERE v.id=ANY($1::bigint[]) AND NOT EXISTS(SELECT 1 FROM mapping_evidence e WHERE v.id=ANY(e.licensed_version_ids)) ON CONFLICT DO NOTHING`,
 		`UPDATE quality_gap SET detail=detail||':1' WHERE class='text' AND version_id=ANY($1::bigint[])`,
@@ -71,6 +77,15 @@ func mutateClass(ctx context.Context, conn *pgx.Conn, caller serve.Caller, class
 		return hide("commit invariant mutation", err)
 	}
 	return nil
+}
+
+func bodyBlocksMutation(ctx context.Context, tx pgx.Tx) (string, error) {
+	var stored bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM pg_catalog.pg_attribute WHERE attrelid='public.control_text'::regclass AND attname='body_blocks' AND NOT attisdropped)`).Scan(&stored)
+	if err != nil || !stored {
+		return "", err
+	}
+	return `,body_blocks='[{"format":"literal","first":0,"last":0}]'`, nil
 }
 
 type mutationFailure struct {

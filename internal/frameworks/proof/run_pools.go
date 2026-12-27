@@ -76,7 +76,8 @@ func ComparePoolRows(f *Frozen, rows []PoolRow) ([]GateResult, error) {
 	gates := make([]GateResult, 0, len(edges))
 	for _, edge := range edges {
 		old, next := stored[edge.old], stored[edge.next]
-		code := ComparePools(old.Snapshot, next.Snapshot, poolEntrants(old.Membership, next.Membership))
+		signed := readWithNullBlocks(f, edge, old.Snapshot, next.Snapshot)
+		code := ComparePools(signed, next.Snapshot, poolEntrants(old.Membership, next.Membership))
 		gates = append(gates, GateResult{Gate: poolsGate, Key: edge.key(), Pass: code == "", Reason: string(code)})
 	}
 	return gates, nil

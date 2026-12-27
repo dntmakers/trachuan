@@ -79,7 +79,7 @@ func TestCISBenchmark_Fields(t *testing.T) {
 		}
 		nodes, err := cisBenchmarkInventory([]cisChecklistRow{{Page: 4, ID: "1", Title: "Clock", Assessment: "Manual"}}, headings, cisFixtureDigest, cisExceptions{}, false)
 		expected := []Node{{Citation: "1", CitationNorm: "1", Parent: -1, Kind: "recommendation", PublisherTitle: "Round clock", Body: want, Status: "active"}}
-		if err != nil || !reflect.DeepEqual(nodes, expected) {
+		if err != nil || !reflect.DeepEqual(cisWithoutBlocks(t, nodes), expected) {
 			t.Errorf("mask %d: got %#v, %v", mask, nodes, err)
 		}
 	}

@@ -67,7 +67,7 @@ func readDatabaseInputsContext(ctx context.Context, base string, frozen *snapsho
 	if frozen.manifest.LawReleases != nil {
 		d.lawReleases = slices.Clone(*frozen.manifest.LawReleases)
 	}
-	if d.controls, err = readStepRows[Control](frozen, base, "parse", "controls.jsonl"); err != nil {
+	if d.controls, err = readControls(frozen, base); err != nil {
 		return d, err
 	}
 	if d.textSources, err = frozen.catalogProvenance(base); err != nil {

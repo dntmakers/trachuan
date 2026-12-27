@@ -65,10 +65,6 @@ func ValidateSnapshotRecipe(raw []byte) error {
 	return nil
 }
 
-func ValidPair(snapshot, parse int) bool {
-	return snapshot == 2 && parse == 5 || snapshot == 3 && parse == 6 || snapshot == 4 && parse == 7
-}
-
 func OCRSelection(snapshot int) int {
 	switch snapshot {
 	case 3:

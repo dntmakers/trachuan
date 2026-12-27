@@ -202,8 +202,8 @@ func prepareProofParseRecipe(ctx context.Context, frozen *snapshotParseInputs, o
 		}
 		return recipe{}, proofFailure("freeze", err)
 	}
-	if selection := steprecipe.OCRSelection(frozen.manifest.Recipe.Version); selection != 0 {
-		r, err = parseRecipeOCR(r, table, selection)
+	if version := parseVersionFor(options.recipePair, frozen.manifest.Recipe.Version); steprecipe.OCRGate(version) != 0 {
+		r, err = parseRecipeOCR(r, table, version)
 		if err != nil {
 			return recipe{}, proofFailure("freeze", err)
 		}
@@ -231,6 +231,7 @@ func proofRecipes(frozen *snapshotParseInputs, parseStep recipe, version int) (m
 	if err != nil {
 		return nil, nil, ProofCalibrationPolicy{}, proofFailure("freeze", err)
 	}
+	built = withBuildSchema(built, steprecipe.ReleaseSchema(parseStep.Version))
 	values := map[string]any{"build": built, "parse": parseStep, "snapshot": frozen.manifest.Recipe}
 	for _, step := range []string{"relate", "chunk", "embed", "evaluate"} {
 		values[step] = stepRecipe(step)

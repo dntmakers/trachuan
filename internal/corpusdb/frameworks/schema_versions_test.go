@@ -17,10 +17,33 @@ func digestOf(sql string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func TestSchemaVersions_BuildAndReadersSupportOnlySchemaTwo(t *testing.T) {
+func TestSchemaVersions_BuildWritesTwoAndReadersTakeTwoAndThree(t *testing.T) {
 	require.Equal(t, 2, SchemaVersion)
-	require.Equal(t, []int{2}, SupportedSchemaVersions())
+	require.Equal(t, []int{2, 3}, SupportedSchemaVersions())
 	require.True(t, slices.Contains(SupportedSchemaVersions(), SchemaVersion))
+}
+
+func TestSchemaSHA256_PinsEachVersion(t *testing.T) {
+	for version, want := range map[int]string{
+		2: "b23a9a9635b510c24a9ec23bcc28249d069d3e6b0d3b864e6f0a3712ad8ea351",
+		3: "766c367768bbca7716dc385000b5ed219234d0c1e541e47c2e1a44ea13827fd0",
+	} {
+		got, err := SchemaSHA256(version, 1024)
+		require.NoError(t, err)
+		require.Equal(t, want, got)
+	}
+}
+
+func TestTablesSQL_SchemaThreeAddsOnlyBodyBlocks(t *testing.T) {
+	two, err := TablesSQL(2, 1024)
+	require.NoError(t, err)
+	require.NotContains(t, two, "body_blocks")
+	three, err := TablesSQL(3, 1024)
+	require.NoError(t, err)
+	require.NotContains(t, three, "{{")
+	column := ",\n body_blocks jsonb CONSTRAINT control_text_body_blocks_check CHECK (jsonb_typeof(body_blocks) = 'array')"
+	require.Equal(t, 1, strings.Count(three, column))
+	require.Equal(t, two, strings.Replace(strings.Replace(three, column, "", 1), "CHECK (schema_version = 3)", "CHECK (schema_version = 2)", 1))
 }
 
 func TestSchemaFacts_NameTheVersionDistinguishingDDL(t *testing.T) {
@@ -33,6 +56,12 @@ func TestSchemaFacts_NameTheVersionDistinguishingDDL(t *testing.T) {
 		"source_file column text_source text true",
 		"source_file constraint source_file_text_source_check CHECK ((text_source = ANY (ARRAY['structured'::text, 'pdf_text'::text, 'ocr'::text, 'ocr_agent_corrected'::text]))) true",
 	}, two)
+	three, err := schemaFacts(3)
+	require.NoError(t, err)
+	require.Equal(t, append([]string{
+		"control_text column body_blocks jsonb false",
+		"control_text constraint control_text_body_blocks_check CHECK ((jsonb_typeof(body_blocks) = 'array'::text)) true",
+	}, two[0], two[1], "release constraint release_schema_version_check CHECK ((schema_version = 3)) true", two[3], two[4]), three)
 }
 
 func TestApplyVersion_LocksAndGuardsBeforeDDLInOneStatement(t *testing.T) {
@@ -106,7 +135,7 @@ func TestSchemaSHA256_MatchesAppliedDDL(t *testing.T) {
 }
 
 func TestSchemaVersions_UnknownVersionsNeverReachDatabase(t *testing.T) {
-	for _, version := range []int{-1, 0, 1, 3} {
+	for _, version := range []int{-1, 0, 1, 4} {
 		db := &recordingDB{}
 		require.ErrorIs(t, ApplyVersion(context.Background(), db, version, 1024), ErrUnsupportedSchemaVersion)
 		require.ErrorIs(t, ApplyTablesVersion(context.Background(), db, version, 1024), ErrUnsupportedSchemaVersion)

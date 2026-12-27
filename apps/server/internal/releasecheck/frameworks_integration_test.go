@@ -148,7 +148,7 @@ func TestCheckFrameworksDatabase_SearchReadAndSafeOutput(t *testing.T) {
 	if _, err = admin.Exec(t.Context(), `ALTER TABLE release DROP CONSTRAINT release_schema_version_check`); err != nil {
 		t.Fatal(err)
 	}
-	for _, unsupported := range []int{1, 3} {
+	for _, unsupported := range []int{1, 4} {
 		if _, err = admin.Exec(t.Context(), `UPDATE release SET schema_version=$1`, unsupported); err != nil {
 			t.Fatal(err)
 		}

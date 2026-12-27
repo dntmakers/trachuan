@@ -44,7 +44,7 @@ func TestComparePools(t *testing.T) {
 func TestDecodePoolRow_OrphanMappingOwner(t *testing.T) {
 	hash := strings.Repeat("a", 64)
 	key := VersionKey{Code: "alpha", Version: "1"}
-	s := PoolSnapshot{Versions: []PoolVersion{{Key: key, Hash: hash, Released: "36160", Ordinal: 1}}, Frameworks: []PoolRecord{}, Membership: []PoolRecord{}, LawBasis: []PoolRecord{}, Unresolved: []PoolRecord{}, Controls: []PoolRecord{}, Chunks: []PoolChunkRecord{}, Mappings: []PoolMapping{{Owner: VersionKey{Code: "missing", Version: "1"}, Target: key, Key: `["cross_version","A","alpha","1","B",null,null,null,"related","invented"]`, RelaxedKey: `["cross_version","A","alpha","1",null,null,null,"related","invented"]`, Hash: hash}}}
+	s := PoolSnapshot{SchemaVersion: 2, ParseVersion: 7, Versions: []PoolVersion{{Key: key, Hash: hash, Released: "36160", Ordinal: 1}}, Frameworks: []PoolRecord{}, Membership: []PoolRecord{}, LawBasis: []PoolRecord{}, Unresolved: []PoolRecord{}, Controls: []PoolRecord{}, Chunks: []PoolChunkRecord{}, Mappings: []PoolMapping{{Owner: VersionKey{Code: "missing", Version: "1"}, Target: key, Key: `["cross_version","A","alpha","1","B",null,null,null,"related","invented"]`, RelaxedKey: `["cross_version","A","alpha","1",null,null,null,"related","invented"]`, Hash: hash}}}
 	row := PoolRow{Version: 1, Release: "20990101", Bindings: map[string]PoolBinding{"dump": {Size: 1, SHA256: hash}}, Membership: []VersionKey{key}, RuntimeDeltas: []PoolRuntimeDelta{}, Snapshot: s}
 	encoded, err := json.Marshal(row)
 	if err != nil {
@@ -213,7 +213,7 @@ func TestComparePools_RelativeVersionOrder(t *testing.T) {
 func TestDecodePoolRow_ChunkKeySpelling(t *testing.T) {
 	hash := strings.Repeat("a", 64)
 	key := VersionKey{Code: "alpha", Version: "1"}
-	row := PoolRow{Version: 1, Release: "20990101", Bindings: map[string]PoolBinding{"dump": {Size: 1, SHA256: hash}}, Membership: []VersionKey{key}, RuntimeDeltas: []PoolRuntimeDelta{}, Snapshot: PoolSnapshot{Versions: []PoolVersion{{Key: key, Hash: hash, Released: "36160", Ordinal: 1}}, Frameworks: []PoolRecord{}, Membership: []PoolRecord{}, LawBasis: []PoolRecord{}, Mappings: []PoolMapping{}, Unresolved: []PoolRecord{}, Controls: []PoolRecord{{Version: key, Key: "A", Hash: hash}}, Chunks: []PoolChunkRecord{{Version: key, Key: PoolChunkKey{Handle: "A", Index: "body"}, Hash: hash, VectorHash: hash}}}}
+	row := PoolRow{Version: 1, Release: "20990101", Bindings: map[string]PoolBinding{"dump": {Size: 1, SHA256: hash}}, Membership: []VersionKey{key}, RuntimeDeltas: []PoolRuntimeDelta{}, Snapshot: PoolSnapshot{SchemaVersion: 2, ParseVersion: 7, Versions: []PoolVersion{{Key: key, Hash: hash, Released: "36160", Ordinal: 1}}, Frameworks: []PoolRecord{}, Membership: []PoolRecord{}, LawBasis: []PoolRecord{}, Mappings: []PoolMapping{}, Unresolved: []PoolRecord{}, Controls: []PoolRecord{{Version: key, Key: "A", Hash: hash}}, Chunks: []PoolChunkRecord{{Version: key, Key: PoolChunkKey{Handle: "A", Index: "body"}, Hash: hash, VectorHash: hash}}}}
 	raw, err := json.Marshal(row)
 	if err != nil {
 		t.Fatal(err)
@@ -248,7 +248,7 @@ func TestDecodePoolRow_ChunkKeySpelling(t *testing.T) {
 func TestDecodePoolRow_Closed(t *testing.T) {
 	hash := strings.Repeat("a", 64)
 	key := VersionKey{Code: "alpha", Version: "1"}
-	row := PoolRow{Version: 1, Release: "20990101", Bindings: map[string]PoolBinding{"dump": {Size: 1, SHA256: hash}}, Membership: []VersionKey{key}, RuntimeDeltas: []PoolRuntimeDelta{}, Snapshot: PoolSnapshot{Versions: []PoolVersion{{Key: key, Hash: hash, Released: "36160", Ordinal: 1}}, Frameworks: []PoolRecord{}, Membership: []PoolRecord{}, LawBasis: []PoolRecord{}, Mappings: []PoolMapping{}, Unresolved: []PoolRecord{}, Controls: []PoolRecord{}, Chunks: []PoolChunkRecord{}}}
+	row := PoolRow{Version: 1, Release: "20990101", Bindings: map[string]PoolBinding{"dump": {Size: 1, SHA256: hash}}, Membership: []VersionKey{key}, RuntimeDeltas: []PoolRuntimeDelta{}, Snapshot: PoolSnapshot{SchemaVersion: 2, ParseVersion: 7, Versions: []PoolVersion{{Key: key, Hash: hash, Released: "36160", Ordinal: 1}}, Frameworks: []PoolRecord{}, Membership: []PoolRecord{}, LawBasis: []PoolRecord{}, Mappings: []PoolMapping{}, Unresolved: []PoolRecord{}, Controls: []PoolRecord{}, Chunks: []PoolChunkRecord{}}}
 	raw, err := json.Marshal(row)
 	if err != nil {
 		t.Fatal(err)

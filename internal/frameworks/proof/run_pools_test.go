@@ -17,7 +17,7 @@ import (
 
 func poolSnapshotOf(codes ...string) PoolSnapshot {
 	hash := strings.Repeat("a", 64)
-	s := PoolSnapshot{Versions: []PoolVersion{}, Frameworks: []PoolRecord{}, Membership: []PoolRecord{}, LawBasis: []PoolRecord{}, Mappings: []PoolMapping{}, Unresolved: []PoolRecord{}, Controls: []PoolRecord{}, Chunks: []PoolChunkRecord{}}
+	s := PoolSnapshot{SchemaVersion: 2, ParseVersion: 7, Versions: []PoolVersion{}, Frameworks: []PoolRecord{}, Membership: []PoolRecord{}, LawBasis: []PoolRecord{}, Mappings: []PoolMapping{}, Unresolved: []PoolRecord{}, Controls: []PoolRecord{}, Chunks: []PoolChunkRecord{}}
 	for i, code := range codes {
 		key := VersionKey{Code: code, Version: "v1"}
 		s.Versions = append(s.Versions, PoolVersion{Key: key, Hash: hash, Released: "36160", Ordinal: i + 1})

@@ -20,7 +20,7 @@ func loadDatabase(ctx context.Context, conn *pgx.Conn, base, rel string, d datab
 	if err := validateAmendments(d.versions, d.controls, d.parserTable); err != nil {
 		return err
 	}
-	if err := schema.ApplyTablesVersion(ctx, conn, buildSchemaVersion, embedding.DocumentRecipe1().Dimensions); err != nil {
+	if err := schema.ApplyTablesVersion(ctx, conn, d.schemaVersion(), embedding.DocumentRecipe1().Dimensions); err != nil {
 		return hide("apply frameworks tables", err)
 	}
 	tx, err := conn.Begin(ctx)
@@ -54,7 +54,7 @@ func loadDatabase(ctx context.Context, conn *pgx.Conn, base, rel string, d datab
 	if err = loadGaps(ctx, tx, d, ids); err != nil {
 		return err
 	}
-	if err = schema.ApplyIndexesVersion(ctx, tx, buildSchemaVersion); err != nil {
+	if err = schema.ApplyIndexesVersion(ctx, tx, d.schemaVersion()); err != nil {
 		return hide("apply frameworks indexes", err)
 	}
 	if err = releaserow.SetCounts(ctx, tx, frameworkCount, len(d.versions), len(d.controls)); err != nil {

@@ -44,7 +44,7 @@ func TestParseVersionUsesSelectedSource(t *testing.T) {
 	entry := table[v.Parser]
 	entry.SourceSHA = digest(buf.Bytes())
 	table[v.Parser] = entry
-	frozen := &snapshotParseInputs{registry: &registry.Registry{ParserTable: table, Frameworks: []registry.Framework{v}}, sources: map[string][]byte{"chosen.xlsx": buf.Bytes(), "other.xlsx": []byte("not selected")}}
+	frozen := &snapshotParseInputs{manifest: manifest{Recipe: recipe{Version: 2}}, registry: &registry.Registry{ParserTable: table, Frameworks: []registry.Framework{v}}, sources: map[string][]byte{"chosen.xlsx": buf.Bytes(), "other.xlsx": []byte("not selected")}}
 	require.NoError(t, parseStepWith(context.Background(), dir, output, nil, frozen))
 	catalogs := readRows[catalog](t, filepath.Join(output, "catalogs.jsonl"))
 	require.Len(t, catalogs, 1)

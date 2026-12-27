@@ -129,7 +129,7 @@ func historicalBuildRecipe(base string, frozen *snapshotParseInputs) (recipe, ma
 	if err != nil {
 		return recipe{}, nil, err
 	}
-	expected, err := buildRecipeFor(2, frozen.registry)
+	expected, err := releaseBuildRecipe(base, frozen, 2)
 	if err != nil {
 		return recipe{}, nil, err
 	}

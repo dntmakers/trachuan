@@ -25,11 +25,15 @@ func writableRecipePair(steps map[string]stepProvenance) error {
 	return nil
 }
 
+func (d databaseInputs) schemaVersion() int {
+	return steprecipe.ReleaseSchema(d.steps["parse"].Recipe.Version)
+}
+
 func initializeRelease(ctx context.Context, db schema.DB, rel string, d databaseInputs) error {
 	if err := writableRecipePair(d.steps); err != nil {
 		return err
 	}
-	err := releaserow.Initialize(ctx, db, rel, buildSchemaVersion, d.steps, d.retrievalDraft())
+	err := releaserow.Initialize(ctx, db, rel, d.schemaVersion(), d.steps, d.retrievalDraft())
 	if err != nil {
 		return hide("initialize frameworks release", err)
 	}

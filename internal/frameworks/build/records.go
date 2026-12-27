@@ -1,5 +1,7 @@
 package build
 
+import "danny.vn/trachuan/internal/frameworks/parse"
+
 type Control struct {
 	Code          string   `json:"code"`
 	Version       string   `json:"version"`
@@ -16,6 +18,8 @@ type Control struct {
 	Tables        []string `json:"tables"`
 	Supersedes    *string  `json:"supersedes"`
 	Amends        *string  `json:"amends"`
+
+	BodyBlocks []parse.TextBlock `json:"-"`
 }
 
 type Gap struct {
