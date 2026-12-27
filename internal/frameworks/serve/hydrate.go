@@ -89,7 +89,7 @@ const (
 )
 
 func hydrateText(ctx context.Context, tx pgx.Tx, readable, controls, chunks []int64, lookup bool) (map[int64]controlText, error) {
-	sql := `SELECT t.control_id,CASE WHEN s.fits THEN t.title_original ELSE '' END,CASE WHEN s.fits THEN b.content ELSE '' END,` + ocrSourceSQL + ` FROM control_text t
+	sql := `SELECT t.control_id,CASE WHEN s.fits AND octet_length(b.content)<=$3 THEN t.title_original ELSE '' END,CASE WHEN s.fits AND octet_length(b.content)<=$3 THEN b.content ELSE '' END,` + ocrSourceSQL + ` FROM control_text t
  JOIN control c ON c.id=t.control_id JOIN body_chunk b ON b.control_id=c.id AND b.version_id=c.version_id` + controlTextFits + `
  WHERE c.version_id=ANY($1::bigint[]) AND c.id=ANY($2::bigint[]) AND b.id=ANY($4::bigint[])`
 	args := []any{readable, controls, parse.MaxControlTextBytes, chunks}

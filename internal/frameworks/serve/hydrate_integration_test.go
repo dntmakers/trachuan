@@ -12,6 +12,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func setSecondChunks(t *testing.T, e *Engine, content string) {
+	t.Helper()
+	tag, err := e.db.Exec(context.Background(), `UPDATE body_chunk SET content=`+content+` WHERE control_id=(SELECT c.id FROM control c JOIN framework_version v ON v.id=c.version_id
+ WHERE v.framework_code='fw-alpha' AND v.version='2' AND c.citation='A-2')`)
+	require.NoError(t, err)
+	require.Positive(t, tag.RowsAffected())
+}
+
 func TestSearch_BoundsTheTextBeforeItLeavesTheDatabase(t *testing.T) {
 	ctx := context.Background()
 	full, reduced := fakeCaller("*"), fakeCaller()
@@ -34,10 +42,7 @@ func TestSearch_BoundsTheTextBeforeItLeavesTheDatabase(t *testing.T) {
 					return string(data), response.Hits
 				}
 				want, _ := search(reduced)
-				tag, err := e.db.Exec(ctx, `UPDATE body_chunk SET content=repeat('d',2000001) WHERE control_id=(SELECT control_id FROM control_text t
- JOIN control c ON c.id=t.control_id JOIN framework_version v ON v.id=c.version_id WHERE v.framework_code='fw-alpha' AND v.version='2' AND c.citation='A-2')`)
-				require.NoError(t, err)
-				require.Positive(t, tag.RowsAffected())
+				setSecondChunks(t, e, `repeat('é',1000000)`)
 				setSecondText(t, e, mostText)
 				_, most := search(full)
 				at := slices.IndexFunc(most, func(h Hit) bool { return h.Handle == markedControl })
@@ -62,6 +67,17 @@ func TestSearch_BoundsTheTextBeforeItLeavesTheDatabase(t *testing.T) {
 					require.Equal(t, want, raw, change)
 					setSecondText(t, e, mostText)
 				}
+				setSecondChunks(t, e, `content||'a'`)
+				received.Store(0)
+				_, got := search(full)
+				if path == "chunk" {
+					require.Less(t, received.Load(), int64(100_000))
+					require.Equal(t, bare, got)
+				} else {
+					require.Equal(t, most, got)
+				}
+				raw, _ := search(reduced)
+				require.Equal(t, want, raw)
 			})
 		}
 	}
