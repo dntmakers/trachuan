@@ -36,8 +36,7 @@ func testStepSnapshot(t *testing.T, base string, table parse.Table) *snapshotPar
 }
 
 func TestDatabaseInputs_RejectsSnapshotRegistryAccessChange(t *testing.T) {
-	work := fixture(t)
-	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+	work := completedFixture(t)
 	base := filepath.Join(work, "20990101")
 	path := filepath.Join(base, "snapshot/sources/frameworks.yaml")
 	data, err := os.ReadFile(path)
@@ -361,8 +360,7 @@ func TestSeal_RejectsChangedOutputForEveryStep(t *testing.T) {
 }
 
 func TestStepReader_RejectsEmbeddingChangedAfterManifestFreeze(t *testing.T) {
-	work := fixture(t)
-	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+	work := completedFixture(t)
 	base := filepath.Join(work, "20990101")
 	state := &runState{}
 	_, err := state.capture(base, "embed")
@@ -379,8 +377,7 @@ func TestStepReader_RejectsEmbeddingChangedAfterManifestFreeze(t *testing.T) {
 }
 
 func TestStepReader_DoesNotRetainValidationOnlyEmbeddingReport(t *testing.T) {
-	work := fixture(t)
-	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+	work := completedFixture(t)
 	base := filepath.Join(work, "20990101")
 	state := &runState{}
 	f, err := state.capture(base, "embed")

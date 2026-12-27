@@ -1,8 +1,6 @@
 package build
 
 import (
-	"bytes"
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -71,8 +69,7 @@ func TestReadDatabaseInputs_RefusesInvalidGapDetail(t *testing.T) {
 		{"unexpected detail on other kind", Gap{Kind: "mapping_dropped", Code: "fw-alpha", Version: "v1", Count: 1, Detail: "1:1"}, "unexpected gap detail"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			work := fixture(t)
-			require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+			work := completedFixture(t)
 			base := filepath.Join(work, "20990101")
 			encoded, err := json.Marshal(tc.gap)
 			require.NoError(t, err)

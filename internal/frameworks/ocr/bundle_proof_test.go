@@ -114,6 +114,7 @@ func TestBundleProof_ApprovalWindow(t *testing.T) {
 }
 
 func TestBundleProof_VisionSuccess(t *testing.T) {
+	t.Parallel()
 	for _, id := range []string{registry.VisionRecipeV1, registry.VisionRecipeV2} {
 		t.Run(id, func(t *testing.T) { testBundleProofVisionSuccess(t, id) })
 	}
@@ -318,6 +319,7 @@ func TestBundleProof_InputDigest(t *testing.T) {
 }
 
 func TestBundleProof_CheckSuccess(t *testing.T) {
+	t.Parallel()
 	s, work, v, files := testBundleStore(t)
 	l := s.ledger
 	visionRecipe, visionDigest, recipeErr := encodeVisionRecipe()

@@ -17,6 +17,7 @@ import (
 )
 
 func TestCorrectedCheckExport_AllPagesWithCorrectedText(t *testing.T) {
+	t.Parallel()
 	texts := correctionTexts(10)
 	texts[1] = ""
 	f := newCorrectedFixtureFor(t, texts, correctionFindingPages())
@@ -96,6 +97,7 @@ func TestCorrectedCheckExport_PinnedBriefMatchesDesign(t *testing.T) {
 }
 
 func TestCorrectedCheckExport_RefusesOtherReadings(t *testing.T) {
+	t.Parallel()
 	f := newCorrectedFixture(t, false)
 	for name, tc := range map[string]struct {
 		operation, input string

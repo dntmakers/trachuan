@@ -15,8 +15,7 @@ import (
 )
 
 func TestRun_ChangedInputStops(t *testing.T) {
-	work := fixture(t)
-	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+	work := completedFixture(t)
 	dir := filepath.Join(work, "20990101/snapshot")
 	path := filepath.Join(dir, "trachuan/titles.csv")
 	data, err := os.ReadFile(path)
@@ -41,8 +40,7 @@ func TestRun_ChangedInputStops(t *testing.T) {
 func TestRun_InvalidExistingStepStops(t *testing.T) {
 	for _, scenario := range []string{"missing manifest", "recipe", "extra output", "symlink"} {
 		t.Run(scenario, func(t *testing.T) {
-			work := fixture(t)
-			require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+			work := completedFixture(t)
 			dir := filepath.Join(work, "20990101/chunk")
 			switch scenario {
 			case "missing manifest":
@@ -100,8 +98,7 @@ func TestRun_OptionalInputs(t *testing.T) {
 }
 
 func TestSnapshotInputs_RefusesSymlinkDirectory(t *testing.T) {
-	work := fixture(t)
-	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+	work := completedFixture(t)
 	dir := filepath.Join(work, "20990101/snapshot")
 	require.NoError(t, os.Rename(filepath.Join(dir, "sources"), filepath.Join(work, "moved")))
 	require.NoError(t, os.Symlink(filepath.Join(work, "moved"), filepath.Join(dir, "sources")))
@@ -110,8 +107,7 @@ func TestSnapshotInputs_RefusesSymlinkDirectory(t *testing.T) {
 }
 
 func TestRun_OldParseRecipeRefused(t *testing.T) {
-	work := fixture(t)
-	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+	work := completedFixture(t)
 	path := filepath.Join(work, "20990101/parse/manifest.json")
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
@@ -149,7 +145,9 @@ func TestRunStepRejectsInvalidRecipePairs(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			work := fixture(t)
-			require.NoError(t, testRunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, RunOptions{ParserTable: parse.Default(), recipePair: recipePair{2, 5}, projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector}))
+			completeOnce(t, work, "recipes 2 and 5", func() error {
+				return testRunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, RunOptions{ParserTable: parse.Default(), recipePair: recipePair{2, 5}, projectDownstream: syntheticDownstreamProjector, inspectRestored: syntheticRestoredInspector})
+			})
 			base := filepath.Join(work, "20990101")
 			for _, step := range []string{"snapshot", "parse"} {
 				path := filepath.Join(base, step, "manifest.json")

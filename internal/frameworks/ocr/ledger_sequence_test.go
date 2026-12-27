@@ -262,6 +262,7 @@ func TestLedgerSequence_AbandonRecordsCompleteAfterCancellation(t *testing.T) {
 }
 
 func TestLedgerSequence_CancelBeforePageWritesNothing(t *testing.T) {
+	t.Parallel()
 	l, attempt, now := pageSequenceFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

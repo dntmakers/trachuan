@@ -54,8 +54,7 @@ func TestEvaluationReport_QualityConditions(t *testing.T) {
 }
 
 func TestEvaluationReport_ProvenanceAndMissingBaselines(t *testing.T) {
-	work := fixture(t)
-	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+	work := completedFixture(t)
 	base := filepath.Join(work, "20990101")
 	reports := readRows[EvaluationReport](t, filepath.Join(base, "evaluate/report.json"))
 	require.Len(t, reports, 1)
@@ -100,8 +99,7 @@ func TestRun_EvaluationFailureIsPrivateAndRetryable(t *testing.T) {
 }
 
 func TestEvaluationStep_RejectsChangedBuiltCases(t *testing.T) {
-	work := fixture(t)
-	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+	work := completedFixture(t)
 	base := filepath.Join(work, "20990101")
 	cases := []byte("{\"id\":\"invented\"}\n")
 	require.NoError(t, os.WriteFile(filepath.Join(base, "build/cases.jsonl"), cases, 0600))

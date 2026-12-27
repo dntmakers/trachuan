@@ -13,6 +13,7 @@ import (
 )
 
 func TestCorrectedCheck_ProcessOutput(t *testing.T) {
+	t.Parallel()
 	f := newCorrectedFixture(t, false)
 	handoff := f.request(t, "corrected_check", f.manifest)
 	binary, dir := agentImportProcessBinary(t)

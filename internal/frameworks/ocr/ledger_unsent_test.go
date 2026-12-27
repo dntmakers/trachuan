@@ -18,6 +18,7 @@ import (
 )
 
 func TestLedger_CrashBeforeNotSentRetainsDebit(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}

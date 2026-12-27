@@ -198,6 +198,7 @@ func TestCapture_NoRootWritesEmptySelection(t *testing.T) {
 }
 
 func TestSealCapture_SelectionSizeBoundary(t *testing.T) {
+	t.Parallel()
 	requireOCRFS(t)
 	base := bundleSelection{SchemaVersion: 1, Code: "a", Version: "1", PDFSHA256: strings.Repeat("a", 64), Vision: bundleStatus{Status: "missing"}, Checker: bundleStatus{Status: "missing"}}
 	encoded, _, err := encodeBundleSelection([]bundleSelection{base})

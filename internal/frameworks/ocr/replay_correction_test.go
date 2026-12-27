@@ -9,6 +9,7 @@ import (
 )
 
 func TestReplayCorrection_RefusesTamperedDependencies(t *testing.T) {
+	t.Parallel()
 	f := newCorrectedFixture(t, false)
 	f.checkedCorrection(t)
 	s := f.sealCorrection(t, nil)
@@ -92,6 +93,7 @@ func TestReplayCorrection_RefusesTamperedDependencies(t *testing.T) {
 }
 
 func TestReplayCorrection_VersionPairs(t *testing.T) {
+	t.Parallel()
 	f := newCorrectedFixture(t, false)
 	f.checkedCorrection(t)
 	s := f.sealCorrection(t, nil)
@@ -171,6 +173,7 @@ func forgeSealedBundle(t *testing.T, s *sealedCorrection, kind, digest, member s
 }
 
 func TestReplayCorrection_RefusesConsistentForgery(t *testing.T) {
+	t.Parallel()
 	f := newCorrectedFixture(t, false)
 	f.checkedCorrection(t)
 	s := f.sealCorrection(t, nil)

@@ -18,6 +18,7 @@ import (
 )
 
 func TestPrepareVision_RepairsCorruptMemberWithoutDebit(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
 	images := prepareVisionImages(t)
 	run := func() error {
@@ -65,6 +66,7 @@ func TestPrepareVision_RepairsCorruptMemberWithoutDebit(t *testing.T) {
 }
 
 func TestPrepareVision_RejectsDifferentRenderWithoutRetirement(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
 	images := prepareVisionImages(t)
 	run := func(pages [][]byte) error {
@@ -103,6 +105,7 @@ func TestPrepareVision_RejectsDifferentRenderWithoutRetirement(t *testing.T) {
 }
 
 func TestPrepareVision_BrokenPaidEvidenceRetiresNothing(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
 	images := prepareVisionImages(t)
 	run := func() error {

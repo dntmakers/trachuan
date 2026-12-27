@@ -43,6 +43,7 @@ func mutateFile(t *testing.T, path, old, replacement string) func() {
 }
 
 func TestCorrectedCheckProof_RefusesTampering(t *testing.T) {
+	t.Parallel()
 	f, r := committedCorrectedCheck(t)
 	if _, err := f.proveCheck(r); err != nil {
 		t.Fatal(err)
@@ -121,6 +122,7 @@ func TestCorrectedCheckProof_RefusesTampering(t *testing.T) {
 }
 
 func TestCorrectedCheckProof_RequiresCorrectionFirst(t *testing.T) {
+	t.Parallel()
 	f, r := committedCorrectedCheck(t)
 	visionDigest := hashLine(f.vision.Manifest)
 	if _, err := correctionForManifest(f.l, visionDigest, f.manifest, f.correction.Sequence); err == nil {
@@ -160,6 +162,7 @@ func TestCorrectedCheckProof_RequiresCorrectionFirst(t *testing.T) {
 }
 
 func TestCorrectedCheckImport_CleansOnlyTheRunsExport(t *testing.T) {
+	t.Parallel()
 	f, r := committedCorrectedCheck(t)
 	parent := filepath.Join(f.work, "ocr", "agent")
 	cleanup := filepath.Join(parent, ".cleanup-"+r.AgentRunID)
@@ -211,6 +214,7 @@ func TestCorrectedCheckImport_CleansOnlyTheRunsExport(t *testing.T) {
 }
 
 func TestCorrectedCheck_TwoCorrectionsOfOneEdition(t *testing.T) {
+	t.Parallel()
 	f := newCorrectedFixture(t, true)
 	second := f.export(t)
 	replies := [][]byte{f.reply(t, second, second, "correction", 1, f.edits(t, second, 1, "7", "8")), f.reply(t, second, second, "correction", 2, "")}

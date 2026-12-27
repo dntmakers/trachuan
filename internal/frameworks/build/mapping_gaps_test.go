@@ -1,8 +1,6 @@
 package build
 
 import (
-	"bytes"
-	"context"
 	"path/filepath"
 	"testing"
 
@@ -11,8 +9,7 @@ import (
 )
 
 func TestRelate_LocalLinksAreTypedWithinVersionEdges(t *testing.T) {
-	work := fixture(t)
-	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+	work := completedFixture(t)
 	edges, err := readRelateRows(&snapshotParseInputs{}, filepath.Join(work, "20990101"))
 	require.NoError(t, err)
 	require.Len(t, edges, 1)

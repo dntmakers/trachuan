@@ -23,6 +23,7 @@ import (
 )
 
 func TestGoogleToken_AuditsBeforeNetwork(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}

@@ -14,6 +14,7 @@ import (
 )
 
 func TestRetry_UnsentAttemptDoesNotErasePriorFailure(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}

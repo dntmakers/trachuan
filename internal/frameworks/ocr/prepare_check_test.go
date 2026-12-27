@@ -11,6 +11,7 @@ import (
 )
 
 func TestPrepareCheck_MissingLeavesVerifiedVision(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
 	err := prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, prepareVisionImages(t), 2, 0, false, func() time.Time { return *now }, client)
 	if err == nil || !strings.Contains(err.Error(), "checker reservation exceeds cap") {
@@ -30,6 +31,7 @@ func TestPrepareCheck_MissingLeavesVerifiedVision(t *testing.T) {
 }
 
 func TestPrepareCheck_ReusesVerifiedBundle(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
 	images := prepareVisionImages(t)
 	if err := prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, images, 2, 0, false, func() time.Time { return *now }, client); err == nil || !strings.Contains(err.Error(), "checker reservation exceeds cap") {

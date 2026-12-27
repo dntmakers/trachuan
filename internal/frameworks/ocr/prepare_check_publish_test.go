@@ -15,6 +15,7 @@ import (
 )
 
 func TestPrepareCheck_ResumesBeforePublication(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	fake := &fakeCheckTransport{}
 	client.http.Transport = fake
@@ -58,6 +59,7 @@ func TestPrepareCheck_ResumesBeforePublication(t *testing.T) {
 }
 
 func TestPrepareCheck_RepairsFromPaidEvidence(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	fake := &fakeCheckTransport{}
 	client.http.Transport = fake
@@ -138,6 +140,7 @@ func TestPrepareCheck_RepairsFromPaidEvidence(t *testing.T) {
 }
 
 func TestPrepareCheck_BrokenEvidenceRetiresNothing(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	fake := &fakeCheckTransport{}
 	client.http.Transport = fake
@@ -180,6 +183,7 @@ func TestPrepareCheck_BrokenEvidenceRetiresNothing(t *testing.T) {
 }
 
 func TestPrepareVision_RepairPreservesCheckerBinding(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	fake := &fakeCheckTransport{}
 	client.http.Transport = fake
@@ -216,6 +220,7 @@ func TestPrepareVision_RepairPreservesCheckerBinding(t *testing.T) {
 }
 
 func TestPrepareVision_RepairKeepsUncertainChecker(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	cap.ClaudeUSD = "10.00"
 	reg.OCRCaps[0] = cap

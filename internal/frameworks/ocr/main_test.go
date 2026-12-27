@@ -9,7 +9,11 @@ import (
 func TestMain(m *testing.M) {
 	syncFile = func(*os.File) error { return nil }
 	syncDirectory = func(*os.File) error { return nil }
-	os.Exit(m.Run())
+	code := m.Run()
+	if err := processBinary.remove(); err != nil && code == 0 {
+		code = 1
+	}
+	os.Exit(code)
 }
 
 func usePlatformSync(t *testing.T) {
