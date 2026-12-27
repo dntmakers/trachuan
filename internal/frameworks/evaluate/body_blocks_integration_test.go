@@ -11,6 +11,7 @@ import (
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/parse"
 	rowfixture "danny.vn/trachuan/internal/frameworks/releaserow/testfixture"
+	"danny.vn/trachuan/internal/frameworks/serve"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 )
@@ -31,32 +32,83 @@ func schemaThreeFixture(t *testing.T) (*pgx.Conn, EvaluationRequest) {
 	return conn, req
 }
 
-func TestBodyBlocks_ChangeNoResponse(t *testing.T) {
+func withoutBodyFormats(t *testing.T, raw []byte) ([]byte, int) {
+	t.Helper()
+	const mark = `,"format":"text"`
+	var response struct {
+		Items []struct {
+			Units []struct {
+				Kind   string `json:"kind"`
+				Format string `json:"format"`
+			} `json:"units"`
+		} `json:"items"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &response))
+	bodies := 0
+	for _, item := range response.Items {
+		for _, unit := range item.Units {
+			if unit.Kind == "body" {
+				bodies++
+				require.Equal(t, "text", unit.Format)
+			} else {
+				require.Empty(t, unit.Format, unit.Kind)
+			}
+		}
+	}
+	require.Equal(t, bodies, strings.Count(string(raw), mark))
+	return []byte(strings.ReplaceAll(string(raw), mark, "")), bodies
+}
+
+func TestBodyBlocks_MarkingChangesOnlyReadBodyUnits(t *testing.T) {
 	ctx := context.Background()
 	key := []byte(strings.Repeat("k", 32))
 	conn, req := schemaThreeFixture(t)
 	require.NoError(t, verifyRestored(ctx, conn, req))
-	responses := func(caller string) []invariantObservation {
-		engine, closeEngine, err := fixtureOpener(ctx, conn, key)
-		require.NoError(t, err)
+	_, err := conn.Exec(ctx, `UPDATE control_text SET body=$1,notes='{Invented note}',tables='{A  B}'`, "Invented first line.\n\n  Invented second line.\nInvented third line.")
+	require.NoError(t, err)
+	responses := func(who serve.Caller) []invariantObservation {
+		engine, closeEngine, openErr := fixtureOpener(ctx, conn, key)
+		require.NoError(t, openErr)
 		defer closeEngine()
-		who := freeCaller()
-		if caller == "full" {
-			who = fullCaller()
-		}
-		seen, err := observe(ctx, engine, req, who)
-		require.NoError(t, err)
+		seen, observeErr := observe(ctx, engine, req, who)
+		require.NoError(t, observeErr)
 		return seen
 	}
-	free, full := responses("free"), responses("full")
-	_, err := conn.Exec(ctx, rowfixture.MarkBodies)
+	callers := []struct {
+		name  string
+		who   serve.Caller
+		reads bool
+	}{
+		{"nothing", serve.Caller{Readable: func(string, string) bool { return false }}, false},
+		{"free", freeCaller(), true},
+		{"full", fullCaller(), true},
+	}
+	before := map[string][]invariantObservation{}
+	for _, caller := range callers {
+		before[caller.name] = responses(caller.who)
+	}
+	_, err = conn.Exec(ctx, rowfixture.MarkBodies)
 	require.NoError(t, err)
-	require.Equal(t, free, responses("free"))
-	require.Equal(t, full, responses("full"))
-	require.NotEmpty(t, full)
-	for _, response := range full {
-		require.NotContains(t, string(response.Value)+string(response.Text)+string(response.Evidence), "body_blocks")
-		require.NotContains(t, string(response.Value), `"format"`)
+	for _, caller := range callers {
+		t.Run(caller.name, func(t *testing.T) {
+			after := responses(caller.who)
+			require.NotEmpty(t, after)
+			if !caller.reads {
+				require.Equal(t, before[caller.name], after)
+				return
+			}
+			marked := 0
+			for i := range after {
+				require.NotContains(t, string(after[i].Value), "body_blocks")
+				if after[i].Operation == "read" {
+					value, bodies := withoutBodyFormats(t, after[i].Value)
+					after[i].Value = value
+					marked += bodies
+				}
+			}
+			require.Equal(t, before[caller.name], after)
+			require.Positive(t, marked)
+		})
 	}
 }
 

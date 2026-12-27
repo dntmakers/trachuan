@@ -171,3 +171,7 @@ func TestReadHead_EndsTheItemWithoutItsText(t *testing.T) {
 	require.Equal(t, ReadItemResult{Handle: c.Handle, Error: "text_unavailable"}, page)
 	require.Zero(t, cost)
 }
+
+func TestReadDigest_BindsTheReadPartsFormat(t *testing.T) {
+	require.Equal(t, digestValue([]string{"read-parts/2", "fw:fw-alpha:2#A-1", "control"}), readDigest("fw:fw-alpha:2#A-1", "control"))
+}
