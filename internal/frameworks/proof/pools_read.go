@@ -25,9 +25,9 @@ func ReadPoolSnapshot(ctx context.Context, db PoolDatabase, table parse.Table) (
 		return out, fmt.Errorf("begin pool snapshot: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	stored, err := releaserow.Read(ctx, tx, table, releaserow.Recipes)
+	stored, err := readStoredRelease(ctx, tx, table, releaserow.Recipes)
 	if err != nil {
-		return out, fmt.Errorf("read pool release: %w", err)
+		return out, err
 	}
 	out.SchemaVersion, out.ParseVersion = stored.SchemaVersion, stored.Steps[1].Version
 	if err = tx.QueryRow(ctx, `WITH roster AS (SELECT v.id,v.framework_code,v.version FROM framework_version v JOIN framework f ON f.code=v.framework_code) SELECT EXISTS (SELECT 1 FROM source_file s LEFT JOIN roster v ON v.id=s.version_id WHERE v.id IS NULL) OR EXISTS (SELECT 1 FROM quality_gap g LEFT JOIN roster v ON v.id=g.version_id WHERE v.id IS NULL) OR EXISTS (SELECT 1 FROM control_mapping m LEFT JOIN roster v ON v.framework_code=m.from_code AND v.version=m.from_version WHERE v.id IS NULL) OR EXISTS (SELECT 1 FROM mapping_evidence e LEFT JOIN control_mapping m ON m.id=e.mapping_id WHERE m.id IS NULL)`).Scan(&out.InvalidOwners); err != nil {
