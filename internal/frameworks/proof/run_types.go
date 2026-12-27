@@ -79,10 +79,34 @@ type GateResult struct {
 	Reason string `json:"reason"`
 }
 
+type ParityClaim struct {
+	Pool  string
+	Equal bool
+}
+
+type RunClaims struct {
+	Parity  []ParityClaim
+	Vectors []VectorRow
+}
+
+type RecordedRun struct {
+	Pairs       []BuiltPair
+	Releases    []ReplayRelease
+	Pools       []PoolRow
+	Outcomes    []OutcomeRow
+	Comparisons []ComparisonRow
+	Retention   []RetentionRow
+	Gates       []GateResult
+	Unverified  RunClaims
+}
+
 type RunEvidence struct {
-	Pairs    []BuiltPair
-	Releases []ReplayRelease
-	Vectors  []VectorRow
-	Pools    []PoolRow
-	Gates    []GateResult
+	Pairs       []BuiltPair
+	Releases    []ReplayRelease
+	Vectors     []VectorRow
+	Pools       []PoolRow
+	Outcomes    []OutcomeRow
+	Comparisons []ComparisonRow
+	Retention   []RetentionRow
+	Gates       []GateResult
 }
