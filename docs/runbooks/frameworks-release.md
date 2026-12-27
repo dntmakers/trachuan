@@ -65,9 +65,9 @@ every synced folder; the command refuses iCloud Drive, Dropbox, Google Drive,
 OneDrive, `~/Desktop` and `~/Documents`.
 
 Before building, check that the image the host runs can read what this release
-needs. A release with an agent-corrected OCR reading needs the readers for
-snapshot 4, parse 8, frameworks schema 3 and every parser the registry names.
-Compare the serving tag with the commit that added the newest of them:
+needs. Every new release needs the readers for snapshot 4, parse 8, frameworks
+schema 3 and every parser the registry names. Compare the serving tag with the
+commit that added the newest of them:
 
 ```sh
 git merge-base --is-ancestor "$READER_COMMIT" "$SERVING_TAG" && echo supported
