@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/releaserow"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -16,13 +18,16 @@ type PoolDatabase interface {
 	BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error)
 }
 
-func ReadPoolSnapshot(ctx context.Context, db PoolDatabase) (PoolSnapshot, error) {
+func ReadPoolSnapshot(ctx context.Context, db PoolDatabase, table parse.Table) (PoolSnapshot, error) {
 	out := PoolSnapshot{Versions: []PoolVersion{}, Membership: []PoolRecord{}, Controls: []PoolRecord{}, Chunks: []PoolChunkRecord{}}
 	tx, err := db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return out, fmt.Errorf("begin pool snapshot: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err = readStoredRelease(ctx, tx, table, releaserow.Recipes); err != nil {
+		return out, err
+	}
 	if err = tx.QueryRow(ctx, `WITH roster AS (SELECT v.id,v.framework_code,v.version FROM framework_version v JOIN framework f ON f.code=v.framework_code) SELECT EXISTS (SELECT 1 FROM source_file s LEFT JOIN roster v ON v.id=s.version_id WHERE v.id IS NULL) OR EXISTS (SELECT 1 FROM quality_gap g LEFT JOIN roster v ON v.id=g.version_id WHERE v.id IS NULL) OR EXISTS (SELECT 1 FROM control_mapping m LEFT JOIN roster v ON v.framework_code=m.from_code AND v.version=m.from_version WHERE v.id IS NULL) OR EXISTS (SELECT 1 FROM mapping_evidence e LEFT JOIN control_mapping m ON m.id=e.mapping_id WHERE m.id IS NULL)`).Scan(&out.InvalidOwners); err != nil {
 		return out, fmt.Errorf("validate pool owners: %w", err)
 	}
