@@ -94,7 +94,7 @@ func TestCISBenchmark_AWSStorageProfile(t *testing.T) {
 	if !p.titleTokens || f.aws || f.oci || f.azureWords() || c.singleTolerance != 0 || !s.pageLocal || !c.pageLocal || c.mark != '\u25cf' || len(p.exceptions.omissions)+len(p.exceptions.gaps) != 0 {
 		t.Error("wrong edition settings")
 	}
-	if p.pins() != (cisPins{fieldPresence: true, fieldSubhead: true}) || len(f.subheads) != 1 {
+	if p.pins() != (cisPins{fieldPresence: true, fieldSubhead: true, labelLines: true}) || len(f.subheads) != 1 {
 		t.Fatal("wrong pins")
 	}
 	if p.gridSHA != "aa05019b6f5c93d9aa583d1dc6af47c9cef3c00dba58ae5fe133d45178bc1c41" || f.fieldSHA != "26edb3c6082cc44e96433571163d1775c3bc3234c7ca877bb2368e80463e6bb5" {
@@ -353,4 +353,8 @@ func TestCISBenchmark_AWSStorageIGOffsets(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestCISBenchmark_AWSStorageLabelLines(t *testing.T) {
+	cisTestLabelLines(t, cisAWSStorage101(), cisLabelLines{10.379999999999995, 9.900000000000006, "c95ff402d2f6208cd8e4561e63f203f9956709bcd149397d61733a5280ddd2c2"})
 }

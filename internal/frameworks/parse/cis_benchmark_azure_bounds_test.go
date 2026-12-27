@@ -310,3 +310,7 @@ func TestCISBenchmark_AzureBounds(t *testing.T) {
 		})
 	}
 }
+
+func TestCISBenchmark_AzureLabelLines(t *testing.T) {
+	cisTestLabelLines(t, cisAzureFoundations700(), cisLabelLines{10.5, 9.900000000000006, "d0fc9957bf75de69a9d3dbc590abc556b9b2117e2812cfbd864cee486ff93f51"})
+}

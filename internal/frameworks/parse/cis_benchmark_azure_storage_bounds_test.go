@@ -121,3 +121,7 @@ func TestCISBenchmark_AzureStorageControlBands(t *testing.T) {
 		}
 	}
 }
+
+func TestCISBenchmark_AzureStorageLabelLines(t *testing.T) {
+	cisTestLabelLines(t, cisAzureStorage201(), cisLabelLines{10.5, 9.899999999999977, "ad14769bed445e5f3ad7fd8de871e8e2c97557780f19f38be2ff8cf62186d5ba"})
+}

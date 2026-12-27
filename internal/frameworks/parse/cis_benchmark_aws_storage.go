@@ -61,6 +61,7 @@ func cisAWSStorage101() cisProfile {
 			}},
 		},
 		text: cisText{
+			labelLines:  cisLabelLines{10.379999999999995, 9.900000000000006, "c95ff402d2f6208cd8e4561e63f203f9956709bcd149397d61733a5280ddd2c2"},
 			fieldSHA:    "26edb3c6082cc44e96433571163d1775c3bc3234c7ca877bb2368e80463e6bb5",
 			subheads:    cisAWSStorageSubheads(),
 			proseHeight: cisBand{10.034999999999968, 14.652000000000044},

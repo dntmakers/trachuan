@@ -112,6 +112,7 @@ func cisAzureCompute201() cisProfile {
 			}},
 		},
 		text: cisText{
+			labelLines:  cisLabelLines{10.379999999999995, 9.900000000000006, "e051d644a72fe5982c6f80c94e70d7bfcb653ca748ffa768884dafb8498bd587"},
 			proseHeight: cisBand{13.379999999999939, 13.38000000000011},
 			codeHeight:  cisBand{9.188999999999965, 9.189000000000078},
 			baseline:    2.6999999999999886,

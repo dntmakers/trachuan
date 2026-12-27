@@ -211,3 +211,7 @@ func TestCISBenchmark_AWSDatabaseGrid(t *testing.T) {
 		t.Error("accepted an origin this edition does not use")
 	}
 }
+
+func TestCISBenchmark_AWSDatabaseLabelLines(t *testing.T) {
+	cisTestLabelLines(t, cisAWSDatabase211(), cisLabelLines{10.379999999999995, 9.900000000000006, "ee836faa4e80afa0901dc99970150b2d4d565ef0fd48043e34b84e64f16bb454"})
+}

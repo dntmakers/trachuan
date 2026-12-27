@@ -66,6 +66,7 @@ func cisAzureStorage201() cisProfile {
 			}},
 		},
 		text: cisText{
+			labelLines:  cisLabelLines{10.5, 9.899999999999977, "ad14769bed445e5f3ad7fd8de871e8e2c97557780f19f38be2ff8cf62186d5ba"},
 			proseHeight: cisBand{13.379999999999939, 13.38000000000011},
 			codeHeight:  cisBand{9.188999999999965, 9.189000000000078},
 			baseline:    2.6999999999999886,
