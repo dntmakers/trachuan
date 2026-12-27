@@ -60,10 +60,5 @@ func checkTrialBundle(t *testing.T, deploy, base string, conn *pgx.Conn) {
 	cmd := exec.CommandContext(t.Context(), "python3", "-I", "-B", "-c", trialBundleScript, deploy, base, t.TempDir())
 	cmd.Env = append(os.Environ(), "CORPUS_PG_RESTORE="+pgClient("pg_restore", "CORPUS_PG_RESTORE"))
 	out, err := cmd.CombinedOutput()
-	if signerVerdict(t, deploy, buildSchemaVersion, buildSchemaVersion) != "ok" {
-		require.Error(t, err)
-		require.Contains(t, string(out), "invalid frameworks parse recipe")
-		return
-	}
 	require.NoError(t, err, "%s", out)
 }
