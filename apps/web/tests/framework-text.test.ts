@@ -23,11 +23,15 @@ function units(list: Unit[], language: 'vi' | 'en' = 'vi') {
   stub(language)
   return mount(FrameworkUnits, { props: { handle, units: list }, global: { stubs: { NuxtLink: true } } })
 }
-async function read(pages: { units: Unit[], next?: string, error?: string }[], language: 'vi' | 'en' = 'vi') {
+type Reply = { units: Unit[], next?: string, error?: string } | { call: string }
+const reply = (page: Reply) => 'call' in page
+  ? { error: { error: { code: page.call } }, response: { status: 503 } }
+  : { data: { release: '20990101', items: [{ complete: true, ...page }] }, response: { status: 200 } }
+async function read(pages: Reply[], language: 'vi' | 'en' = 'vi') {
   stub(language)
   vi.stubGlobal('onBeforeUnmount', onBeforeUnmount)
   vi.stubGlobal('useAsyncData', async (_key: string, callback: () => Promise<unknown>) => ({ data: ref(await callback()), clear: vi.fn() }))
-  vi.stubGlobal('useFrameworkPage', () => ({ language: ref(language), notFound: vi.fn(), api: { client: { GET: async () => ({ data: { release: '20990101', items: [{ complete: true, ...pages.shift() }] }, response: { status: 200 } }) } } }))
+  vi.stubGlobal('useFrameworkPage', () => ({ language: ref(language), notFound: vi.fn(), api: { client: { GET: async () => reply(pages.shift()!) } } }))
   const root = defineComponent({ render: () => h(Suspense, null, { default: () => h(FrameworkRead, { handle, kind: 'control' }) }) })
   const wrapper = mount(root, { global: { components: { FrameworkUnits }, stubs: { NuxtLink: true } } })
   await flushPromises()
@@ -127,6 +131,23 @@ it('neither copies nor points to a button when the rest of a block cannot be rea
   expect(wrapper.get('pre').element.textContent).toBe('invented \\\n')
   expect(wrapper.find('button').exists()).toBe(false)
   expect(wrapper.text()).not.toContain('Đoạn này còn tiếp')
+})
+
+it('keeps pointing to "Xem tiếp" when reading the rest of a block fails and is tried again', async () => {
+  const wrapper = await read([
+    { units: [head(), body('literal', 'invented \\\n', { part: 1, parts: 2 })], next: 'next-a' },
+    { call: 'unavailable' },
+    { units: [body('literal', '  --rest', { part: 2, parts: 2 })] },
+  ])
+  await more(wrapper)
+  expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+  expect(wrapper.get('.fw-frame').text()).toContain('Đoạn này còn tiếp. Bấm "Xem tiếp".')
+  expect(wrapper.get('button.btn').text()).toBe('Xem tiếp')
+  expect(wrapper.find('.ghost-button').exists()).toBe(false)
+  await more(wrapper)
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  expect(wrapper.get('pre').element.textContent).toBe('invented \\\n  --rest')
+  expect(wrapper.find('.ghost-button').exists()).toBe(true)
 })
 
 it('does not offer a literal with a missing middle part for copying', () => {

@@ -66,8 +66,10 @@ checks that the mark columns stay aligned.
 A literal frame has the [ghost copy button](web-visual.md#links-and-buttons). It
 copies the unit's `text` exactly: no prompt removed, no line joined, no citation
 added. A block split over parts is one frame, and its button appears only when
-the last part has loaded, so nobody copies half a command. The frame is named
-"code", not "command", because a literal can also be output or a policy file.
+the last part has loaded, so nobody copies half a command. Until then the "block
+not all loaded" words stand in the button's place, or under the text of a table;
+they are absent when no "Xem tiếp" is offered. The frame is named "code", not
+"command", because a literal can also be output or a policy file.
 
 | Words                | vi                                 | en                                        |
 | -------------------- | ---------------------------------- | ----------------------------------------- |

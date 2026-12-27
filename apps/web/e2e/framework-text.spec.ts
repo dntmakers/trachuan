@@ -13,12 +13,12 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/v1/frameworks**', route => fulfillFrameworkFixture(route, page))
 })
 test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'wait' }) })
-async function open(page: Page, context: BrowserContext, path: string, width: number, mode = 'full') {
+async function open(page: Page, context: BrowserContext, path: string, width: number, mode = 'full', height = 900) {
   await context.addCookies([
     { name: 'framework-fixture', value: mode, url: 'http://127.0.0.1:3031' },
     { name: 'account-fixture', value: '1', url: 'http://127.0.0.1:3031' },
   ])
-  await page.setViewportSize({ width, height: 900 })
+  await page.setViewportSize({ width, height })
   await page.goto(path)
   await hydrated(page)
 }
@@ -132,7 +132,7 @@ async function tabStops(page: Page) {
 
 test('scrolls a wide frame by keyboard and drops its tab stop when it fits', async ({ page, context }) => {
   await open(page, context, marked, 390)
-  const frames = page.getByRole('region', { name: code })
+  const frames = page.getByRole('group', { name: code })
   await expect(frames).toHaveCount(1)
   const frame = page.locator('.fw-frame--literal pre').nth(1)
   await expect(frame).toHaveAttribute('tabindex', '0')
@@ -141,15 +141,15 @@ test('scrolls a wide frame by keyboard and drops its tab stop when it fits', asy
   await expect.poll(() => frame.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
   expect(await sideways(page)).toBe(0)
   await readAll(page)
-  await expect(page.getByRole('region', { name: table })).toHaveCount(1)
+  await expect(page.getByRole('group', { name: table })).toHaveCount(1)
   const narrow = (await tabStops(page)).filter(stop => stop.startsWith('PRE'))
   expect(narrow).toEqual([`PRE ${code}`, `PRE ${table}`])
   await page.setViewportSize({ width: 1366, height: 900 })
-  await expect(page.getByRole('region', { name: table })).toHaveCount(0)
+  await expect(page.getByRole('group', { name: table })).toHaveCount(0)
   for (const attribute of ['tabindex', 'role', 'aria-label']) expect(await page.locator('.fw-frame--table pre').first().getAttribute(attribute)).toBeNull()
   expect((await tabStops(page)).filter(stop => stop.startsWith('PRE'))).toEqual([`PRE ${code}`])
   await page.setViewportSize({ width: 390, height: 900 })
-  await expect(page.getByRole('region', { name: table })).toHaveCount(1)
+  await expect(page.getByRole('group', { name: table })).toHaveCount(1)
 })
 
 for (const width of [390, 1366]) {
@@ -200,7 +200,7 @@ test('selects a table with its marks as plain aligned lines', async ({ page, con
 
 for (const width of [390, 768, 1366]) {
   test(`jumps to a part at ${width}px without a new read`, async ({ page, context }) => {
-    await open(page, context, marked, width)
+    await open(page, context, marked, width, 'full', 600)
     await readAll(page)
     const reads: string[] = []
     page.on('request', (request) => { if (new URL(request.url()).pathname.startsWith('/api/')) reads.push(request.url()) })
@@ -223,10 +223,6 @@ for (const width of [390, 768, 1366]) {
     await expect(page).toHaveURL(marked)
     await expect(page.locator('.fw-frame--table').first()).toBeAttached()
     expect(reads).toEqual([])
-    await page.goto(`${marked}#phan-3`)
-    await page.reload()
-    await hydrated(page)
-    await expect.poll(() => belowHeader(page, heading)).toBe(16)
   })
 }
 
@@ -239,3 +235,24 @@ test('keeps a control reached with Shift+Tab clear of the site header', async ({
   }
   await expect(page.locator('.fw-frame--literal').first().getByRole('button')).toBeFocused()
 })
+
+for (const width of [390, 768, 1366]) {
+  test(`opens a part from its link and keeps the reading place after a reload at ${width}px`, async ({ page, context }) => {
+    await open(page, context, `${marked}#phan-3`, width, 'full', 600)
+    const heading = page.getByRole('heading', { level: 3, name: 'Audit:' })
+    const measured = page.locator('main [style*="--site-header-height"]')
+    await expect(measured).toBeAttached()
+    await expect.poll(() => belowHeader(page, heading)).toBe(16)
+    await page.reload()
+    await hydrated(page)
+    await expect(measured).toBeAttached()
+    await expect.poll(() => belowHeader(page, heading)).toBe(16)
+    await page.evaluate(() => window.scrollTo(0, 60))
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(60)
+    await page.reload()
+    await hydrated(page)
+    await expect(measured).toBeAttached()
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    expect(await page.evaluate(() => window.scrollY)).toBe(60)
+  })
+}

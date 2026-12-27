@@ -4,7 +4,7 @@ import { computed, defineComponent, h, onBeforeUnmount, ref, Suspense } from 'vu
 import { afterEach, expect, it, vi } from 'vitest'
 import FrameworkRead from '../app/components/FrameworkRead.vue'
 import FrameworkUnits from '../app/components/FrameworkUnits.vue'
-import { frameworkItemError } from '../app/utils/framework-read'
+import { frameworkCallError, frameworkItemError } from '../app/utils/framework-read'
 
 const version = 'fw:fw-alpha:2.1'
 const control = `${version}#A%20(1)`
@@ -42,6 +42,18 @@ it('recognizes errors requiring a restart or a fixed 404', () => {
 
 it.each(['text_unavailable', 'invented_future_code'])('treats %s as a fault in the text of the item', (code) => {
   expect(frameworkItemError(code)).toBe('text_unavailable')
+})
+
+it.each([
+  ['release_expired', 'restart'],
+  ['invalid_next', 'restart'],
+  ['not_found', 'not-found'],
+  ['unavailable', undefined],
+  ['rate_limited', undefined],
+  ['text_unavailable', undefined],
+  ['invented_future_code', undefined],
+] as const)('lets a call that failed with %s be tried again unless it restarts or is not found', (code, outcome) => {
+  expect(frameworkCallError(code)).toBe(outcome)
 })
 
 it.each(['unavailable', 'rate_limited'])('keeps the text and the button when show more returns %s, then continues', async (code) => {

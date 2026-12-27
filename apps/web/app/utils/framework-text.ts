@@ -1,9 +1,7 @@
-import type { InjectionKey, Ref } from 'vue'
 import type { components } from '@trachuan/schema/gen/openapi'
 
 type Unit = components['schemas']['FrameworkReadUnit']
 export type TextLook = 'title' | 'label' | 'text' | 'literal' | 'table' | 'line'
-export const moreToRead: InjectionKey<Readonly<Ref<boolean>>> = Symbol('framework-more-to-read')
 
 export function isFrameworkText(unit: Unit): boolean {
   return ['title_original', 'body', 'note', 'table'].includes(unit.kind)

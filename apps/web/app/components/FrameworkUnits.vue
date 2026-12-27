@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { Lock } from '@lucide/vue'
 import type { components } from '@trachuan/schema/gen/openapi'
 import { frameworkMessages } from '../../i18n/frameworks'
@@ -16,7 +16,7 @@ type ResolvedEnd = components['schemas']['FrameworkMappingResolvedEnd']
 type ControlEnd = components['schemas']['FrameworkMappingEnd']
 type LawEnd = components['schemas']['FrameworkMappingLawEnd']
 type End = ControlEnd | LawEnd
-const props = defineProps<{ units: Unit[], handle: string }>()
+const props = defineProps<{ units: Unit[], handle: string, more?: boolean }>()
 const language = useState<Language>('language', () => 'vi')
 const labels = computed(() => frameworkMessages(language.value))
 const units = computed(() => {
@@ -31,7 +31,8 @@ const units = computed(() => {
   }
   return joined
 })
-const headerClearance = useHeaderClearance()
+const root = ref<HTMLElement>()
+useHeaderClearance(root)
 const parts = computed(() => frameworkParts(units.value))
 function isLawEnd(end: End): end is LawEnd { return 'country' in end }
 function isResolvedEnd(end: ControlEnd): end is ResolvedEnd { return 'handle' in end }
@@ -43,7 +44,7 @@ function endName(end: ControlEnd) {
 function lawPath(end: LawEnd) { return lawProvisionPath(end.country, end.key, end.anchor, end.release) }
 </script>
 <template>
-  <div :style="headerClearance">
+  <div ref="root">
     <template v-for="(unit, index) in units" :key="index">
       <template v-if="unit.head">
         <header class="reader-identity fw-identity">
@@ -66,7 +67,7 @@ function lawPath(end: LawEnd) { return lawProvisionPath(end.country, end.key, en
           <p v-for="link in lineageLinks(unit.version.lineage)" :key="link.relation" class="fw-meta">{{ labels.lineage[link.relation] }}: <NuxtLink v-if="link.path" :to="link.path" aria-current-value="false" class="fw-link fw-mono">{{ link.text }}</NuxtLink><span v-else class="fw-mono">{{ link.text }}</span></p>
         </div>
       </header><div class="container fw-content"><slot name="notices" /></div></template>
-      <div v-else-if="isFrameworkText(unit)" class="container fw-content fw-text"><FrameworkText :unit="unit" :anchor="parts.get(unit)" /></div>
+      <div v-else-if="isFrameworkText(unit)" class="container fw-content fw-text"><FrameworkText :unit="unit" :anchor="parts.get(unit)" :more="more" /></div>
       <div v-else-if="unit.edge" class="container fw-content">
         <h2 v-if="index === 0 || units[index - 1]?.kind !== 'mapping'" class="fw-section-title">{{ labels.mappings }}</h2>
         <div class="fw-row">

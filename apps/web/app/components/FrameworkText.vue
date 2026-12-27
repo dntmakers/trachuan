@@ -1,24 +1,23 @@
 <script setup lang="ts">
-import { computed, inject, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useResizeObserver } from '@vueuse/core'
 import type { components } from '@trachuan/schema/gen/openapi'
 import { frameworkMessages } from '../../i18n/frameworks'
 import type { Language } from '../../i18n'
-import { frameworkTextLook, isWholeUnit, markPieces, moreToRead } from '../utils/framework-text'
+import { frameworkTextLook, isWholeUnit, markPieces } from '../utils/framework-text'
 import CopyButton from './CopyButton.vue'
 
-const props = defineProps<{ unit: components['schemas']['FrameworkReadUnit'], anchor?: string }>()
+const props = defineProps<{ unit: components['schemas']['FrameworkReadUnit'], anchor?: string, more?: boolean }>()
 const language = useState<Language>('language', () => 'vi')
 const labels = computed(() => frameworkMessages(language.value))
 const look = computed(() => frameworkTextLook(props.unit))
 const text = computed(() => props.unit.text || '')
 const whole = computed(() => isWholeUnit(props.unit))
-const more = inject(moreToRead, ref(false))
-const continues = computed(() => !whole.value && more.value)
+const continues = computed(() => !whole.value && props.more)
 const frame = ref<HTMLElement>()
 const lines = ref<HTMLElement>()
 const wide = ref(false)
-const scroller = computed(() => wide.value ? { 'tabindex': 0, 'role': 'region', 'aria-label': look.value === 'literal' ? labels.value.codeFrame : labels.value.tableFrame } : {})
+const scroller = computed(() => wide.value ? { 'tabindex': 0, 'role': 'group', 'aria-label': look.value === 'literal' ? labels.value.codeFrame : labels.value.tableFrame } : {})
 useResizeObserver([frame, lines], () => { wide.value = !!frame.value && frame.value.scrollWidth > frame.value.clientWidth })
 </script>
 <template>

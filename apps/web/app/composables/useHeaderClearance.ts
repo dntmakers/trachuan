@@ -1,15 +1,18 @@
-import { computed, onMounted, shallowRef, watch } from 'vue'
-import { useElementSize } from '@vueuse/core'
+import { onMounted, shallowRef, type Ref } from 'vue'
+import { useResizeObserver } from '@vueuse/core'
 
-export function useHeaderClearance() {
+export function useHeaderClearance(root: Ref<HTMLElement | undefined>) {
   const header = shallowRef<HTMLElement | null>(null)
+  let placed = false
   onMounted(() => { header.value = document.querySelector<HTMLElement>('.site-header') })
-  const { height } = useElementSize(header, undefined, { box: 'border-box' })
-  watch(height, () => {
+  useResizeObserver(header, () => {
+    if (!root.value || !header.value) return
+    root.value.style.setProperty('--site-header-height', `${header.value.getBoundingClientRect().height}px`)
+    if (placed) return
+    placed = true
     const target = document.getElementById(window.location.hash.slice(1))
-    if (!target?.closest('.fw-text')) return
+    if (!target || !root.value.contains(target)) return
     const top = target.getBoundingClientRect().top
     if (top >= 0 && top < parseFloat(getComputedStyle(target).scrollMarginTop)) target.scrollIntoView()
-  }, { flush: 'post', once: true })
-  return computed(() => height.value ? { '--site-header-height': `${height.value}px` } : undefined)
+  })
 }
