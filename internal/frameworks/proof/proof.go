@@ -94,6 +94,7 @@ func ImplementationFiles() []string {
 		"internal/frameworks/proof/run_vector_roster.go",
 		"internal/frameworks/proof/run_vectors.go",
 		"internal/frameworks/proof/stored_release.go",
+		"internal/frameworks/proof/text_blocks.go",
 		"internal/frameworks/proof/vector_rows.go",
 		"internal/frameworks/serve/proof_vector.go",
 		"internal/frameworks/serve/trace.go",
