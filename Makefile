@@ -65,6 +65,9 @@ LOAD_ENV := set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
 test-integration: ## Run integration tests (loads .env when present)
 	$(LOAD_ENV); go test -tags integration -count=1 ./...
 
+test-integration-part: ## Run one CI part of the integration tests, PART=named or rest (loads .env when present)
+	$(LOAD_ENV); packages="$$(python3 -I scripts/integration_parts.py "$(PART)")" && go test -tags integration -count=1 $$packages
+
 test-frameworks-proof-integration: ## Run tagged frameworks proof integration tests
 	$(LOAD_ENV); go test -tags integration,frameworksproof -count=1 ./apps/corpus/cmd/corpus ./apps/corpus/internal/cli ./apps/corpus/internal/proofdb ./internal/frameworks/...
 
@@ -133,4 +136,4 @@ services-down: ## Stop the local Temporal server and PostgreSQL, keep their data
 	bash deploy/local/temporal.sh down
 	bash deploy/local/postgres.sh down
 
-.PHONY: e2e web-dev web-test web-build schema-gen schema-check server-run help hooks-install lengths-check pre-push docs-fmt queryembed-native queryembed-test-ort queryembed-run docembed-test docembed-run test test-integration test-frameworks-proof-integration test-proof generate sqlc-check db-up db-setup temporal-up services-up services-down
+.PHONY: e2e web-dev web-test web-build schema-gen schema-check server-run help hooks-install lengths-check pre-push docs-fmt queryembed-native queryembed-test-ort queryembed-run docembed-test docembed-run test test-integration test-integration-part test-frameworks-proof-integration test-proof generate sqlc-check db-up db-setup temporal-up services-up services-down

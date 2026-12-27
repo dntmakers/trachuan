@@ -10,7 +10,6 @@ import (
 	"danny.vn/trachuan/internal/embedding"
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/evaluate"
-	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"danny.vn/trachuan/internal/retrieval"
 )
 
@@ -38,7 +37,11 @@ func OpenRunServices(ctx context.Context, f *Frozen, source retrieval.Embedder, 
 	if err != nil {
 		return nil, err
 	}
-	if documents.Recipe() != embedding.StageRecipeHash(steprecipe.Dense().Document) {
+	writer, err := build.ProofWriterPair()
+	if err != nil {
+		return nil, err
+	}
+	if documents.Recipe() != embedding.StageRecipeHash(writer.Document) {
 		return nil, fail(CodeRuntime, errors.New("document embedder recipe differs"))
 	}
 	if err = documents.Check(ctx); err != nil {

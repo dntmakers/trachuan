@@ -391,7 +391,7 @@ func TestPinnedQueryCache_Runtime(t *testing.T) {
 	if _, err := NewPinnedQueryCache(ctx, denseBytes(t), src); !errors.Is(err, ErrProofRuntime) {
 		t.Fatal(err)
 	}
-	if _, err := NewPinnedQueryCache(ctx, []byte(`{}`), validVectorSource()); !errors.Is(err, ErrProofRuntime) {
+	if _, err := NewPinnedQueryCache(ctx, []byte(`{}`), validVectorSource()); Code(err) != CodeRuntime {
 		t.Fatal(err)
 	}
 }
