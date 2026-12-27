@@ -91,29 +91,89 @@ func TestProofFreeze_KeepsAnActiveReleaseOfEitherSchema(t *testing.T) {
 }
 
 func TestCheckTextBlocks_NeedsTheWholeRow(t *testing.T) {
-	row := func(schema, snapshot, parse, record string) map[string]json.RawMessage {
-		return map[string]json.RawMessage{
-			"build":    json.RawMessage(`{"version":2,"parameters":{"schema_version":` + schema + `}}`),
-			"snapshot": json.RawMessage(`{"version":` + snapshot + `,"parameters":{}}`),
-			"parse":    json.RawMessage(`{"version":` + parse + `,"parameters":{"schema":` + record + `}}`),
+	recipes := func(change map[string]string) map[string]json.RawMessage {
+		out := map[string]json.RawMessage{}
+		for _, step := range originalSteps {
+			out[step] = json.RawMessage(`{"name":"` + step + `","version":1,"parameters":{}}`)
 		}
+		out["build"] = json.RawMessage(`{"name":"build","version":2,"parameters":{"schema_version":3,"schema_sha256":"invented"}}`)
+		out["snapshot"] = json.RawMessage(`{"name":"snapshot","version":4,"parameters":{}}`)
+		out["parse"] = json.RawMessage(`{"name":"parse","version":8,"parameters":{"schema":"controls/2","ocr_gate":2}}`)
+		for step, raw := range change {
+			out[step] = json.RawMessage(raw)
+		}
+		return out
 	}
-	require.NoError(t, checkTextBlocks(row("3", "4", "8", `"controls/2"`)))
-	for name, steps := range map[string]map[string]json.RawMessage{
-		"recipe 7 row":  row("2", "4", "7", `"controls/1"`),
-		"recipe 6 row":  row("2", "3", "6", `"controls/1"`),
-		"recipe 5 row":  row("2", "2", "5", `"controls/1"`),
-		"schema":        row("2", "4", "8", `"controls/2"`),
-		"snapshot":      row("3", "3", "8", `"controls/2"`),
-		"parse":         row("3", "4", "7", `"controls/2"`),
-		"record":        row("3", "4", "8", `"controls/1"`),
-		"two versions":  row("3", "4", `8,"version":"8"`, `"controls/2"`),
-		"text schema":   row(`"3"`, "4", "8", `"controls/2"`),
-		"no recipes":    {},
-		"broken recipe": {"build": json.RawMessage(`{`)},
-	} {
+	build := func(parameters string) map[string]string {
+		return map[string]string{"build": `{"name":"build","version":2,"parameters":` + parameters + `}`}
+	}
+	snapshot := func(fields string) map[string]string {
+		return map[string]string{"snapshot": `{"name":"snapshot",` + fields + `}`}
+	}
+	parse := func(version, parameters string) map[string]string {
+		return map[string]string{"parse": `{"name":"parse","version":` + version + `,"parameters":` + parameters + `}`}
+	}
+	const record = `{"schema":"controls/2"}`
+	require.NoError(t, checkTextBlocks(recipes(nil)))
+	require.NoError(t, checkTextBlocks(recipes(parse("8", record))))
+	refused := map[string]map[string]string{
+		"schema 2":                  build(`{"schema_version":2}`),
+		"text schema":               build(`{"schema_version":"3"}`),
+		"decimal schema":            build(`{"schema_version":3.0}`),
+		"null schema":               build(`{"schema_version":null}`),
+		"no schema":                 build(`{}`),
+		"two schemas":               build(`{"schema_version":2,"schema_version":3}`),
+		"equal schemas":             build(`{"schema_version":3,"schema_version":3}`),
+		"schema in another case":    build(`{"Schema_Version":3}`),
+		"schemas in two cases":      build(`{"Schema_Version":2,"schema_version":3}`),
+		"null build parameters":     build(`null`),
+		"snapshot 3":                snapshot(`"version":3,"parameters":{}`),
+		"null snapshot":             snapshot(`"version":null,"parameters":{}`),
+		"no snapshot version":       snapshot(`"parameters":{}`),
+		"two snapshots":             snapshot(`"version":3,"version":4,"parameters":{}`),
+		"equal snapshots":           snapshot(`"version":4,"version":4,"parameters":{}`),
+		"snapshot in another case":  snapshot(`"Version":4,"parameters":{}`),
+		"null snapshot parameters":  snapshot(`"version":4,"parameters":null`),
+		"no snapshot parameters":    snapshot(`"version":4`),
+		"extra snapshot field":      snapshot(`"version":4,"parameters":{},"extra":1`),
+		"parse 7":                   parse("7", record),
+		"null parse":                parse("null", record),
+		"two parses":                parse(`7,"version":8`, record),
+		"equal parses":              parse(`8,"version":8`, record),
+		"two parse types":           parse(`8,"version":"8"`, record),
+		"controls/1":                parse("8", `{"schema":"controls/1"}`),
+		"null record":               parse("8", `{"schema":null}`),
+		"no record":                 parse("8", `{}`),
+		"two records":               parse("8", `{"schema":"controls/1","schema":"controls/2"}`),
+		"equal records":             parse("8", `{"schema":"controls/2","schema":"controls/2"}`),
+		"record in another case":    parse("8", `{"Schema":"controls/2"}`),
+		"null parse parameters":     parse("8", `null`),
+		"two parse parameters":      parse("8", `{"schema":"controls/1"},"parameters":`+record),
+		"parse in another case":     {"parse": `{"Name":"parse","Version":8,"Parameters":{"Schema":"controls/2"}}`},
+		"parse with another name":   {"parse": `{"name":"build","version":8,"parameters":` + record + `}`},
+		"null parse name":           {"parse": `{"name":null,"version":8,"parameters":` + record + `}`},
+		"parse with trailing data":  {"parse": `{"name":"parse","version":8,"parameters":` + record + `} {}`},
+		"null parse recipe":         {"parse": `null`},
+		"no parse recipe":           {"parse": ``},
+		"broken parse recipe":       {"parse": `{`},
+		"null embed recipe":         {"embed": `null`},
+		"embed under another name":  {"embed": `{"name":"chunk","version":1,"parameters":{}}`},
+		"two embed versions":        {"embed": `{"name":"embed","version":1,"version":1,"parameters":{}}`},
+		"null embed version":        {"embed": `{"name":"embed","version":null,"parameters":{}}`},
+		"a step outside the roster": {"later": `{"name":"later","version":1,"parameters":{}}`},
+	}
+	steps := map[string]map[string]json.RawMessage{"no recipes": {}}
+	for name, change := range refused {
+		steps[name] = recipes(change)
+	}
+	for _, step := range originalSteps {
+		missing := recipes(nil)
+		delete(missing, step)
+		steps["no "+step] = missing
+	}
+	for name, changed := range steps {
 		t.Run(name, func(t *testing.T) {
-			err := checkTextBlocks(steps)
+			err := checkTextBlocks(changed)
 			require.Equal(t, CodeFreeze, Code(err))
 			require.EqualError(t, errors.Unwrap(err), noTextBlocks)
 		})
