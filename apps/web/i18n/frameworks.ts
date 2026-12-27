@@ -1,7 +1,8 @@
 import type { Language } from './index'
 
 const en = {
-  law: 'Legal documents', frameworks: 'Control frameworks', search: 'Search', filter: 'Framework', all: 'All frameworks', more: 'Show more', next: 'Show more',
+  collection: 'Collection', location: 'Location', lineage: { supersedes: 'Supersedes', amends: 'Amends' }, nothingFound: 'Nothing found.',
+  law: 'Legal documents', frameworks: 'Control frameworks', search: 'Search', filter: 'Framework', all: 'All frameworks', more: 'Show more', loading: 'Loading…', next: 'Show more',
   free: 'Free to read', licensed: 'Access required', readable: 'You can read this', unreadable: 'You do not have access',
   accessUnavailable: 'Access could not be checked right now; this shows the free part.',
   account: 'Access is granted to the verified email of an account.',
@@ -14,7 +15,8 @@ const en = {
   gap: { knowledge_stale: 'Reviewed link needs review', mapping_unresolved: 'Mapping target not resolved', mapping_dropped: 'Mapping left out of the release', title_missing: 'No Tra Chuẩn title yet', ocr_blocked: 'Character recognition did not pass', ocr_flagged: 'Character recognition under review', text_incomplete: 'Text incomplete', chunk_omission: 'Part of the text is not searchable', embedding_input_too_long: 'Part of the text is too long to search', embedding_input_bytes_exceeded: 'Part of the text is too long to search' },
 }
 const vi: typeof en = {
-  law: 'Văn bản pháp luật', frameworks: 'Khung kiểm soát', search: 'Tra cứu', filter: 'Khung kiểm soát', all: 'Tất cả khung kiểm soát', more: 'Xem thêm', next: 'Xem tiếp',
+  collection: 'Kho tra cứu', location: 'Vị trí', lineage: { supersedes: 'Thay thế', amends: 'Sửa đổi' }, nothingFound: 'Không tìm thấy mục nào.',
+  law: 'Văn bản pháp luật', frameworks: 'Khung kiểm soát', search: 'Tra cứu', filter: 'Khung kiểm soát', all: 'Tất cả khung kiểm soát', more: 'Xem thêm', loading: 'Đang tải…', next: 'Xem tiếp',
   free: 'Đọc tự do', licensed: 'Cần cấp quyền', readable: 'Bạn đọc được', unreadable: 'Bạn chưa được cấp quyền',
   accessUnavailable: 'Tạm thời chưa kiểm tra được quyền đọc; trang đang hiện phần đọc tự do.',
   account: 'Quyền đọc được cấp theo địa chỉ email đã xác minh của tài khoản.',

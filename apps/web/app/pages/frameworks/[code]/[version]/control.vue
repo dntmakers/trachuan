@@ -7,4 +7,4 @@ const citation = typeof route.query.citation === 'string' ? route.query.citation
 const handle = controlHandle(String(route.params.code), String(route.params.version), citation)
 if (!handle) notFound()
 </script>
-<template><main><FrameworkRead v-if="handle" :handle="handle" kind="control" /></main></template>
+<template><div><FrameworkRead v-if="handle" :handle="handle" kind="control" /></div></template>

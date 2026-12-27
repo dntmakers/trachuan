@@ -39,7 +39,7 @@
 .reader-relations { margin: 0; }
 .reader-relations dt { margin: 14px 0 6px; color: var(--color-muted); font-weight: 700; }
 .reader-relations dd { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
-.reader-relation-chip { padding: 4px 8px; border: 1px solid var(--color-line-strong); border-radius: var(--radius-pill); background: var(--color-card); color: var(--color-ink); font-size: 13px; text-decoration: none; }
+.reader-relation-chip { display: inline-flex; align-items: center; padding: 4px 8px; border: 1px solid var(--color-line-strong); border-radius: var(--radius-chip); background: var(--color-card); color: var(--color-ink); font-size: 13px; text-decoration: none; }
 .reader-chips { gap: 6px; margin-top: 10px; }
 .reader-chips a { color: var(--color-ink); text-decoration: none; }
 .reader-technical { overflow-wrap: anywhere; }
@@ -50,12 +50,12 @@
 .reader-skeleton-title { width: 65%; height: 32px; }
 .reader-spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--color-line-strong); border-top-color: var(--color-primary); border-radius: 50%; animation: reader-spin 1s linear infinite; }
 @keyframes reader-spin { to { transform: rotate(360deg); } }
-@media (max-width: 1023px) {
+@media (width < 1024px) {
   .reader { grid-template-columns: minmax(0, 1fr); }
   .reader-toc-desktop { display: none; }
   .reader-toc-mobile { display: block; margin-bottom: 24px; }
 }
-@media (max-width: 767px) {
+@media (width < 768px) {
   .reader-back-header { display: none; }
   .reader-back-mobile { display: block; padding-block: 20px 0; background: var(--color-surface); }
   .reader-identity-inner { padding-top: 12px; }
@@ -77,7 +77,7 @@
 .reader-compact { display: none; }
 .reader-sheet { width: min(420px, 100%); height: 100%; max-height: none; margin: 0 0 0 auto; border: 0; background: var(--color-card); color: var(--color-ink); overflow-y: auto; }
 .reader-sheet::backdrop { background: rgb(0 0 0 / 55%); }
-@media (max-width: 1023px) {
+@media (width < 1024px) {
   .reader-rail { position: static; max-height: none; overflow: visible; }
   .reader-toc-desktop { display: none; }
   .reader-compact { position: sticky; top: var(--reader-header-height, 73px); z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--color-line); background: var(--color-page); }
@@ -94,4 +94,4 @@
 .reader-source { display: inline-flex; align-items: center; gap: 4px; }
 .reader-toc a { display: flex; align-items: center; color: var(--color-primary); }
 .reader-meta a, .reader-technical a { display: inline-flex; align-items: center; }
-.reader-main .chip, .reader-relation-chip { min-height: 24px; border-radius: var(--radius-pill); }
+.reader-main .chip, .reader-relation-chip { min-height: 24px; }

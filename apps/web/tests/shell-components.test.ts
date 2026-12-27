@@ -86,7 +86,7 @@ it('excludes the avatar initial from the account link accessible text', () => {
 
 it('gives the mobile menu button a centered 44px target', () => {
   const css = readFileSync('app/assets/shell.css', 'utf8')
-  const mobile = css.split('@media (max-width: 767px)')[1]!
+  const mobile = css.split('@media (width < 768px)')[1]!
   const button = mobile.match(/\.menu-button\s*\{([^}]*)\}/)?.[1]
   expect(button).toMatch(/min-width:\s*44px/)
   expect(button).toMatch(/min-height:\s*44px/)

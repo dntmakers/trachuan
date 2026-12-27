@@ -9,7 +9,7 @@
 .recovery-codes li span { white-space: nowrap; }
 .recovery-panel .auth-actions { margin-top: 16px; }
 .recovery-confirm { display: block; margin: 16px 0; }
-@media (max-width: 767px) {
+@media (width < 768px) {
   .recovery-codes { grid-template-columns: 1fr; }
   .recovery-panel .auth-actions > span { width: 100%; }
   .recovery-panel .auth-actions > span > span { display: block; }
