@@ -214,3 +214,39 @@ func TestCheckFrameworksDatabase_RequiresAListForEveryBenchmarkControl(t *testin
 		require.NoError(t, smokeCheck(t, db, name))
 	}
 }
+
+func TestCheckFrameworksDatabase_BoundsTheTextBeforeItLeavesTheDatabase(t *testing.T) {
+	const most = `UPDATE control_text SET title_original=repeat('é',100000),body=repeat('a',600000),
+ notes=ARRAY[repeat('é',300000),'',repeat('b',299999)],tables=ARRAY[repeat('c',300000),'c'] WHERE control_id=2`
+	for _, version := range []int{2, 3} {
+		t.Run(fmt.Sprintf("schema %d", version), func(t *testing.T) {
+			admin, reader, name := frameworkSmokeFixtureVersion(t, version, "ocr")
+			db, received := countReceived(t, reader)
+			if version == 3 {
+				useSchemaThreeSteps(t, admin)
+			}
+			exec := func(sql string) {
+				t.Helper()
+				_, err := admin.Exec(t.Context(), sql)
+				require.NoError(t, err)
+			}
+			exec(`INSERT INTO control(id,version_id,ordinal,citation,citation_norm,kind,title,status) VALUES(2,1,2,'A-2','A-2','control','Invented second title','active');
+ INSERT INTO control_text(control_id,title_original,body,notes,tables) VALUES(2,'','','{}','{}')`)
+			exec(most)
+			if version == 3 {
+				exec(`UPDATE control_text SET body_blocks='[{"format":"text","first":0,"last":0}]' WHERE control_id=2`)
+			}
+			require.NoError(t, smokeCheck(t, db, name))
+			for _, change := range []string{
+				`title_original=title_original||'a'`, `body=body||'a'`, `notes=notes||'a'::text`, `tables=tables||'a'::text`,
+				`title_original='',body='a',tables='{}',notes=array_fill(''::text,ARRAY[2000001])`,
+			} {
+				exec(`UPDATE control_text SET ` + change + ` WHERE control_id=2`)
+				received.Store(0)
+				require.EqualError(t, smokeCheck(t, db, name), "frameworks release-check text blocks: Go type serve.failure", change)
+				require.Less(t, received.Load(), int64(1<<18), change)
+				exec(most)
+			}
+		})
+	}
+}

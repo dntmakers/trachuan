@@ -2,9 +2,17 @@ package serve
 
 func operationProjectionRules() []statementRule {
 	return []statementRule{
-		{"projected", `SELECT t.title_original,t.body,t.notes,t.tables,(SELECT s.text_source FROM source_file s WHERE s.version_id=c.version_id AND s.text_source IN ('ocr','ocr_agent_corrected')) FROM control_text t JOIN control c ON c.id=t.control_id
+		{"projected", `SELECT s.fits,CASE WHEN s.fits THEN t.title_original ELSE '' END,CASE WHEN s.fits THEN t.body ELSE '' END,
+ CASE WHEN s.fits THEN t.notes ELSE '{}' END,CASE WHEN s.fits THEN t.tables ELSE '{}' END,(SELECT s.text_source FROM source_file s WHERE s.version_id=c.version_id AND s.text_source IN ('ocr','ocr_agent_corrected')) FROM control_text t JOIN control c ON c.id=t.control_id
+ CROSS JOIN LATERAL (SELECT greatest(coalesce(octet_length(t.title_original),0)::bigint+coalesce(octet_length(t.body),0)
+ +coalesce(octet_length(array_to_string(t.notes,'')),0)+coalesce(octet_length(array_to_string(t.tables,'')),0),
+ coalesce(cardinality(t.notes),0)::bigint+coalesce(cardinality(t.tables),0))<=$3 AS fits OFFSET 0) s
  WHERE c.version_id=ANY($1::bigint[]) AND c.id=$2`},
-		{"projected", `SELECT t.title_original,t.body,t.notes,t.tables,(SELECT s.text_source FROM source_file s WHERE s.version_id=c.version_id AND s.text_source IN ('ocr','ocr_agent_corrected')),CASE WHEN octet_length(t.body_blocks::text)>$3 THEN '' ELSE t.body_blocks::text END FROM control_text t JOIN control c ON c.id=t.control_id
+		{"projected", `SELECT s.fits,CASE WHEN s.fits THEN t.title_original ELSE '' END,CASE WHEN s.fits THEN t.body ELSE '' END,
+ CASE WHEN s.fits THEN t.notes ELSE '{}' END,CASE WHEN s.fits THEN t.tables ELSE '{}' END,(SELECT s.text_source FROM source_file s WHERE s.version_id=c.version_id AND s.text_source IN ('ocr','ocr_agent_corrected')),CASE WHEN octet_length(t.body_blocks::text)>$4 THEN '' ELSE t.body_blocks::text END FROM control_text t JOIN control c ON c.id=t.control_id
+ CROSS JOIN LATERAL (SELECT greatest(coalesce(octet_length(t.title_original),0)::bigint+coalesce(octet_length(t.body),0)
+ +coalesce(octet_length(array_to_string(t.notes,'')),0)+coalesce(octet_length(array_to_string(t.tables,'')),0),
+ coalesce(cardinality(t.notes),0)::bigint+coalesce(cardinality(t.tables),0))<=$3 AS fits OFFSET 0) s
  WHERE c.version_id=ANY($1::bigint[]) AND c.id=$2`},
 		{"public", `SELECT id,kind,from_code,from_version,from_citation,is_law,to_a,to_b,to_c,relation,source,resolved,from_version_id,to_version_id,law_release
  FROM (
