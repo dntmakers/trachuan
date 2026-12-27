@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -52,27 +51,6 @@ try:
 except ValueError as error:
     print(error)
 `
-
-func signerSchemas(t *testing.T, deploy string) []int {
-	t.Helper()
-	output, err := exec.CommandContext(t.Context(), "python3", "-I", "-B", "-c",
-		"import sys,json\nsys.path.insert(0,sys.argv[1])\nfrom frameworks_dump import FACTS\nprint(json.dumps(sorted(FACTS)))", deploy).Output()
-	require.NoError(t, err)
-	var versions []int
-	require.NoError(t, json.Unmarshal(output, &versions))
-	return versions
-}
-
-func signerVerdict(t *testing.T, deploy string, built, signed int) string {
-	t.Helper()
-	switch {
-	case !slices.Contains(signerSchemas(t, deploy), signed):
-		return "unsupported frameworks schema version"
-	case built != signed:
-		return "frameworks dump schema differs from release schema version"
-	}
-	return "ok"
-}
 
 func signerDumpCheck(t *testing.T, deploy, dump string, version int, retrieval map[string]any) string {
 	t.Helper()
@@ -136,12 +114,14 @@ func TestCorrectedOCRBuild_WritesTheAppliedSchemaAndSigns(t *testing.T) {
 			require.Equal(t, hash, m.Recipe.Parameters["schema_sha256"])
 			dump := filepath.Join(base, "build", "frameworks.dump")
 			for _, version := range schema.SupportedSchemaVersions() {
-				require.Equal(t, signerVerdict(t, deploy, built, version), signerDumpCheck(t, deploy, dump, version, m.RetrievalRecipe), "signed as schema %d", version)
+				verdict := "ok"
+				if version != built {
+					verdict = "frameworks dump schema differs from release schema version"
+				}
+				require.Equal(t, verdict, signerDumpCheck(t, deploy, dump, version, m.RetrievalRecipe), "signed as schema %d", version)
 			}
 			m.RetrievalRecipe["dense_depth"] = 49
-			if slices.Contains(signerSchemas(t, deploy), built) {
-				require.Contains(t, signerDumpCheck(t, deploy, dump, built, m.RetrievalRecipe), "dump retrieval recipe")
-			}
+			require.Contains(t, signerDumpCheck(t, deploy, dump, built, m.RetrievalRecipe), "dump retrieval recipe")
 		})
 	}
 }
