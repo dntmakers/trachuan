@@ -166,8 +166,8 @@ label changed.
 Pair [accepted members](../../internal/frameworks/build/evaluate_metrics.go) by
 ID per `cases[].case_sets` entry. Membership, label or target changes only
 exclude that pair. Current gates stand.
-[List changes privately](frameworks-ranking-proof.md#comparison-matrix). Fail
-missing classes or missing, invalid or errored paired outcomes. Open
+[List changes privately](frameworks-ranking-proof-comparisons.md). Fail missing
+classes or missing, invalid or errored paired outcomes. Open
 [balanced accuracy](../adr/0010-retrieval-evaluation-for-agents.md#decision)
 must hold or improve per set. No flip alone vetoes.
 
