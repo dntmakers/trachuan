@@ -1,6 +1,6 @@
 import { expect, test, type Page } from './test'
 import { checkActionGeometry, checkControls } from './control-checks'
-import { measureSome } from './measure'
+import { leastRadius, measureSome } from './measure'
 
 async function navigate(page: Page, path: string) {
   await page.evaluate(path => (document.querySelector('#__nuxt') as unknown as { __vue_app__: { config: { globalProperties: { $router: { push: (path: string) => Promise<void> } } } } }).__vue_app__.config.globalProperties.$router.push(path), path)
@@ -12,12 +12,12 @@ async function shapes(page: Page) {
   for (const button of await measureSome(page.locator('.search-header button:visible, .search-page button:visible, .reader-main button:visible'), path)) {
     const message = `${path} ${button.element}`
     expect(button.height, message).toBeGreaterThanOrEqual(44)
-    if (!button.ghost) expect(button.radius, message).toBeGreaterThanOrEqual((button.chip ? Math.min(button.height, 44) : button.height) / 2)
+    if (!button.ghost) expect(button.radius, message).toBeGreaterThanOrEqual(leastRadius(button))
   }
   for (const chip of await measureSome(page.locator('.chip:visible, .reader-relation-chip:visible'), path)) {
     const message = `${path} ${chip.element}`
     expect(chip.height, message).toBeGreaterThanOrEqual(24)
-    expect(chip.radius, message).toBeGreaterThanOrEqual(Math.min(chip.height, 44) / 2)
+    expect(chip.radius, message).toBeGreaterThanOrEqual(leastRadius(chip))
   }
 }
 
