@@ -18,6 +18,7 @@ export function frameworkFixture(request, response) {
   const send = (status, value) => { response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }); response.end(JSON.stringify(value)); return true }
   if (mode === 'off') return send(404, error('not_found'))
   if (url.pathname === '/api/v1/frameworks' && mode === 'broken') return send(503, error('unavailable'))
+  if (mode === 'down' && /\/(versions|controls)\//.test(url.pathname)) return send(503, error('unavailable'))
   const alphaReadable = mode === 'full'
   const betaReadable = true
   const versions = { [alpha]: versionStatus(alphaReadable, 'licensed'), [beta]: versionStatus(betaReadable, 'free') }

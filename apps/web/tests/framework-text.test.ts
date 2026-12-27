@@ -133,7 +133,7 @@ it('neither copies nor points to a button when the rest of a block cannot be rea
   expect(wrapper.text()).not.toContain('Đoạn này còn tiếp')
 })
 
-it('keeps pointing to "Xem tiếp" when reading the rest of a block fails and is tried again', async () => {
+it('points to "Xem tiếp" only while the button has that name', async () => {
   const wrapper = await read([
     { units: [head(), body('literal', 'invented \\\n', { part: 1, parts: 2 })], next: 'next-a' },
     { call: 'unavailable' },
@@ -141,8 +141,8 @@ it('keeps pointing to "Xem tiếp" when reading the rest of a block fails and is
   ])
   await more(wrapper)
   expect(wrapper.find('[role="alert"]').exists()).toBe(true)
-  expect(wrapper.get('.fw-frame').text()).toContain('Đoạn này còn tiếp. Bấm "Xem tiếp".')
-  expect(wrapper.get('button.btn').text()).toBe('Xem tiếp')
+  expect(wrapper.get('button.btn').text()).toBe('Thử lại')
+  expect(wrapper.text()).not.toContain('Đoạn này còn tiếp')
   expect(wrapper.find('.ghost-button').exists()).toBe(false)
   await more(wrapper)
   expect(wrapper.find('[role="alert"]').exists()).toBe(false)
@@ -153,6 +153,21 @@ it('keeps pointing to "Xem tiếp" when reading the rest of a block fails and is
 it('does not offer a literal with a missing middle part for copying', () => {
   const wrapper = units([head(), body('literal', 'a', { part: 1, parts: 3 }), body('literal', 'c', { part: 3, parts: 3 })])
   expect(wrapper.find('.ghost-button').exists()).toBe(false)
+})
+
+it.each([
+  ['after the head', []],
+  ['after a paragraph', [body('text', 'Run:')]],
+  ['after a whole literal', [body('literal', 'invented')]],
+  ['after a whole split literal', [body('literal', 'in', { part: 1, parts: 2 }), body('literal', 'vented', { part: 2, parts: 2 })]],
+  ['after the first part of a longer literal', [body('literal', 'invented', { part: 1, parts: 3 })]],
+  ['after the first part of a table', [body('table', 'invented', { part: 1, parts: 2 })]],
+] as const)('keeps a part without its first part to itself and never offers it for copying %s', (_where, before) => {
+  const wrapper = units([head(), ...before, body('literal', '  --rest', { part: 2, parts: 2 })])
+  const texts = wrapper.findAll(`${blocks} > *`).map(item => item.element.querySelector('pre')?.textContent ?? item.element.textContent)
+  expect(texts.at(-1)).toBe('  --rest')
+  expect(texts.slice(0, -1).join('')).toBe(before.map(unit => unit.text).join(''))
+  expect(wrapper.findAll('.fw-frame').at(-1)!.find('.ghost-button').exists()).toBe(false)
 })
 
 it('keeps neighbouring blocks of one kind apart', () => {
@@ -182,6 +197,22 @@ it.each([
   }
   expect(wrapper.findAll('h3').map(item => item.attributes('id'))).toEqual(['phan-1', 'phan-2', 'phan-3'])
   expect(wrapper.html().indexOf('<nav')).toBeLessThan(wrapper.html().indexOf('<h3'))
+})
+
+it('opens a part through the router and leaves a modified click to the browser', async () => {
+  stub()
+  const push = vi.fn(async () => {})
+  const query = { citation: 'A' }
+  const wrapper = mount(FrameworkUnits, { attachTo: document.body, props: { handle, units: [head(), label('One:'), label('Two:'), label('Three:')] }, global: { stubs: { NuxtLink: true }, mocks: { $router: { push }, $route: { query } } } })
+  const link = wrapper.get('nav ul').findAll('a')[1]!.element
+  const click = (init: MouseEventInit = {}) => { const event = new MouseEvent('click', { bubbles: true, cancelable: true, ...init }); link.dispatchEvent(event); return event.defaultPrevented }
+  expect(click({ ctrlKey: true })).toBe(false)
+  expect(push).not.toHaveBeenCalled()
+  expect(click()).toBe(true)
+  await flushPromises()
+  expect(push.mock.calls).toEqual([[{ query, hash: '#phan-2' }]])
+  expect(document.activeElement?.id).toBe('phan-2')
+  wrapper.unmount()
 })
 
 it('lists no parts for two labels or for text without marks', () => {

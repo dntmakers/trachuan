@@ -18,8 +18,12 @@ export function frameworkParts(units: Unit[]): Map<Unit, string> {
   return new Map(units.filter(unit => frameworkTextLook(unit) === 'label').map((unit, index) => [unit, `phan-${index + 1}`]))
 }
 
+export function continuesUnit(last: Unit | undefined, unit: Unit | undefined): boolean {
+  return !!unit?.part && unit.part > 1 && last?.part === unit.part - 1 && last.parts === unit.parts && last.kind === unit.kind && last.format === unit.format
+}
+
 export function isWholeUnit(unit: Unit): boolean {
-  return !unit.parts || unit.part === unit.parts
+  return unit.part === unit.parts
 }
 
 export function markPieces(text: string): { text: string, mark: boolean }[] {

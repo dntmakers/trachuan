@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils'
-import { computed, defineComponent, h, onBeforeUnmount, ref, Suspense } from 'vue'
+import { computed, defineComponent, h, onBeforeUnmount, onUnmounted, ref, Suspense } from 'vue'
 import { afterEach, expect, it, vi } from 'vitest'
 import FrameworkRead from '../app/components/FrameworkRead.vue'
 import FrameworkUnits from '../app/components/FrameworkUnits.vue'
@@ -11,19 +11,20 @@ const control = `${version}#A%20(1)`
 const head = { kind: 'head', head: { handle: control, citation: 'A (1)', kind: 'control', title: 'Synthetic title', access: 'free', text_withheld: false } }
 const body = (text: string) => ({ kind: 'body', text })
 const page = (item: unknown, release = '20990101') => ({ data: { release, items: [item] }, response: { status: 200 } })
-const failure = (code: string, status = 503) => ({ error: { error: { code } }, response: { status } })
-function setup(replies: unknown[], options: { handle?: string, kind?: 'version' | 'control', stored?: unknown } = {}) {
+const failure = (code: string, status = 503, headers = {}) => ({ error: { error: { code } }, response: { status, headers: new Headers(headers) } })
+function setup(replies: unknown[], options: { handle?: string, kind?: 'version' | 'control', stored?: unknown, attachTo?: HTMLElement } = {}) {
   const queries: unknown[] = []
   const keys: string[] = []
   const clear = vi.fn()
   vi.stubGlobal('computed', computed)
   vi.stubGlobal('ref', ref)
   vi.stubGlobal('onBeforeUnmount', onBeforeUnmount)
+  vi.stubGlobal('onUnmounted', onUnmounted)
   vi.stubGlobal('useState', () => ref('en'))
   vi.stubGlobal('useAsyncData', async (key: string, callback: () => Promise<unknown>) => { keys.push(key); return { data: ref(options.stored ?? await callback()), clear } })
   vi.stubGlobal('useFrameworkPage', () => ({ language: ref('en'), notFound: vi.fn(), api: { client: { GET: async (_path: string, request: { params: { query: unknown } }) => { queries.push(request.params.query); return replies.shift() } } } }))
   const root = defineComponent({ render: () => h(Suspense, null, { default: () => h(FrameworkRead, { handle: options.handle || control, kind: options.kind || 'control' }) }) })
-  return { wrapper: mount(root, { global: { components: { FrameworkUnits }, stubs: { NuxtLink: true } } }), queries, keys, clear }
+  return { wrapper: mount(root, { attachTo: options.attachTo, global: { components: { FrameworkUnits }, stubs: { NuxtLink: true } } }), queries, keys, clear }
 }
 async function more(wrapper: ReturnType<typeof mount>) {
   await wrapper.get('button').trigger('click')
@@ -56,13 +57,14 @@ it.each([
   expect(frameworkCallError(code)).toBe(outcome)
 })
 
-it.each(['unavailable', 'rate_limited'])('keeps the text and the button when show more returns %s, then continues', async (code) => {
+it.each(['unavailable', 'rate_limited'])('keeps the text when show more returns %s and sends the same continuation again', async (code) => {
   const { wrapper, queries } = setup([page({ units: [head, body('First line')], next: 'next-a' }), failure(code), page({ units: [body('Second line')], complete: true })])
   await flushPromises()
+  expect(wrapper.get('button').text()).toBe('Show more')
   await more(wrapper)
   expect(wrapper.find('[role="alert"]').exists()).toBe(true)
   expect(wrapper.text()).toContain('First line')
-  expect(wrapper.find('button').exists()).toBe(true)
+  expect(wrapper.get('button').text()).toBe('Retry')
   await more(wrapper)
   expect(queries).toEqual([{}, { next: 'next-a', release: '20990101' }, { next: 'next-a', release: '20990101' }])
   expect(wrapper.find('[role="alert"]').exists()).toBe(false)
@@ -71,35 +73,120 @@ it.each(['unavailable', 'rate_limited'])('keeps the text and the button when sho
   expect(wrapper.find('button').exists()).toBe(false)
 })
 
+it.each(['unavailable', 'rate_limited'])('offers to repeat a first read that returned %s', async (code) => {
+  const { wrapper, queries } = setup([failure(code), failure(code), page({ units: [head, body('First line')], next: 'next-a' })])
+  await flushPromises()
+  expect(wrapper.findAll('button').map(button => button.text())).toEqual(['Retry'])
+  await more(wrapper)
+  expect(wrapper.get('button').text()).toBe('Retry')
+  await more(wrapper)
+  expect(queries).toEqual([{}, {}, {}])
+  expect(wrapper.text()).toContain('First line')
+  expect(wrapper.text()).not.toContain('The data was updated')
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  expect(wrapper.get('button').text()).toBe('Show more')
+})
+
+it('says when a refused read may be tried again', async () => {
+  const { wrapper } = setup([failure('rate_limited', 429, { 'Retry-After': '7' }), failure('unavailable')])
+  await flushPromises()
+  expect(wrapper.get('[role="alert"]').text()).toMatch(/\. Try again in 7 seconds\.$/)
+  await more(wrapper)
+  expect(wrapper.get('[role="alert"]').text()).not.toContain('Try again in')
+})
+
 it.each([
   ['the call', failure('release_expired', 409)],
   ['the item', page({ error: 'release_expired' })],
-])('keeps the text until the reload succeeds when %s says the release expired', async (_where, expired) => {
-  const { wrapper, queries } = setup([page({ units: [head, body('Old line')], next: 'next-a' }), expired, failure('unavailable'), expired, page({ units: [head, body('New line')], complete: true }, '20990102')])
+])('keeps the text until a repeated reload succeeds when %s says the release expired', async (_where, expired) => {
+  const { wrapper, queries } = setup([page({ units: [head, body('Old line')], next: 'next-a' }), expired, failure('unavailable'), page({ units: [head, body('New line')], complete: true }, '20990102')])
   await flushPromises()
   await more(wrapper)
   expect(wrapper.text()).toContain('Old line')
   expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+  expect(wrapper.get('button').text()).toBe('Retry')
   expect(wrapper.text()).not.toContain('The data was updated')
   await more(wrapper)
   expect(wrapper.text()).toContain('New line')
   expect(wrapper.text()).not.toContain('Old line')
   expect(wrapper.text()).toContain('The data was updated; the page starts again from the top.')
   expect(wrapper.find('[role="alert"]').exists()).toBe(false)
-  expect(queries).toEqual([{}, { next: 'next-a', release: '20990101' }, {}, { next: 'next-a', release: '20990101' }, {}])
+  expect(queries).toEqual([{}, { next: 'next-a', release: '20990101' }, {}, {}])
 })
 
 it.each([
   ['the call', failure('invalid_next', 409)],
   ['the item', page({ error: 'invalid_next' })],
-])('clears the text before the reload when %s refuses the continuation', async (_where, refused) => {
-  const { wrapper } = setup([page({ units: [head, body('Old line')], next: 'next-a' }), refused, failure('unavailable')])
+])('clears the text before the reload and repeats only the reload when %s refuses the continuation', async (_where, refused) => {
+  const { wrapper, queries } = setup([page({ units: [head, body('Old line')], next: 'next-a' }), refused, failure('unavailable'), page({ units: [head, body('New line')], complete: true })])
   await flushPromises()
   await more(wrapper)
   expect(wrapper.text()).not.toContain('Old line')
   expect(wrapper.find('[role="alert"]').exists()).toBe(true)
   expect(wrapper.findAll('h1')).toHaveLength(1)
   expect(wrapper.get('h1').text()).toBe('A (1)')
+  expect(wrapper.get('button').text()).toBe('Retry')
+  await more(wrapper)
+  expect(queries).toEqual([{}, { next: 'next-a', release: '20990101' }, {}, {}])
+  expect(wrapper.text()).toContain('New line')
+  expect(wrapper.text()).toContain('The data was updated; the page starts again from the top.')
+})
+
+it('ignores the button while it loads without taking its focus', async () => {
+  let finish: (value: unknown) => void = () => {}
+  const { wrapper, queries } = setup([page({ units: [head], next: 'next-a' }), new Promise((resolve) => { finish = resolve })])
+  await flushPromises()
+  await more(wrapper)
+  const button = wrapper.get('button')
+  expect(button.attributes('disabled')).toBeUndefined()
+  expect(button.attributes('aria-disabled')).toBe('true')
+  await more(wrapper)
+  expect(queries).toHaveLength(2)
+  finish(page({ units: [body('Second line')], next: 'next-b' }))
+  await flushPromises()
+  expect(wrapper.get('button').attributes('aria-disabled')).toBe('false')
+})
+
+const part = (text: string, number: number, parts: number) => ({ ...body(text), format: 'literal', part: number, parts })
+const start = () => page({ units: [structuredClone(head), body('First line'), part('one\n', 1, 2)], next: 'next-a' })
+it.each([
+  ['the button while more is left', [start(), page({ units: [part('two', 2, 2)], next: 'next-b' })], 1, 'Show more'],
+  ['the block that the last part completes', [start(), page({ units: [part('two', 2, 2), body('Last line')] })], 1, 'one\ntwo'],
+  ['the first added item', [page({ units: [head, body('First line')], next: 'next-a' }), page({ units: [body('Second line'), body('Last line')] })], 1, 'Second line'],
+  ['the button after a first failure', [start(), failure('unavailable')], 1, 'Retry'],
+  ['the message when the retry fails too', [start(), failure('unavailable'), failure('unavailable')], 2, 'alert'],
+  ['the first added item after a retry', [page({ units: [head, body('First line')], next: 'next-a' }), failure('unavailable'), page({ units: [body('Second line')], next: 'next-b' })], 2, 'Second line'],
+  ['the heading after a first read succeeds', [failure('unavailable'), start()], 1, 'A (1) Synthetic title'],
+  ['the heading after a reload', [start(), failure('release_expired', 409), start()], 1, 'A (1) Synthetic title'],
+  ['the message when the text is cleared', [start(), failure('invalid_next', 409), failure('unavailable')], 1, 'alert'],
+  ['the message when the text ends', [start(), page({ error: 'text_unavailable' })], 1, 'alert'],
+])('puts focus on %s', async (_name, replies, presses, expected) => {
+  const { wrapper } = setup(replies, { attachTo: document.body })
+  await flushPromises()
+  for (let press = 0; press < presses; press++) {
+    wrapper.get('button.btn').element.focus()
+    await wrapper.get('button.btn').trigger('click')
+    await flushPromises()
+  }
+  const active = document.activeElement!
+  expect(active.getAttribute('role') ?? (active.querySelector('pre') ?? active).textContent).toBe(expected)
+  wrapper.unmount()
+})
+
+it('leaves focus where the reader moved it while more was loading', async () => {
+  let finish: (value: unknown) => void = () => {}
+  const { wrapper } = setup([page({ units: [head], next: 'next-a' }), new Promise((resolve) => { finish = resolve })], { attachTo: document.body })
+  await flushPromises()
+  wrapper.get('button').element.focus()
+  await more(wrapper)
+  const elsewhere = document.body.appendChild(document.createElement('button'))
+  elsewhere.focus()
+  finish(page({ units: [body('Second line')] }))
+  await flushPromises()
+  expect(wrapper.text()).toContain('Second line')
+  expect(document.activeElement).toBe(elsewhere)
+  elsewhere.remove()
+  wrapper.unmount()
 })
 
 it.each(['unit_too_large', 'invalid_item'])('keeps the text and ends the page when show more returns %s', async (code) => {

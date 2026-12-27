@@ -13,7 +13,7 @@ button { cursor: pointer; text-decoration: none; }
 code, pre, kbd, samp { font-family: var(--font-mono); font-variant-ligatures: none; }
 .command-token { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid transparent; border-radius: var(--radius-pill); font-weight: 700; text-decoration: none; }
-.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn:is(:disabled, [aria-disabled="true"]) { opacity: .5; cursor: not-allowed; }
 .btn-primary { background: var(--color-primary-fill); color: #fff; }
 .btn-secondary { background: var(--color-card); border-color: var(--color-line-strong); color: var(--color-ink); }
 .btn-danger { background: var(--color-danger-bg); border-color: var(--color-danger-line); color: var(--color-danger); }
