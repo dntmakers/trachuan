@@ -5239,6 +5239,8 @@ export interface components {
             version?: components["schemas"]["Framework"];
             text?: string;
             /** @enum {string} */
+            format?: "text" | "label" | "literal" | "table";
+            /** @enum {string} */
             text_source?: "ocr" | "ocr_agent_corrected";
             edge?: components["schemas"]["FrameworkMappingEdge"];
             outline?: components["schemas"]["FrameworkOutline"];
