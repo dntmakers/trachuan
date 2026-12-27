@@ -18,12 +18,12 @@ func TestProofFreeze_BindsTheActiveBuildToThisSchema(t *testing.T) {
 	current, err := schema.SchemaSHA256(2, embedding.DocumentRecipe1().Dimensions)
 	require.NoError(t, err)
 	t.Run("same digest", func(t *testing.T) {
-		f := newFreezeFixtureWith(t, current)
+		f := newFreezeFixtureOf(t, current, []string{activeRel})
 		_, err := Freeze(t.Context(), f.env, f.pools)
 		require.NoError(t, err, "%v", errors.Unwrap(err))
 	})
 	t.Run("another digest", func(t *testing.T) {
-		f := newFreezeFixtureWith(t, strings.Repeat("a", 64))
+		f := newFreezeFixtureOf(t, strings.Repeat("a", 64), []string{activeRel})
 		_, err := Freeze(t.Context(), f.env, f.pools)
 		require.Equal(t, CodeBinding, Code(err))
 	})

@@ -20,6 +20,8 @@ var (
 
 func SupportedSchemaVersions() []int { return []int{SchemaVersion, bodyBlocksVersion} }
 
+func StoresBodyBlocks(version int) bool { return version >= bodyBlocksVersion }
+
 func requireVersion(version int) error {
 	if !slices.Contains(SupportedSchemaVersions(), version) {
 		return fmt.Errorf("frameworks schema version %d: %w", version, ErrUnsupportedSchemaVersion)

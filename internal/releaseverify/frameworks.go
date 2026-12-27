@@ -3,7 +3,10 @@ package releaseverify
 import (
 	"encoding/json"
 	"errors"
+	"slices"
+	"strconv"
 
+	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
 
@@ -16,7 +19,7 @@ func validateFrameworks(m map[string]any, country, rel string, p policy) error {
 	if !ok || p.frameworksIdentity[repo] == "" || country != "" || m["kind"] != "trachuan.corpus-release" || m["version"] != json.Number("1") || m["corpus_kind"] != "frameworks" || m["rel"] != rel || !ValidFrameworksRelease(rel) || (m["previous"] != nil && !validFrameworksPrevious(m["previous"])) || m["database"] != "frameworks_"+rel || !matches(m["commit"], `[0-9a-f]{40}`) || !positive(m["sequence"]) {
 		return bad
 	}
-	if m["schema_version"] != json.Number("2") {
+	if !supportedFrameworksSchema(m["schema_version"]) {
 		return bad
 	}
 	dump, ok := fields(m["dump"], "object sha256 size", "")
@@ -44,6 +47,11 @@ func validateFrameworks(m map[string]any, country, rel string, p policy) error {
 
 func ValidFrameworksRelease(rel string) bool {
 	return release(rel) && matches(rel, `[0-9]{8}(?:_[1-9][0-9]?)?`)
+}
+func supportedFrameworksSchema(value any) bool {
+	return slices.ContainsFunc(schema.SupportedSchemaVersions(), func(version int) bool {
+		return value == json.Number(strconv.Itoa(version))
+	})
 }
 func validFrameworksPrevious(v any) bool { s, ok := v.(string); return ok && ValidFrameworksRelease(s) }
 

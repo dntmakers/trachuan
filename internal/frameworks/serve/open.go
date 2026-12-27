@@ -33,6 +33,7 @@ func openWithPartitionLimit(ctx context.Context, db *pgxpool.Pool, embedder retr
 		return nil, ErrUnavailable
 	}
 	e.release = row.Rel
+	e.bodyBlocks = schema.StoresBodyBlocks(row.SchemaVersion)
 	e.dense, e.lexical, e.recipe = row.Index.Dense, row.Index.Lexical, recipe(row.Index.Retrieval)
 	running, err := embedder.Recipe(ctx)
 	if err != nil {

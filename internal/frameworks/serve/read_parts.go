@@ -5,6 +5,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"danny.vn/trachuan/internal/retrieval"
 )
 
 func serializedSize(value any) int {
@@ -157,4 +159,15 @@ func (e *Engine) readPage(units []ReadUnit, c continuation, p projection, budget
 	}
 	result.Complete = true
 	return result, used
+}
+
+func (e *Engine) readHead(head []ReadUnit, c continuation, p projection, budget int) (ReadItemResult, int) {
+	if c.Unit >= len(head) {
+		return ReadItemResult{Handle: c.Handle, Error: textUnavailable}, 0
+	}
+	page, cost := e.readPage(head, c, p, budget, retrieval.PartSize)
+	if page.Complete {
+		page.Complete, page.Error = false, textUnavailable
+	}
+	return page, cost
 }

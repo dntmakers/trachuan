@@ -44,7 +44,7 @@ class FrameworksManifestTest(unittest.TestCase):
 
     def test_signer_and_host_accept_the_same_schema_versions(self):
         self.assertEqual(set(self.release.SCHEMA_SHA256), set(HOST.SCHEMA_VERSIONS))
-        self.assertEqual(HOST.SCHEMA_VERSIONS, (2,))
+        self.assertEqual(HOST.SCHEMA_VERSIONS, (2, 3))
         for version in HOST.SCHEMA_VERSIONS:
             with self.subTest(version=version):
                 data = self.document(state(schema_version=version))
@@ -97,7 +97,7 @@ class FrameworksManifestTest(unittest.TestCase):
             (lambda m: m.update(sequence=True), '^invalid frameworks sequence$', '^invalid frameworks sequence$'),
             (lambda m: m.update(schema_version=0), '^unsupported frameworks schema version$', '^unsupported frameworks schema version$'),
             (lambda m: m.update(schema_version=1), '^unsupported frameworks schema version$', '^unsupported frameworks schema version$'),
-            (lambda m: m.update(schema_version=3), '^unsupported frameworks schema version$', '^unsupported frameworks schema version$'),
+            (lambda m: m.update(schema_version=4), '^unsupported frameworks schema version$', '^unsupported frameworks schema version$'),
             (lambda m: m.update(schema_version=True), '^unsupported frameworks schema version$', '^unsupported frameworks schema version$'),
             (lambda m: m['dump'].update(object='vn/x/corpus.dump'), '^invalid frameworks dump object$', '^frameworks dump object mismatch$'),
             (lambda m: m['dump'].update(sha256='x'), '^invalid dump hash$', '^invalid dump hash$'),

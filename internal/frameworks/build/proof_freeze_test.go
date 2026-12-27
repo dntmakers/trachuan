@@ -45,7 +45,8 @@ func TestProofFreeze_BuildParseRecipeAndLawSnapshotChecks(t *testing.T) {
 	require.NotEmpty(t, view.CaseCounts)
 	parsed, err := steprecipe.DecodeStep("parse", view.Recipes["parse"], parse.Default())
 	require.NoError(t, err)
-	require.Equal(t, 7, parsed.Version)
+	require.Equal(t, 8, parsed.Version)
+	require.Contains(t, string(view.Recipes["build"]), `"schema_version":3`)
 	require.Contains(t, parsed.Parameters, "parsers")
 	require.Contains(t, parsed.Parameters, "ocr_gate")
 

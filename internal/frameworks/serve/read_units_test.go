@@ -147,3 +147,27 @@ func TestReadCursor_RefusesTokensFromAnOlderPartFormat(t *testing.T) {
 	require.Empty(t, code)
 	require.Equal(t, 2, decoded.Part)
 }
+
+func TestReadHead_EndsTheItemWithoutItsText(t *testing.T) {
+	e := testEngine()
+	p := e.project(fakeCaller("*"))
+	c := continuation{Operation: "read", Release: e.release, Access: p.version, Handle: "fw:fw-alpha:2#A-1", Mode: "control"}
+	c.Digest = readDigest(c.Handle, c.Mode)
+	head := []ReadUnit{{Kind: "head", Head: &ReadHead{Handle: c.Handle, Citation: "A-1"}}}
+	page, cost := e.readHead(head, c, p, 1000)
+	require.Equal(t, ReadItemResult{Handle: c.Handle, Units: head, Error: "text_unavailable"}, page)
+	require.Equal(t, serializedSize(head[0]), cost)
+	deferred, cost := e.readHead(head, c, p, 0)
+	require.Zero(t, cost)
+	require.Equal(t, "call_cap", deferred.NotRead)
+	require.Empty(t, deferred.Error)
+	next, err := e.decodeContinuation(deferred.Next, "read", c.Digest, p)
+	require.NoError(t, err)
+	page, _ = e.readHead(head, next, p, 1000)
+	require.Equal(t, "text_unavailable", page.Error)
+	require.Equal(t, head, page.Units)
+	c.Unit = 1
+	page, cost = e.readHead(head, c, p, 1000)
+	require.Equal(t, ReadItemResult{Handle: c.Handle, Error: "text_unavailable"}, page)
+	require.Zero(t, cost)
+}

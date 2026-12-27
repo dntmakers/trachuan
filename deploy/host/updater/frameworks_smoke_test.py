@@ -7,7 +7,7 @@ from updater.deploy_corpus_kind import FRAMEWORKS, LAW
 from updater.deploy_frameworks_steps import SAFE, STEPS
 from updater.deploy_io import command, CommandError, describe
 from updater.deploy_release_target import LockLost
-from updater.frameworks_steps_test import StepsFixture, step_recipes
+from updater.frameworks_steps_test import COMBINATIONS, StepsFixture, step_recipes
 from updater.frameworks_verify_test import rules
 
 
@@ -33,6 +33,22 @@ class FrameworksValidateTest(StepsFixture, unittest.TestCase):
         self.responses['validate'] = json.dumps(expected).encode()
         with self.assertRaises(ValueError):
             self.steps.validate(self.row)
+
+    def test_validate_accepts_only_the_four_release_combinations(self):
+        for case in json.loads(COMBINATIONS.read_text()):
+            steps = step_recipes(min(max(case['snapshot'], 2), 4), min(max(case['parse'], 5), 8))
+            steps['snapshot']['version'], steps['parse']['version'] = case['snapshot'], case['parse']
+            steps['parse']['parameters']['schema'] = case['record']
+            row = dict(self.row, manifest=dict(self.m, schema_version=case['schema']))
+            self.responses['validate'] = json.dumps(dict(
+                {key: row['manifest'][key] for key in ('rel', 'schema_version', 'recipes', 'counts')},
+                kind='frameworks', steps=steps)).encode()
+            with self.subTest(case=case['name']):
+                if case['valid']:
+                    self.steps.validate(row)
+                else:
+                    with self.assertRaisesRegex(ValueError, '^restored release row differs from manifest$'):
+                        self.steps.validate(row)
 
     def test_validate_refuses_any_difference_from_manifest(self):
         expected = dict({key: self.m[key] for key in ('rel', 'schema_version', 'recipes', 'counts')}, kind='frameworks', steps=step_recipes())
@@ -182,7 +198,7 @@ class FrameworksCauseTest(unittest.TestCase):
     def test_safe_release_check_line_grammar(self):
         expected_steps = (
             'configuration', 'create reader pool', 'connect reader', 'log settings', 'release row',
-            'release identity or schema', 'create smoke key', 'open engine', 'engine release identity',
+            'release identity or schema', 'create smoke key', 'open engine', 'engine release identity', 'text blocks',
             'edge source version', 'evidence dependencies', 'control law evidence',
             'search', 'search hits', 'read', 'read result',
             'mapping targets', 'mappings handle', 'mappings handle result',
@@ -195,6 +211,8 @@ class FrameworksCauseTest(unittest.TestCase):
                              'frameworks release-check evidence dependencies: SQLSTATE 42P01'),
                             ('server: frameworks release-check open engine: Go type serve.failure',
                              'frameworks release-check open engine: Go type serve.failure'),
+                            ('server: frameworks release-check text blocks: Go type serve.failure',
+                             'frameworks release-check text blocks: Go type serve.failure'),
                             ('server: frameworks release-check log settings: Go type *errors.errorString',
                              'frameworks release-check log settings: Go type *errors.errorString')):
             self.assertEqual(SAFE.fullmatch(line)[1], cause)

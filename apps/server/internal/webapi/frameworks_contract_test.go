@@ -69,6 +69,36 @@ func TestFrameworks_OpenAPIContract(t *testing.T) {
 	require.Empty(t, coverage.Missing())
 }
 
+func TestFrameworks_ReadItemErrorsMatchTheContract(t *testing.T) {
+	c, err := contracttest.Load()
+	require.NoError(t, err)
+	coverage := contracttest.NewCoverageForTag(c, "frameworks")
+	head := serve.ReadUnit{Kind: "head", Head: &serve.ReadHead{Handle: "fw:fw-alpha:1#A", Citation: "A", Kind: "control", Access: "licensed"}}
+	for _, item := range []serve.ReadItemResult{
+		{Error: "invalid_item"}, {Error: "invalid_next"}, {Error: "release_expired"}, {Error: "not_found"},
+		{Handle: "fw:fw-alpha:1#A", Error: "unit_too_large"},
+		{Handle: "fw:fw-alpha:1#A", Units: []serve.ReadUnit{head}, Error: "text_unavailable"},
+	} {
+		t.Run(item.Error, func(t *testing.T) {
+			h, resolver := frameworkHarness(true)
+			resolver.engine.items = []serve.ReadItemResult{item}
+			var checked []string
+			for _, route := range frameworkRoutes() {
+				if route.path != "/api/v1/frameworks/controls/{handle}" && route.path != "/api/v1/frameworks/versions/{handle}" {
+					continue
+				}
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, webRequest(route.method, route.actual, route.body))
+				require.Equal(t, 200, w.Code)
+				require.Contains(t, w.Body.String(), `"error":"`+item.Error+`"`)
+				coverage.Check(t, route.method, route.path, w)
+				checked = append(checked, route.path)
+			}
+			require.Equal(t, []string{"/api/v1/frameworks/versions/{handle}", "/api/v1/frameworks/controls/{handle}"}, checked)
+		})
+	}
+}
+
 func TestFrameworks_SearchRequestContract(t *testing.T) {
 	c, err := contracttest.Load()
 	require.NoError(t, err)

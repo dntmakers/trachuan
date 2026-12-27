@@ -83,7 +83,7 @@ class FrameworksVerificationTest(unittest.TestCase):
                    dict(database='corpus_vn_20990102'), dict(database='frameworks_20990103'),
                    dict(previous='bad'), dict(previous=''), dict(previous='20990101_0'),
                    dict(previous='20990101_01'), dict(previous='20990230'), dict(previous='00000101'), dict(sequence=0), dict(sequence=True),
-                   dict(schema_version=0), dict(schema_version=1), dict(schema_version=3),
+                   dict(schema_version=0), dict(schema_version=1), dict(schema_version=4),
                    dict(schema_version=True), dict(schema_version='2'),
                    dict(dump=dict(self.m['dump'], object='vn/20990102/corpus.dump')),
                    dict(dump=dict(self.m['dump'], sha256='bad')), dict(dump=dict(self.m['dump'], size=0)),
@@ -151,13 +151,17 @@ class FrameworksVerificationTest(unittest.TestCase):
             self.assertEqual(calls, [])
 
     def test_schema_versions_are_closed_and_wait_for_image_support(self):
-        self.assertEqual(v.SCHEMA_VERSIONS, (2,))
+        self.assertEqual(v.SCHEMA_VERSIONS, (2, 3))
         with self.assertRaisesRegex(ValueError, '^unsupported frameworks schema version$'):
             v.manifest(canonical(dict(self.m, schema_version=1)), self.rules)
         report = description(self.m)
         self.assertTrue(v.compatible(self.m, report))
         self.assertFalse(v.compatible(self.m, dict(report, schema_versions=[1])))
         self.assertFalse(v.compatible(self.m, dict(report, schema_versions=[3])))
+        three = dict(self.m, schema_version=3)
+        self.assertEqual(v.manifest(canonical(three), self.rules)['schema_version'], 3)
+        self.assertFalse(v.compatible(three, dict(report, schema_versions=[2])))
+        self.assertTrue(v.compatible(three, dict(report, schema_versions=[2, 3])))
 
     def test_manifest_reads_all_retrieval_four_vectors(self):
         path = Path(__file__).resolve().parents[2] / 'github/testdata/frameworks-recipe-vectors.json'

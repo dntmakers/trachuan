@@ -827,3 +827,14 @@ func TestProject_SchemaThreeWithAndWithoutBlocksIsUnchanged(t *testing.T) {
 	_, err = projectReadOnly(t, conn, "20990102")
 	require.EqualError(t, err, "verify schema version")
 }
+
+func TestProject_RefusesSchemaThreeTablesLabeledTwo(t *testing.T) {
+	conn := openSchemaDB(t, 2)
+	seedFullSchema2(t, conn, syntheticSeedOptions{})
+	_, err := projectReadOnly(t, conn, "20990102")
+	require.NoError(t, err)
+	_, err = conn.Exec(t.Context(), `ALTER TABLE control_text ADD COLUMN body_blocks jsonb CONSTRAINT control_text_body_blocks_check CHECK (jsonb_typeof(body_blocks) = 'array')`)
+	require.NoError(t, err)
+	_, err = projectReadOnly(t, conn, "20990102")
+	require.EqualError(t, err, "verify schema version")
+}

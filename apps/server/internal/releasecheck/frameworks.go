@@ -114,6 +114,9 @@ func checkFrameworksDatabaseWith(ctx context.Context, db *pgxpool.Pool, name str
 	if "frameworks_"+engine.Release() != name || !engine.ReleaseRecipeReady() {
 		return FrameworksSmoke{}, frameworksCheckFailure("engine release identity", serve.ErrUnavailable)
 	}
+	if err = checkFrameworksText(ctx, db, row.SchemaVersion, table); err != nil {
+		return FrameworksSmoke{}, frameworksCheckFailure("text blocks", err)
+	}
 	if beforeStage != nil {
 		beforeStage("integrity", "")
 	}

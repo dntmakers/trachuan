@@ -240,10 +240,10 @@ still controls `text_complete` and `ocr_flagged`. Citations use the parser's
 validated identities and page numbers of the same registered PDF. The page
 images, original Vision reading, source findings and edits remain inspectable in
 the private snapshot. The [build](frameworks-build.md#ocr-provenance) binds the
-reading's provenance. Parse 7 and frameworks database schema 2 use
-`ocr_agent_corrected` for any admitted corrected reading. The chain stays in the
-private snapshot. [Serving](frameworks-results.md#ocr-provenance) applies the
-same label and access rules at every depth.
+reading's provenance. Parse 7 and 8, and frameworks database schemas 2 and 3,
+use `ocr_agent_corrected` for any admitted corrected reading. The chain stays in
+the private snapshot. [Serving](frameworks-results.md#ocr-provenance) applies
+the same label and access rules at every depth.
 
 Land compatible registry and ledger readers before registration. Follow the
 [approval rules](frameworks-ocr-approvals.md#snapshot-and-rollout) and

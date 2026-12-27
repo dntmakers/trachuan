@@ -16,6 +16,7 @@ import (
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
+	rowfixture "danny.vn/trachuan/internal/frameworks/releaserow/testfixture"
 	"danny.vn/trachuan/internal/frameworks/serve"
 	"danny.vn/trachuan/internal/testpg"
 	"github.com/jackc/pgx/v5"
@@ -32,10 +33,10 @@ func TestFrameworksRestore_UpdaterCommandsRestoreImageObjectsAndLogSettings(t *t
 		}
 		requireFrameworksRestore(t, 2, rel, source, serve.SourceStatus{Name: "invented.pdf", TextSource: "ocr"})
 	})
-	t.Run("2/build", func(t *testing.T) {
+	t.Run("3/build", func(t *testing.T) {
 		rel := testpg.Release(t)
 		source := frameworkBuildFixture(t, rel)
-		requireFrameworksRestore(t, 2, rel, source, serve.SourceStatus{Name: "fw-alpha.json", TextSource: "structured", TextComplete: true})
+		requireFrameworksRestore(t, 3, rel, source, serve.SourceStatus{Name: "fw-alpha.json", TextSource: "structured", TextComplete: true})
 	})
 	t.Run("2/corrected", func(t *testing.T) {
 		rel := testpg.Release(t)
@@ -44,6 +45,15 @@ func TestFrameworksRestore_UpdaterCommandsRestoreImageObjectsAndLogSettings(t *t
 			t.Fatal(err)
 		}
 		requireFrameworksRestore(t, 2, rel, source, serve.SourceStatus{Name: "invented.pdf", TextSource: "ocr_agent_corrected"})
+	})
+	t.Run("3/marked", func(t *testing.T) {
+		rel := testpg.Release(t)
+		source, _, _ := frameworkSmokeFixtureVersion(t, 3, "ocr")
+		useSchemaThreeSteps(t, source)
+		if _, err := source.Exec(t.Context(), `UPDATE release SET rel='`+rel+`'; `+rowfixture.MarkBodies); err != nil {
+			t.Fatal(err)
+		}
+		requireFrameworksRestore(t, 3, rel, source, serve.SourceStatus{Name: "invented.pdf", TextSource: "ocr"})
 	})
 }
 
@@ -243,15 +253,16 @@ func relabelFrameworksRelease(label int) string {
 func TestFrameworksRestore_MislabeledSchemaNeverActivates(t *testing.T) {
 	for _, tc := range []struct {
 		name, change, wantPrefix string
-		wantLabel                int
+		schema, wantLabel        int
 	}{
-		{"schema 2 tables labeled 1", relabelFrameworksRelease(1), "frameworks release-check release identity or schema: ", 1},
-		{"schema 2 missing evidence provenance", `ALTER TABLE mapping_evidence DROP COLUMN text_source`, "frameworks release-check open engine: ", 2},
+		{"schema 2 tables labeled 1", relabelFrameworksRelease(1), "frameworks release-check release identity or schema: ", 2, 1},
+		{"schema 2 missing evidence provenance", `ALTER TABLE mapping_evidence DROP COLUMN text_source`, "frameworks release-check open engine: ", 2, 2},
+		{"schema 3 tables labeled 2", relabelFrameworksRelease(2), "frameworks release-check open engine: ", 3, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
 			rel := testpg.Release(t)
-			source, _, _ := frameworkSmokeFixtureVersion(t, 2, "ocr_agent_corrected")
+			source, _, _ := frameworkSmokeFixtureVersion(t, tc.schema, "ocr_agent_corrected")
 			if _, err := source.Exec(ctx, `CREATE EXTENSION IF NOT EXISTS ltree; UPDATE release SET rel='`+rel+`'; `+tc.change); err != nil {
 				t.Fatal(err)
 			}

@@ -8,7 +8,10 @@ import (
 	"danny.vn/trachuan/internal/retrieval"
 )
 
-const readPartFormat = "read-parts/2"
+const (
+	readPartFormat  = "read-parts/2"
+	textUnavailable = "text_unavailable"
+)
 
 func readDigest(handle, mode string) string {
 	return digestValue([]string{readPartFormat, handle, mode})
@@ -102,6 +105,11 @@ func (e *Engine) Read(ctx context.Context, request ReadRequest, caller Caller) (
 		units, code, loadErr := e.readSequence(ctx, tx, c, p)
 		if loadErr != nil {
 			return response, loadErr
+		}
+		if code == textUnavailable {
+			page, cost := e.readHead(units, c, p, budget)
+			results[i], budget = page, budget-cost
+			continue
 		}
 		if code != "" {
 			if request.Items[i].Next != "" {

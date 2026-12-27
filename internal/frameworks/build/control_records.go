@@ -35,6 +35,11 @@ func writeControls(dir string, version int, controls []Control, stage *stagedOut
 	if err != nil {
 		return err
 	}
+	for _, c := range controls {
+		if !parse.ControlTextFits(c.TitleOriginal, c.Body, c.Notes, c.Tables) {
+			return errControlRecord()
+		}
+	}
 	if !marked {
 		return writeRows(dir, "controls.jsonl", controls, stage)
 	}
@@ -76,7 +81,7 @@ func decodeControls(version int, raw []byte) ([]Control, error) {
 			return nil, errControlRecord()
 		}
 		c, ok := decodeControl(marked, row)
-		if !ok {
+		if !ok || !parse.ControlTextFits(c.TitleOriginal, c.Body, c.Notes, c.Tables) {
 			return nil, errControlRecord()
 		}
 		controls = append(controls, c)

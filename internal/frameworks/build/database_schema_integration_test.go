@@ -15,6 +15,7 @@ import (
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/embedding"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 )
@@ -72,13 +73,20 @@ func TestCorrectedOCRBuild_WritesTheAppliedSchemaAndSigns(t *testing.T) {
 		name     string
 		decision OCRGateDecision
 		source   string
+		pair     recipePair
 	}{
-		{"Vision", OCRGateDecision{Admitted: true, Pages: []string{"vision", ""}}, "ocr"},
-		{"corrected", OCRGateDecision{Admitted: true, Corrected: true, Pages: []string{"corrected", ""}}, "ocr_agent_corrected"},
+		{"Vision", OCRGateDecision{Admitted: true, Pages: []string{"vision", ""}}, "ocr", recipePair{}},
+		{"corrected", OCRGateDecision{Admitted: true, Corrected: true, Pages: []string{"corrected", ""}}, "ocr_agent_corrected", recipePair{}},
+		{"corrected before text blocks", OCRGateDecision{Admitted: true, Corrected: true, Pages: []string{"corrected", ""}}, "ocr_agent_corrected", recipePair{4, 7}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
 			base, source, _, opts, _ := correctedOCRRun(t, tc.decision)
+			opts.recipePair = tc.pair
+			built := buildSchemaVersion
+			if tc.pair != (recipePair{}) {
+				built = steprecipe.ReleaseSchema(tc.pair.parse)
+			}
 			_, opener := inventedCalibration(t)
 			conn := frameworkDB(t)
 			request := DatabaseRequest{RunID: "invented", WorkDir: os.Getenv("FRAMEWORKS_WORK_DIR"), Rel: "20990101"}
@@ -89,9 +97,9 @@ func TestCorrectedOCRBuild_WritesTheAppliedSchemaAndSigns(t *testing.T) {
 			var constraint string
 			require.NoError(t, conn.QueryRow(ctx, `SELECT r.schema_version,pg_get_constraintdef(c.oid) FROM release r,pg_constraint c
  WHERE c.conname='release_schema_version_check' AND c.conrelid='release'::regclass`).Scan(&rowVersion, &constraint))
-			require.Equal(t, buildSchemaVersion, rowVersion)
-			require.Equal(t, "CHECK ((schema_version = 2))", constraint)
-			require.NoError(t, schema.CheckSchema(ctx, conn, buildSchemaVersion))
+			require.Equal(t, built, rowVersion)
+			require.Equal(t, "CHECK ((schema_version = "+strconv.Itoa(built)+"))", constraint)
+			require.NoError(t, schema.CheckSchema(ctx, conn, built))
 			var sources []string
 			require.NoError(t, conn.QueryRow(ctx, `SELECT array_agg(s.text_source ORDER BY s.id) FROM source_file s JOIN framework_version v ON v.id=s.version_id
  WHERE v.framework_code='fw-alpha'`).Scan(&sources))
@@ -100,25 +108,25 @@ func TestCorrectedOCRBuild_WritesTheAppliedSchemaAndSigns(t *testing.T) {
 			require.NoError(t, err)
 			var m buildManifest
 			require.NoError(t, json.Unmarshal(raw, &m))
-			hash, err := schema.SchemaSHA256(buildSchemaVersion, embedding.DocumentRecipe1().Dimensions)
+			hash, err := schema.SchemaSHA256(built, embedding.DocumentRecipe1().Dimensions)
 			require.NoError(t, err)
-			require.EqualValues(t, buildSchemaVersion, m.Recipe.Parameters["schema_version"])
+			require.EqualValues(t, built, m.Recipe.Parameters["schema_version"])
 			require.Equal(t, hash, m.Recipe.Parameters["schema_sha256"])
 			dump := filepath.Join(base, "build", "frameworks.dump")
 			for _, version := range schema.SupportedSchemaVersions() {
-				want := "unsupported frameworks schema version"
-				if version == buildSchemaVersion {
-					want = "ok"
+				verdict := "ok"
+				if version != built {
+					verdict = "frameworks dump schema differs from release schema version"
 				}
-				require.Equal(t, want, signerDumpCheck(t, deploy, dump, version, m.RetrievalRecipe), "signed as schema %d", version)
+				require.Equal(t, verdict, signerDumpCheck(t, deploy, dump, version, m.RetrievalRecipe), "signed as schema %d", version)
 			}
 			m.RetrievalRecipe["dense_depth"] = 49
-			require.Contains(t, signerDumpCheck(t, deploy, dump, buildSchemaVersion, m.RetrievalRecipe), "dump retrieval recipe")
+			require.Contains(t, signerDumpCheck(t, deploy, dump, built, m.RetrievalRecipe), "dump retrieval recipe")
 		})
 	}
 }
 
-func TestDatabase_SchemaTwoEvidenceKeepsNullProvenance(t *testing.T) {
+func TestDatabase_EvidenceKeepsNullProvenance(t *testing.T) {
 	base, d := databaseFixture(t)
 	d.textSources = map[string]string{"fw-alpha:v1": "ocr_agent_corrected", "fw-beta:v1": "structured"}
 	ctx := context.Background()
@@ -126,7 +134,7 @@ func TestDatabase_SchemaTwoEvidenceKeepsNullProvenance(t *testing.T) {
 	require.NoError(t, loadDatabase(ctx, conn, base, "20990101", d, fakeEmbedder{}))
 	var version, rows, unlabeled int
 	require.NoError(t, conn.QueryRow(ctx, `SELECT schema_version FROM release`).Scan(&version))
-	require.Equal(t, 2, version)
+	require.Equal(t, buildSchemaVersion, version)
 	require.NoError(t, conn.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE e.text_source IS NULL) FROM mapping_evidence e JOIN control_mapping m ON m.id=e.mapping_id
  WHERE m.from_code='fw-alpha' AND m.from_version='v1' AND m.from_citation='A-2' AND m.to_code='fw-beta' AND m.to_version='v1' AND m.to_citation='A-2'
  AND e.evidence='Invented licensed evidence'`).Scan(&rows, &unlabeled))
@@ -137,15 +145,15 @@ func TestDatabase_SchemaTwoEvidenceKeepsNullProvenance(t *testing.T) {
 	require.Zero(t, labeled)
 }
 
-func TestDatabase_StructuredBuildWritesSchemaTwoWithTypedMappings(t *testing.T) {
+func TestDatabase_StructuredBuildWritesTypedMappings(t *testing.T) {
 	base, d := databaseFixture(t)
 	ctx := context.Background()
 	conn := frameworkDB(t)
 	require.NoError(t, loadDatabase(ctx, conn, base, "20990101", d, fakeEmbedder{}))
 	var version int
 	require.NoError(t, conn.QueryRow(ctx, `SELECT schema_version FROM release`).Scan(&version))
-	require.Equal(t, 2, version)
-	require.NoError(t, schema.CheckSchema(ctx, conn, 2))
+	require.Equal(t, buildSchemaVersion, version)
+	require.NoError(t, schema.CheckSchema(ctx, conn, buildSchemaVersion))
 	var total, typedControl, nullLaw int
 	require.NoError(t, conn.QueryRow(ctx, `SELECT count(*),
  count(*) FILTER (WHERE kind='cross_version'),

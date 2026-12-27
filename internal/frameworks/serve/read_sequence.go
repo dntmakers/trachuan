@@ -4,11 +4,18 @@ import (
 	"context"
 	"sort"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"github.com/jackc/pgx/v5"
 )
 
-const readTextSQL = `SELECT t.title_original,t.body,t.notes,t.tables,` + ocrSourceSQL + ` FROM control_text t JOIN control c ON c.id=t.control_id
+const (
+	readTextColumns = `SELECT s.fits,CASE WHEN s.fits THEN t.title_original ELSE '' END,CASE WHEN s.fits THEN t.body ELSE '' END,
+ CASE WHEN s.fits THEN t.notes ELSE '{}' END,CASE WHEN s.fits THEN t.tables ELSE '{}' END,` + ocrSourceSQL
+	readTextFrom = ` FROM control_text t JOIN control c ON c.id=t.control_id` + controlTextFits + `
  WHERE c.version_id=ANY($1::bigint[]) AND c.id=$2`
+	readTextSQL       = readTextColumns + readTextFrom
+	readMarkedTextSQL = readTextColumns + `,CASE WHEN octet_length(t.body_blocks::text)>$4 THEN '' ELSE t.body_blocks::text END` + readTextFrom
+)
 
 func (e *Engine) readSequence(ctx context.Context, tx pgx.Tx, cursor continuation, p projection) ([]ReadUnit, string, error) {
 	h, _ := parseHandle(cursor.Handle)
@@ -32,11 +39,25 @@ func (e *Engine) readSequence(ctx context.Context, tx pgx.Tx, cursor continuatio
 	} else {
 		units = append(units, ReadUnit{Kind: "head", Head: e.controlHead(v, target, p.allowed[v.id])})
 		if p.allowed[v.id] {
+			var fits bool
 			var title, body string
 			var notes, tables []string
 			var source *string
-			if tx.QueryRow(ctx, readTextSQL, p.readable, target.id).Scan(&title, &body, &notes, &tables, &source) != nil {
+			var blocks []byte
+			sql, args, dest := readTextSQL, []any{p.readable, target.id, parse.MaxControlTextBytes}, []any{&fits, &title, &body, &notes, &tables, &source}
+			if e.bodyBlocks {
+				sql, args, dest = readMarkedTextSQL, append(args, parse.MaxTextBlockBytes), append(dest, &blocks)
+			}
+			if tx.QueryRow(ctx, sql, args...).Scan(dest...) != nil {
 				return nil, "", ErrUnavailable
+			}
+			if !fits {
+				return units, textUnavailable, nil
+			}
+			if blocks != nil {
+				if _, blocksErr := parse.DecodeTextBlocks(blocks, body); blocksErr != nil {
+					return units, textUnavailable, nil
+				}
 			}
 			label := ""
 			if source != nil {

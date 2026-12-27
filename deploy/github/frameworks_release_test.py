@@ -5,8 +5,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from frameworks_test_support import (PREVIOUS, REL, SENTINEL, STEPS, VECTORS, bind, changes_bytes, digest, encoded, link_previous,
-                                     object_bytes, rebind_build, state, state_four, write_objects)
+from frameworks_test_support import (PREVIOUS, REL, SENTINEL, STEPS, VECTORS, bind, changes_bytes, combination_cases,
+                                     combination_steps, digest, encoded, link_previous, object_bytes, rebind_build, state,
+                                     state_four, write_objects)
 
 
 class FrameworksReleaseChecksTest(unittest.TestCase):
@@ -491,10 +492,11 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
                         self.check(value)
 
     def test_schema_versions_are_closed_and_bound_to_their_ddl_digest(self):
-        self.assertEqual(set(self.module.SCHEMA_SHA256), {2})
-        facts = self.check(state(schema_version=2))
-        self.assertEqual(facts.row['schema_version'], 2)
-        for version in (0, 1, 3, True, '2', 2.0, None):
+        self.assertEqual(set(self.module.SCHEMA_SHA256), {2, 3})
+        for version in (2, 3):
+            facts = self.check(state(schema_version=version))
+            self.assertEqual(facts.row['schema_version'], version)
+        for version in (0, 1, 4, True, '2', 2.0, None):
             with self.subTest(version=version):
                 value = state()
                 value['row']['schema_version'] = version
@@ -502,6 +504,28 @@ class FrameworksReleaseChecksTest(unittest.TestCase):
                 bind(value)
                 with self.assertRaisesRegex(ValueError, '^unsupported frameworks schema version$'):
                     self.check(value)
+
+    def test_only_the_four_release_combinations_are_signed(self):
+        for case in combination_cases():
+            value = state()
+            for name, recipe in combination_steps(case).items():
+                value['row'][name + '_recipe'] = recipe
+            value['row']['schema_version'] = case['schema']
+            value['build']['recipe']['parameters'].update(schema_version=case['schema'],
+                                                          schema_sha256=self.module.SCHEMA_SHA256.get(case['schema']))
+            bind(value)
+            with self.subTest(case=case['name']):
+                if case['valid']:
+                    self.assertEqual(self.check(value).row['schema_version'], case['schema'])
+                else:
+                    with self.assertRaises(ValueError):
+                        self.check(value)
+
+    def test_schema_three_needs_its_own_ddl_digest(self):
+        value = state(schema_version=3)
+        value['build']['recipe']['parameters']['schema_sha256'] = self.module.SCHEMA_SHA256[2]
+        with self.assertRaisesRegex(ValueError, '^schema_sha256$'):
+            self.check(bind(value))
 
     def test_build_recipe_schema_digest_must_be_the_applied_ddl(self):
         changes = {

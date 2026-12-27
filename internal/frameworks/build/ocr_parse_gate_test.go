@@ -140,7 +140,7 @@ func TestRunStepOCRParseUsesSealedWaivers(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join(base, "parse", "manifest.json"))
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(raw, &m))
-	require.Equal(t, 7, m.Recipe.Version)
+	require.Equal(t, 8, m.Recipe.Version)
 	require.EqualValues(t, 2, m.Recipe.Parameters["ocr_gate"])
 	require.EqualValues(t, 1, m.Recipe.Parameters["ocr_waivers"])
 	require.NotContains(t, m.Recipe.Parameters, "pdf_runtime_sha256")

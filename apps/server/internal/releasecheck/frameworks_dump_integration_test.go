@@ -46,20 +46,28 @@ func TestFrameworksDump_SignerReadsTheSchemaFromTheArchive(t *testing.T) {
 	const unsupported = "unsupported frameworks schema version"
 	for _, tc := range []struct {
 		name       string
+		schema     int
 		textSource string
 		change     string
-		wantTwo    string
+		want       string
 	}{
-		{"schema 2", "ocr_agent_corrected", "", "ok"},
-		{"schema 2 tables labeled 1", "ocr_agent_corrected", relabelFrameworksRelease(1), differs},
-		{"unvalidated schema 2 text source", "ocr", `ALTER TABLE source_file DROP CONSTRAINT source_file_text_source_check;
+		{"schema 2", 2, "ocr_agent_corrected", "", "ok"},
+		{"schema 3", 3, "ocr_agent_corrected", "", "ok"},
+		{"schema 3 tables labeled 2", 3, "ocr_agent_corrected", relabelFrameworksRelease(2), differs},
+		{"missing schema 3 block column", 3, "ocr", `ALTER TABLE control_text DROP COLUMN body_blocks`, differs},
+		{"missing schema 3 block check", 3, "ocr", `ALTER TABLE control_text DROP CONSTRAINT control_text_body_blocks_check`, differs},
+		{"schema 2 tables labeled 1", 2, "ocr_agent_corrected", relabelFrameworksRelease(1), differs},
+		{"unvalidated schema 2 text source", 2, "ocr", `ALTER TABLE source_file DROP CONSTRAINT source_file_text_source_check;
  ALTER TABLE source_file ADD CONSTRAINT source_file_text_source_check CHECK (text_source IN ('structured','pdf_text','ocr','ocr_agent_corrected')) NOT VALID`, differs},
-		{"case-insensitive schema 2 text source", "ocr", `CREATE COLLATION invented_ci (provider = icu, locale = 'und-u-ks-level2', deterministic = false);
+		{"case-insensitive schema 2 text source", 2, "ocr", `CREATE COLLATION invented_ci (provider = icu, locale = 'und-u-ks-level2', deterministic = false);
  ALTER TABLE source_file ALTER COLUMN text_source TYPE text COLLATE invented_ci`, differs},
-		{"missing schema 2 evidence provenance", "ocr", `ALTER TABLE mapping_evidence DROP COLUMN text_source`, differs},
+		{"missing schema 2 evidence provenance", 2, "ocr", `ALTER TABLE mapping_evidence DROP COLUMN text_source`, differs},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			source, _, _ := frameworkSmokeFixtureVersion(t, 2, tc.textSource)
+			source, _, _ := frameworkSmokeFixtureVersion(t, tc.schema, tc.textSource)
+			if tc.schema == 3 {
+				useSchemaThreeSteps(t, source)
+			}
 			if tc.change != "" {
 				if _, err := source.Exec(t.Context(), tc.change); err != nil {
 					t.Fatal(err)
@@ -72,7 +80,9 @@ func TestFrameworksDump_SignerReadsTheSchemaFromTheArchive(t *testing.T) {
 			config := source.Config().ConnConfig
 			dump := filepath.Join(t.TempDir(), "frameworks.dump")
 			pgCommand(t, config, dumpPath, nil, "-Fc", "-Z", "zstd:1", "--no-owner", "--no-privileges", "--no-comments", "--file", dump, config.Database)
-			for version, want := range map[int]string{1: unsupported, 2: tc.wantTwo, 3: unsupported} {
+			wants := map[int]string{1: unsupported, 2: differs, 3: differs, 4: unsupported}
+			wants[tc.schema] = tc.want
+			for version, want := range wants {
 				if got := frameworksDumpCheck(t, restorePath, dump, version, retrieval); got != want {
 					t.Fatalf("dump of %s checked as schema %d: got %q, want %q", tc.name, version, got, want)
 				}

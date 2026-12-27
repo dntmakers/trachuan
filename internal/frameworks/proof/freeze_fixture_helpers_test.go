@@ -58,9 +58,9 @@ func encodeJSONL[T any](t *testing.T, rows []T) []byte {
 	return buf.Bytes()
 }
 
-func canonicalBuildRecipe2(t *testing.T) map[string]any {
+func canonicalBuildRecipe2(t *testing.T, schemaVersion int) map[string]any {
 	t.Helper()
-	hash, err := schema.SchemaSHA256(2, embedding.DocumentRecipe1().Dimensions)
+	hash, err := schema.SchemaSHA256(schemaVersion, embedding.DocumentRecipe1().Dimensions)
 	require.NoError(t, err)
 	lexRuntime := map[string]string{"go": runtime.Version(), "golang.org/x/text": ""}
 	if info, ok := debug.ReadBuildInfo(); ok {
@@ -78,7 +78,7 @@ func canonicalBuildRecipe2(t *testing.T) map[string]any {
 		"name":    "build",
 		"version": 2,
 		"parameters": map[string]any{
-			"schema_version": 2, "schema_sha256": hash,
+			"schema_version": schemaVersion, "schema_sha256": hash,
 			"dense_recipe": steprecipe.Dense(), "lexical_recipe": lexical.Recipe1(),
 			"gap_kinds": steprecipe.GapKinds(), "loader_version": 2,
 			"source_provenance": "source-selection/2",

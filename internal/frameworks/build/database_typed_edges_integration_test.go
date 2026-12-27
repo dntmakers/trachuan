@@ -74,7 +74,7 @@ func TestDatabase_TypedEdgesV3LoadExportAndDownstream(t *testing.T) {
 	for i := range 2 {
 		conn := frameworkDB(t)
 		require.NoError(t, loadDatabase(ctx, conn, base, "20990101", d, fakeEmbedder{}))
-		require.NoError(t, schema.CheckSchema(ctx, conn, 2))
+		require.NoError(t, schema.CheckSchema(ctx, conn, buildSchemaVersion))
 		exported, err := OrderedExport(ctx, conn)
 		require.NoError(t, err)
 		if firstExport != nil {
@@ -165,7 +165,7 @@ func TestDatabase_TypedEdgesV3LoadExportAndDownstream(t *testing.T) {
 	require.NoError(t, dumpingDatabase{conn: dumpConn}.Build(ctx, DatabaseRequest{DumpPath: dumpPath}, func(context.Context, *pgx.Conn) error { return nil }))
 	restored := frameworkDB(t)
 	restoreDump(t, dumpPath, restored)
-	require.NoError(t, schema.CheckSchema(ctx, restored, 2))
+	require.NoError(t, schema.CheckSchema(ctx, restored, buildSchemaVersion))
 
 	tx, err := restored.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	require.NoError(t, err)
@@ -312,7 +312,7 @@ func TestDatabase_RecipeFourDumpCompatibility(t *testing.T) {
 	require.NoError(t, dumpingDatabase{conn: conn}.Build(ctx, DatabaseRequest{DumpPath: dumpPath}, func(context.Context, *pgx.Conn) error { return nil }))
 	restored := frameworkDB(t)
 	restoreDump(t, dumpPath, restored)
-	require.NoError(t, schema.CheckSchema(ctx, restored, 2))
+	require.NoError(t, schema.CheckSchema(ctx, restored, buildSchemaVersion))
 	after, err := OrderedExport(ctx, restored)
 	require.NoError(t, err)
 	require.True(t, bytes.Equal(before, after))

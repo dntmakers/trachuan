@@ -5,16 +5,33 @@ package proof
 import (
 	"encoding/json"
 	"errors"
+	"maps"
+	"slices"
 
 	"danny.vn/trachuan/internal/exactjson"
 )
 
-func matchRecordedRecipes(work string, run FrozenRecordedRun, frozen map[string]json.RawMessage) error {
-	recorded, err := recordedRecipes(work, run)
-	if err != nil {
-		return err
+func checkFrozenRecipes(work string, runs map[string]FrozenRecordedRun, pools map[string]FrozenPoolRecipes) error {
+	for _, name := range slices.Sorted(maps.Keys(pools)) {
+		for _, mode := range []FrozenModeRecipes{pools[name].Baseline, pools[name].Trial} {
+			if err := checkTextBlocks(mode.Steps); err != nil {
+				return err
+			}
+		}
 	}
-	return checkRecordedRecipes(recorded, frozen)
+	for _, name := range []string{"two", "eight"} {
+		recorded, err := recordedRecipes(work, runs[name])
+		if err != nil {
+			return err
+		}
+		if err = checkTextBlocks(recorded); err != nil {
+			return err
+		}
+		if err = checkRecordedRecipes(recorded, pools[name].Baseline.Steps); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func recordedRecipes(work string, run FrozenRecordedRun) (map[string]json.RawMessage, error) {

@@ -4,7 +4,8 @@ from pathlib import Path
 import sys
 import unittest
 
-from frameworks_test_support import VECTORS, release_recipes
+from frameworks_test_support import (VECTORS, combination_cases, combination_steps, release_recipes, step_recipe,
+                                     valid_steps)
 
 
 class StepRecipeParityTest(unittest.TestCase):
@@ -59,23 +60,31 @@ class StepRecipeParityTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.steps.check_step('parse', recipe)
 
-    def test_snapshot_parse_versions_are_bound(self):
-        cases = json.loads(VECTORS.read_text())['step_cases']
-        steps = {}
-        for name, version in (('snapshot', 2), ('parse', 5), ('relate', 4), ('chunk', 1), ('embed', 1)):
-            raw = next(case['recipe'] for case in cases if case['name'] == f'{name}/{version}/valid')
-            steps[name] = json.loads(raw, parse_float=self.numbers.parse_float)
-        self.assertTrue(hasattr(self.steps, 'check_steps'))
-        for snapshot, parser in ((2, 5), (3, 6), (4, 7)):
-            for name, version in (('snapshot', snapshot), ('parse', parser)):
-                raw = next(case['recipe'] for case in cases if case['name'] == f'{name}/{version}/valid')
-                steps[name] = json.loads(raw, parse_float=self.numbers.parse_float)
-            with self.subTest(snapshot=snapshot, parser=parser):
-                self.steps.check_steps(steps)
-        raw = next(case['recipe'] for case in cases if case['name'] == 'parse/6/valid')
-        steps['parse'] = json.loads(raw, parse_float=self.numbers.parse_float)
-        with self.assertRaises(ValueError):
-            self.steps.check_steps(steps)
+    def test_only_the_four_release_combinations_are_accepted(self):
+        cases = combination_cases()
+        self.assertEqual({(case['schema'], case['snapshot'], case['parse'], case['record']) for case in cases if case['valid']},
+                         {(2, 2, 5, 'controls/1'), (2, 3, 6, 'controls/1'), (2, 4, 7, 'controls/1'), (3, 4, 8, 'controls/2')})
+        for case in cases:
+            steps = json.loads(json.dumps(combination_steps(case)), parse_float=self.numbers.parse_float)
+            with self.subTest(case=case['name']):
+                if case['valid']:
+                    self.steps.check_steps(steps, case['schema'])
+                else:
+                    with self.assertRaises(ValueError):
+                        self.steps.check_steps(steps, case['schema'])
+
+    def test_a_parse_recipe_names_the_record_schema_of_its_version(self):
+        for version in (5, 6, 7, 8):
+            recipe = step_recipe('parse', version)
+            self.steps.check_step('parse', recipe)
+            recipe['parameters']['schema'] = 'controls/1' if version == 8 else 'controls/2'
+            with self.subTest(version=version), self.assertRaisesRegex(ValueError, '^invalid frameworks parse recipe$'):
+                self.steps.check_step('parse', recipe)
+
+    def test_a_release_combination_needs_an_integer_schema_version(self):
+        for schema, version in ((2, 2.0), (2, '2'), (2, True), (2, None), (3, 3.0), (3, '3'), (3, [3])):
+            with self.subTest(version=version), self.assertRaisesRegex(ValueError, '^invalid frameworks release combination$'):
+                self.steps.check_steps(valid_steps(schema), version)
 
     def test_go_generated_step_matrix(self):
         cases = json.loads(VECTORS.read_text())['step_cases']

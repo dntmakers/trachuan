@@ -65,7 +65,8 @@ func TestProofFreeze_BindsPreparedParseRecipe(t *testing.T) {
 	frozen := f.freeze(t)
 	var parsed map[string]any
 	require.NoError(t, json.Unmarshal(frozen.Recipes["base"].Baseline.Steps["parse"], &parsed))
-	require.Equal(t, float64(7), parsed["version"])
+	require.Equal(t, float64(8), parsed["version"])
+	require.Equal(t, "controls/2", parsed["parameters"].(map[string]any)["schema"])
 	params := parsed["parameters"].(map[string]any)
 	require.Equal(t, float64(2), params["ocr_gate"])
 	require.Equal(t, float64(1), params["ocr_waivers"])
