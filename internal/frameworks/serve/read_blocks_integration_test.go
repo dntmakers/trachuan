@@ -22,8 +22,13 @@ const (
 
 func setSecondText(t *testing.T, e *Engine, assignment string, args ...any) {
 	t.Helper()
+	setText(t, e, "A-2", assignment, args...)
+}
+
+func setText(t *testing.T, e *Engine, citation, assignment string, args ...any) {
+	t.Helper()
 	tag, err := e.db.Exec(context.Background(), `UPDATE control_text SET `+assignment+` WHERE control_id=(SELECT c.id FROM control c JOIN framework_version v ON v.id=c.version_id
- WHERE v.framework_code='fw-alpha' AND v.version='2' AND c.citation='A-2')`, args...)
+ WHERE v.framework_code='fw-alpha' AND v.version='2' AND c.citation='`+citation+`')`, args...)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, tag.RowsAffected())
 }
@@ -104,27 +109,68 @@ func TestRead_LongLiteralSurvivesTheCallCap(t *testing.T) {
 	ctx := context.Background()
 	full := fakeCaller("*")
 	engine, _ := buildFixture(t, false)
-	literal := strings.TrimSuffix(strings.Repeat("$ invented \\\n    --flag \"x\"\n\n", 2500), "\n\n")
-	blocks, err := json.Marshal([]parse.TextBlock{{Format: "label"}, {Format: "literal", First: 1, Last: 1 + strings.Count(literal, "\n")}})
-	require.NoError(t, err)
-	setSecondText(t, engine, `body=$1,body_blocks=$2::text::jsonb`, "Audit:\n"+literal, string(blocks))
-	item, joined, pages := ReadItem{Handle: markedControl}, "", 0
-	for item != (ReadItem{}) {
-		response, readErr := engine.Read(ctx, ReadRequest{Items: []ReadItem{item}}, full)
-		require.NoError(t, readErr)
-		require.Empty(t, response.Items[0].Error)
+	literals := map[string]string{}
+	for handle, command := range map[string]string{markedControl: "$ invented", otherControl: "# another"} {
+		literal := strings.TrimSuffix(strings.Repeat(command+" \\\n    --flag \"x\"\n\n", 2500), "\n\n")
+		blocks, err := json.Marshal([]parse.TextBlock{{Format: "label"}, {Format: "literal", First: 1, Last: 1 + strings.Count(literal, "\n")}})
+		require.NoError(t, err)
+		_, citation, _ := strings.Cut(handle, "#")
+		setText(t, engine, citation, `body=$1,body_blocks=$2::text::jsonb`, "Audit:\n"+literal, string(blocks))
+		literals[handle] = literal
+	}
+	items := []ReadItem{{Handle: markedControl}, {Handle: otherControl}}
+	joined, last, total := map[string]string{}, map[string]int{}, map[string]int{}
+	labels, finished := map[string]int{}, map[string]bool{}
+	pages, deferred := 0, 0
+	for len(items) > 0 {
+		response, err := engine.Read(ctx, ReadRequest{Items: items}, full)
+		require.NoError(t, err)
+		require.Len(t, response.Items, len(items))
 		pages++
-		for _, unit := range bodyOf(response.Items[0].Units) {
-			require.LessOrEqual(t, serializedSize(unit), retrieval.PartSize)
-			if unit.Part > 0 {
+		require.Less(t, pages, 20)
+		items = nil
+		used := 0
+		for _, item := range response.Items {
+			require.Empty(t, item.Error)
+			require.Equal(t, item.Next == "", item.Complete)
+			require.False(t, finished[item.Handle])
+			finished[item.Handle] = item.Complete
+			if item.NotRead != "" {
+				require.Equal(t, "call_cap", item.NotRead)
+				require.Empty(t, item.Units)
+				deferred++
+			} else {
+				require.NotEmpty(t, item.Units)
+			}
+			if item.Next != "" {
+				items = append(items, ReadItem{Next: item.Next})
+			}
+			for _, unit := range item.Units {
+				used += serializedSize(unit)
+				require.LessOrEqual(t, serializedSize(unit), retrieval.PartSize)
+				if unit.Part == 0 {
+					if unit.Format == "label" {
+						labels[item.Handle]++
+					}
+					continue
+				}
 				require.Equal(t, "literal", unit.Format)
-				joined += unit.Text
+				require.Equal(t, last[item.Handle]+1, unit.Part)
+				if unit.Part > 1 {
+					require.Equal(t, total[item.Handle], unit.Parts)
+				}
+				last[item.Handle], total[item.Handle] = unit.Part, unit.Parts
+				joined[item.Handle] += unit.Text
 			}
 		}
-		item = ReadItem{Next: response.Items[0].Next}
+		require.LessOrEqual(t, used, retrieval.ReadCallCap)
 	}
-	require.Greater(t, pages, 1)
-	require.Equal(t, literal, joined)
+	require.Greater(t, pages, 2)
+	require.Positive(t, deferred)
+	require.Equal(t, map[string]bool{markedControl: true, otherControl: true}, finished)
+	require.Equal(t, map[string]int{markedControl: 1, otherControl: 1}, labels)
+	require.Equal(t, literals, joined)
+	require.Equal(t, total, last)
 }
 
 func TestRead_BadBlockListEndsOnlyItsItem(t *testing.T) {

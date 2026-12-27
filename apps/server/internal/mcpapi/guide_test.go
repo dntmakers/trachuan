@@ -17,7 +17,7 @@ func TestGuide_PastPeriodSendsInForceOnlyFalse(t *testing.T) {
 }
 
 func TestGuide_LiteralSentenceBelongsToFrameworks(t *testing.T) {
-	const sentence = `format:"literal" is the publisher's fixed-pitch text; join all parts before using it.`
+	const sentence = `format:"literal" is the publisher's fixed-pitch text; when it comes in parts, join the text of parts 1 to parts with nothing between them before using it.`
 	for _, frameworks := range []bool{false, true} {
 		h := newHarness(t, func(c *Config) { c.Frameworks = frameworks })
 		guide := resultJSON(t, callTool(t, h, "guide", map[string]any{"country": "vn"}))["guide"].(string)
