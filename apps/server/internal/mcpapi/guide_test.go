@@ -16,6 +16,21 @@ func TestGuide_PastPeriodSendsInForceOnlyFalse(t *testing.T) {
 	}
 }
 
+func TestGuide_LiteralSentenceBelongsToFrameworks(t *testing.T) {
+	const sentence = `format:"literal" is the publisher's fixed-pitch text; join all parts before using it.`
+	for _, frameworks := range []bool{false, true} {
+		h := newHarness(t, func(c *Config) { c.Frameworks = frameworks })
+		guide := resultJSON(t, callTool(t, h, "guide", map[string]any{"country": "vn"}))["guide"].(string)
+		want := 0
+		if frameworks {
+			want = 1
+		}
+		if got := strings.Count(guide, sentence); got != want {
+			t.Errorf("frameworks=%t: literal sentence appears %d times, want %d", frameworks, got, want)
+		}
+	}
+}
+
 func TestSearchSchema_InForceOnlyIsBoolean(t *testing.T) {
 	h := newHarness(t, nil)
 	listed, err := h.session.ListTools(t.Context(), nil)

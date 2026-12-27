@@ -99,7 +99,10 @@ func (navigationEngine) Read(context.Context, serve.ReadRequest, serve.Caller) (
 	return serve.ReadResponse{Metadata: serve.Metadata{Release: "20990101", AccessSetVersion: "invented"}, Items: []serve.ReadItemResult{{Handle: "fw:fw-alpha:2#A", Complete: true, Units: []serve.ReadUnit{{Kind: "head", Head: &serve.ReadHead{
 		Handle: "fw:fw-alpha:2#A", Citation: "A", Kind: "control", Access: "licensed", TextWithheld: true, FrameworkName: "Invented framework",
 		Previous: &serve.Outline{Citation: "0", Kind: "section"}, Following: &serve.Outline{Citation: "B", Kind: "control", Title: "Invented next"},
-	}}}}}}, nil
+	}}, {Kind: "title_original", Text: "Invented title"},
+		{Kind: "body", Text: "Audit:", Format: "label"}, {Kind: "body", Text: "Run it.", Format: "text"},
+		{Kind: "body", Text: "$ a \\\n\n  b", Format: "literal", Part: 1, Parts: 2}, {Kind: "body", Text: "A  B", Format: "table", TextSource: "ocr"},
+		{Kind: "body", Text: "Invented line"}}}}}, nil
 }
 
 func (e navigationEngine) ResolveFrameworks(context.Context, string) (FrameworkLease, error) {
@@ -137,6 +140,16 @@ func TestFrameworkSchemas_NavigationResultsMatchAdvertisedSchema(t *testing.T) {
 			require.Equal(t, "Invented framework", head["framework_name"])
 			require.Equal(t, map[string]any{"citation": "0", "kind": "section"}, head["previous"])
 			require.Equal(t, map[string]any{"citation": "B", "kind": "control", "title": "Invented next"}, head["following"])
+			var formats []any
+			for _, unit := range value["items"].([]any)[0].(map[string]any)["units"].([]any)[1:] {
+				formats = append(formats, unit.(map[string]any)["format"])
+			}
+			require.Equal(t, []any{nil, "label", "text", "literal", "table", nil}, formats)
+			label := value["items"].([]any)[0].(map[string]any)["units"].([]any)[2].(map[string]any)
+			label["format"] = "invented"
+			require.Error(t, resolved.Validate(value))
+			label["format"] = "label"
+			require.NoError(t, resolved.Validate(value))
 			head["unknown"] = "invented"
 		} else {
 			versions := value["versions"].(map[string]any)
