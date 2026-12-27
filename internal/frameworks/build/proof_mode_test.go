@@ -16,9 +16,8 @@ import (
 func TestProofMode_ResumeChecksBuildOutputFirst(t *testing.T) {
 	for _, change := range []string{"missing", "edited"} {
 		t.Run(change, func(t *testing.T) {
-			work := fixture(t)
+			work := completedFixture(t)
 			const rel = "20990101"
-			require.NoError(t, testRun(t.Context(), rel, io.Discard))
 			path := filepath.Join(work, rel, "build", "build.json")
 			if change == "missing" {
 				require.NoError(t, os.Remove(path))

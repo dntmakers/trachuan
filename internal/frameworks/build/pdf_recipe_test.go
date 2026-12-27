@@ -26,7 +26,7 @@ func TestParseRecipe_BindsPDFExtractor(t *testing.T) {
 				previous.Parameters[key] = "26.11.0"
 			}
 			require.NoError(t, seal(tmp, target, previous, nil, stage))
-			require.ErrorContains(t, validate(target, stepRecipe("parse"), nil), "inputs or recipe changed")
+			require.ErrorContains(t, new(runState).validateStep(base, "parse", stepRecipe("parse"), nil), "inputs or recipe changed")
 		})
 	}
 }

@@ -12,6 +12,7 @@ import (
 )
 
 func TestCheckerEvidence_AbandonReconcilesThenRefuses(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}
@@ -77,6 +78,7 @@ func TestCheckerEvidence_AbandonReconcilesThenRefuses(t *testing.T) {
 }
 
 func TestCheckerEvidence_ExcessUsageRemainsErrorOnResume(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}
@@ -137,6 +139,7 @@ func TestCheckerEvidence_ExcessUsageRemainsErrorOnResume(t *testing.T) {
 }
 
 func TestCheckerEvidence_UnpublishedIntentKeepsReservation(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}

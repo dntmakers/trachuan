@@ -148,6 +148,7 @@ func acceptanceJSON(code, version, pdf, reading, check, verdict string, admitted
 }
 
 func TestAcceptance_ParserLessCorrectedReading(t *testing.T) {
+	t.Parallel()
 	f := newCorrectedFixture(t, false)
 	f.checkedCorrection(t)
 	s := f.sealCorrection(t, nil)
@@ -183,6 +184,7 @@ func TestAcceptance_ParserLessCorrectedReading(t *testing.T) {
 }
 
 func TestAcceptance_ParserLessVisionReading(t *testing.T) {
+	t.Parallel()
 	f := newCorrectedFixture(t, false)
 	s := f.sealCorrection(t, nil)
 	want := f.parseStream(t, s)
@@ -205,6 +207,7 @@ func TestAcceptance_ParserLessVisionReading(t *testing.T) {
 }
 
 func TestAcceptance_BlockedPublishesOnlyDecision(t *testing.T) {
+	t.Parallel()
 	f := newCorrectedFixture(t, false)
 	evidence := filepath.Join(f.work, "ocr", "agent-results", strings.Repeat("5", 32), "check.json")
 	original, err := os.ReadFile(evidence)
@@ -226,6 +229,7 @@ func TestAcceptance_BlockedPublishesOnlyDecision(t *testing.T) {
 }
 
 func TestAcceptance_WaiverFileShape(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		waivers func(f *correctedFixture) []byte
@@ -250,6 +254,7 @@ func TestAcceptance_WaiverFileShape(t *testing.T) {
 }
 
 func TestAcceptance_WaiverScopeIsRequestedEdition(t *testing.T) {
+	t.Parallel()
 	f := newCorrectionFixtureKind(t, correctionTexts(1), []int{1}, "article_label")
 	s, err := f.l.beginWriteSequence()
 	if err != nil {
@@ -302,6 +307,7 @@ func visionReading(t *testing.T, f *correctedFixture, digest string) *acceptance
 }
 
 func TestAcceptance_DigestMismatchRefusedBeforePublish(t *testing.T) {
+	t.Parallel()
 	f := newCorrectedFixture(t, false)
 	wrong := strings.Repeat("0", 64)
 	decision := func(digest string) []byte {

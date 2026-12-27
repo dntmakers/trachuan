@@ -14,24 +14,29 @@ func settlementResponse(status string, input, output int) string {
 }
 
 func TestOpenAISettlement_Succeeded(t *testing.T) {
+	t.Parallel()
 	testOpenAISettlement(t, settlementResponse("completed", 10, 5), stateSucceeded, "")
 }
 
 func TestOpenAISettlement_UsesSentPages(t *testing.T) {
+	t.Parallel()
 	response := settlementResponse("completed", 10, 5)
 	response = strings.Replace(response, `\"findings\":[]`, `\"findings\":[{\"page\":1,\"kind\":\"extra_text\",\"ocr\":\"counterfeit\",\"pdf\":\"\",\"note\":\"x\",\"affects_structure\":\"no\"}]`, 1)
 	testOpenAISettlement(t, response, stateFailed, "invalid_result", true)
 }
 
 func TestOpenAISettlement_InvalidResult(t *testing.T) {
+	t.Parallel()
 	testOpenAISettlement(t, settlementResponse("incomplete", 10, 5), stateFailed, "invalid_result")
 }
 
 func TestOpenAISettlement_Overrun(t *testing.T) {
+	t.Parallel()
 	testOpenAISettlement(t, settlementResponse("completed", 272001, 32001), stateOverrun, "invalid_result")
 }
 
 func TestOpenAISettlement_InputBoundBreach(t *testing.T) {
+	t.Parallel()
 	for _, input := range []int{100000, 272001} {
 		t.Run(fmt.Sprintf("priced %d", input), func(t *testing.T) {
 			testOpenAISettlement(t, settlementResponse("completed", input, 5), stateOverrun, "invalid_result")

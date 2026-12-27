@@ -63,6 +63,7 @@ func TestLoadCheckPages_RejectsOversizeBeforeReading(t *testing.T) {
 }
 
 func TestPrepareCheck_SendsAndResumes(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	f := &fakeCheckTransport{}
 	client.http.Transport = f
@@ -101,6 +102,7 @@ func TestPrepareCheck_SendsAndResumes(t *testing.T) {
 }
 
 func TestPrepareCheck_FailureRequiresRetry(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	cap.ClaudeUSD = "10.00"
 	reg.OCRCaps[0] = cap
@@ -143,6 +145,7 @@ func TestPrepareCheck_FailureRequiresRetry(t *testing.T) {
 }
 
 func TestPrepareCheck_ReservationStopsCalls(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	f := &fakeCheckTransport{}
 	client.http.Transport = f
@@ -153,6 +156,7 @@ func TestPrepareCheck_ReservationStopsCalls(t *testing.T) {
 }
 
 func TestPrepareCheck_ExpiredTermsStopCalls(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	*now = time.Date(2027, 2, 28, 23, 59, 59, 0, time.UTC)
 	f := &fakeCheckTransport{}

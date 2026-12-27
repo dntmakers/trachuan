@@ -12,6 +12,7 @@ import (
 )
 
 func TestChecker_DuplicateContentStillReconcilesUsage(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}
@@ -76,6 +77,7 @@ func TestProvider_EnvelopeCaseVariantsDoNotHideUsage(t *testing.T) {
 }
 
 func TestChecker_OverLimitResponseKeepsReservation(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}

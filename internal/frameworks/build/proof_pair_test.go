@@ -25,9 +25,7 @@ func recordedRunFixture(t *testing.T) (string, map[string][]byte, RunOptions) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}
-	work := fixture(t)
-	require.NoError(t, os.WriteFile("sources/frameworks-floors.yaml", []byte("baselines: []\n"), 0o600))
-	require.NoError(t, testRun(t.Context(), "20990101", &bytes.Buffer{}))
+	work := completedFixtureFloors(t, "baselines: []\n")
 	base, err := filepath.EvalSymlinks(filepath.Join(work, "20990101"))
 	require.NoError(t, err)
 	manifests := map[string][]byte{}

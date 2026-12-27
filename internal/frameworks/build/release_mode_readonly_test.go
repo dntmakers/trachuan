@@ -3,7 +3,6 @@ package build
 import (
 	"crypto/sha256"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -52,9 +51,8 @@ func releaseTreeHash(t *testing.T, base string) [32]byte {
 func TestSignableVerifier_DoesNotModifyRelease(t *testing.T) {
 	for _, tc := range []string{"unsealed snapshot", "legacy unsealed step", "legacy changed dump"} {
 		t.Run(tc, func(t *testing.T) {
-			work := fixture(t)
+			work := completedFixture(t)
 			const rel = "20990101"
-			require.NoError(t, testRun(t.Context(), rel, io.Discard))
 			base := filepath.Join(work, rel)
 			switch tc {
 			case "unsealed snapshot":

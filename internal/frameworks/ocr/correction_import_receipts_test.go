@@ -9,6 +9,7 @@ import (
 )
 
 func TestCorrectionImport_MissingReceiptsIdentifyAllBatches(t *testing.T) {
+	t.Parallel()
 	for _, missing := range []bool{false, true} {
 		t.Run(map[bool]string{false: "empty", true: "missing"}[missing], func(t *testing.T) {
 			f := newCorrectionFixture(t, correctionTexts(1), []int{1})

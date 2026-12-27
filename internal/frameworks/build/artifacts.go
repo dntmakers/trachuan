@@ -235,32 +235,6 @@ func outputHashes(dir string) (map[string]string, error) {
 	return outputs, err
 }
 
-func validate(dir string, expected recipe, inputs map[string]*string) error {
-	info, err := os.Lstat(dir)
-	if err != nil || !info.IsDir() {
-		return unsafePathError{fmt.Errorf("invalid step directory")}
-	}
-	data, err := readFile(filepath.Join(dir, "manifest.json"))
-	if err != nil {
-		return err
-	}
-	var m manifest
-	if err = decodeStepManifest(data, &m, expected.Name, nil); err != nil {
-		return fmt.Errorf("inputs or recipe changed: %w", err)
-	}
-	if !sameRecipe(expected, m.Recipe) || !reflect.DeepEqual(inputs, m.Inputs) {
-		return fmt.Errorf("inputs or recipe changed")
-	}
-	outputs, err := outputHashes(dir)
-	if err != nil {
-		return err
-	}
-	if len(outputs) == 0 || !reflect.DeepEqual(outputs, m.Outputs) {
-		return fmt.Errorf("output validation failed")
-	}
-	return nil
-}
-
 func equalJSON(a, b []byte) bool { return exactjson.EqualJSON(a, b) }
 
 func syncDirectory(path string) error {

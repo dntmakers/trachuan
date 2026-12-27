@@ -310,6 +310,6 @@ func TestParserRecipe_AmendmentPinsChangeRecipeAndRejectResume(t *testing.T) {
 		require.NotEqual(t, oldHash, hash)
 		next, err := pdfParseRecipe(reg, identity, table)
 		require.NoError(t, err)
-		require.ErrorContains(t, validate(target, next, inputs), "inputs or recipe changed")
+		require.ErrorContains(t, (&runState{parserTable: table}).validateStep(work, "parse", next, inputs), "inputs or recipe changed")
 	}
 }

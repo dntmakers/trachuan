@@ -10,6 +10,7 @@ import (
 )
 
 func TestVisionProof_DebitUsesVerifiedSnapshot(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	err := prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, prepareVisionImages(t), 2, 0, false, func() time.Time { return *now }, client)
 	if err == nil || !strings.Contains(err.Error(), "checker reservation exceeds cap") {

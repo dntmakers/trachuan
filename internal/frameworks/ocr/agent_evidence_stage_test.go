@@ -8,6 +8,7 @@ import (
 )
 
 func TestAgentEvidenceStage_ClosedAndExclusive(t *testing.T) {
+	t.Parallel()
 	s, work, _, _ := testBundleStore(t)
 	run, h := strings.Repeat("a", 32), strings.Repeat("b", 64)
 	batches, reply := []byte("batches"), []byte("reply")

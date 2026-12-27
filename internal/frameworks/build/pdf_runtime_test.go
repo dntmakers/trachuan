@@ -218,7 +218,7 @@ func TestPDFParseRecipe_RuntimeIdentity(t *testing.T) {
 	stage := newStagedOutputs(tmp)
 	require.NoError(t, writeFile(tmp, "artifact", []byte("invented"), stage))
 	require.NoError(t, seal(tmp, target, previous, nil, stage))
-	require.ErrorContains(t, validate(target, current, nil), "inputs or recipe changed")
+	require.ErrorContains(t, new(runState).validateStep(base, "parse", current, nil), "inputs or recipe changed")
 }
 
 func TestPDFParseRecipe_OnlyEnabledSelectedPDF(t *testing.T) {
@@ -300,13 +300,13 @@ func TestPDFParseRecipe_ChangesWithParserMode(t *testing.T) {
 	stage := newStagedOutputs(temp)
 	require.NoError(t, writeFile(temp, "artifact", []byte("invented"), stage))
 	require.NoError(t, seal(temp, target, a, nil, stage))
-	require.ErrorContains(t, validate(target, b, nil), "inputs or recipe changed")
+	require.ErrorContains(t, (&runState{parserTable: table}).validateStep(base, "parse", b, nil), "inputs or recipe changed")
 	p.BBox = false
 	p.Revision = "2"
 	table["invented-pdf"] = p
 	c, err := pdfParseRecipe(reg, strings.Repeat("a", 64), table)
 	require.NoError(t, err)
-	require.ErrorContains(t, validate(target, c, nil), "inputs or recipe changed")
+	require.ErrorContains(t, (&runState{parserTable: table}).validateStep(base, "parse", c, nil), "inputs or recipe changed")
 }
 
 type runtimeWithoutExtraction struct{}

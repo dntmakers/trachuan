@@ -40,6 +40,7 @@ func testBundleStore(t *testing.T) (*ledgerSequence, string, visionManifest, map
 }
 
 func TestBundleStore_RoundTripAndExclusive(t *testing.T) {
+	t.Parallel()
 	s, _, _, files := testBundleStore(t)
 	key := strings.Repeat("e", 64)
 	if err := s.publishBundle("vision", key, files); err != nil {
@@ -68,6 +69,7 @@ func TestBundleStore_RoundTripAndExclusive(t *testing.T) {
 }
 
 func TestBundleStore_RejectsDamage(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"link", "extra", "missing", "mode", "size", "hash", "page"} {
 		t.Run(name, func(t *testing.T) {
 			s, work, _, files := testBundleStore(t)

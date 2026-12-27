@@ -63,6 +63,7 @@ func TestParseApprovals_Valid(t *testing.T) {
 }
 
 func TestParseApprovals_Malformed(t *testing.T) {
+	t.Parallel()
 	reg := approvalRegistry()
 	good := approvalFor("alpha", "1", approvalPDF, approvalPages)
 	valid := string(approvalYAML(good))

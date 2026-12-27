@@ -13,8 +13,7 @@ import (
 )
 
 func TestReadRelate_ResumePreservesArtifact(t *testing.T) {
-	work := fixture(t)
-	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+	work := completedFixture(t)
 	path := filepath.Join(work, "20990101", "relate", "edges.jsonl")
 	manifestPath := filepath.Join(work, "20990101", "relate", "manifest.json")
 	m := readRows[manifest](t, manifestPath)[0]
@@ -35,8 +34,7 @@ func TestReadRelate_ResumePreservesArtifact(t *testing.T) {
 }
 
 func TestDatabaseInputs_RejectsMismatchedRelateSchema(t *testing.T) {
-	work := fixture(t)
-	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+	work := completedFixture(t)
 	base := filepath.Join(work, "20990101")
 	_, err := readTestDatabaseInputs(base, parse.Default())
 	require.NoError(t, err)

@@ -13,6 +13,7 @@ import (
 )
 
 func TestCheckerRetry_StoredFailureRequiresRetryFlag(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}
