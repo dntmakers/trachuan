@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const schemaTwoFactsSQL = `SELECT r.relname||' column '||a.attname||' '||pg_catalog.format_type(a.atttypid,a.atttypmod)
+const schemaFactsSQL = `SELECT r.relname||' column '||a.attname||' '||pg_catalog.format_type(a.atttypid,a.atttypmod)
  ||CASE WHEN a.attcollation=t.typcollation THEN '' ELSE ' COLLATE '||a.attcollation::regcollation END||' '||a.attnotnull
  FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class r ON r.oid=a.attrelid JOIN pg_catalog.pg_type t ON t.oid='text'::regtype
  WHERE r.relnamespace='public'::regnamespace AND r.relname IN ('source_file','mapping_evidence')
@@ -18,9 +18,7 @@ const schemaTwoFactsSQL = `SELECT r.relname||' column '||a.attname||' '||pg_cata
  UNION ALL SELECT r.relname||' constraint '||c.conname||' '||pg_catalog.pg_get_constraintdef(c.oid)||' '||c.convalidated
  FROM pg_catalog.pg_constraint c JOIN pg_catalog.pg_class r ON r.oid=c.conrelid
  WHERE r.relnamespace='public'::regnamespace AND c.contype='c'
- AND c.conname IN ('source_file_text_source_check','mapping_evidence_text_source_check','release_schema_version_check')`
-
-const schemaThreeFactsSQL = `
+ AND c.conname IN ('source_file_text_source_check','mapping_evidence_text_source_check','release_schema_version_check')
  UNION ALL SELECT r.relname||' column '||a.attname||' '||pg_catalog.format_type(a.atttypid,a.atttypmod)||' '||a.attnotnull
  FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class r ON r.oid=a.attrelid
  WHERE r.relnamespace='public'::regnamespace AND r.relname='control_text' AND a.attname='body_blocks' AND a.attnum>0 AND NOT a.attisdropped
@@ -34,8 +32,7 @@ func openingProjectionRules() map[string]statementRule {
  snapshot_recipe,parse_recipe,relate_recipe,chunk_recipe,embed_recipe,
  dense_recipe,lexical_recipe,retrieval_recipe FROM public.release r`},
 		{"catalog", `SELECT atttypmod FROM pg_attribute WHERE attrelid=$1::regclass AND attname='embedding' AND NOT attisdropped`},
-		{"catalog", schemaTwoFactsSQL},
-		{"catalog", schemaTwoFactsSQL + schemaThreeFactsSQL},
+		{"catalog", schemaFactsSQL},
 		{"public", `SELECT v.id,v.framework_code,v.version,f.name,f.publisher,v.access,f.aliases,v.ordinal,
  coalesce('fw:'||s.framework_code||':'||s.version,''),coalesce('fw:'||a.framework_code||':'||a.version,''),
  CASE WHEN isfinite(v.released) THEN to_char(v.released,'YYYY-MM-DD') ELSE v.released::text END
@@ -90,7 +87,7 @@ func (r *statementRecorder) Query(_ context.Context, sql string, _ ...any) (pgx.
 	return nil, errors.New("recorded")
 }
 
-func TestOpeningProjectionRules_HoldTheFactsOfEachSchema(t *testing.T) {
+func TestOpeningProjectionRules_HoldOneFactsQueryForEverySchema(t *testing.T) {
 	seen := map[string]bool{}
 	for _, version := range schema.SupportedSchemaVersions() {
 		recorder := &statementRecorder{}
@@ -99,5 +96,5 @@ func TestOpeningProjectionRules_HoldTheFactsOfEachSchema(t *testing.T) {
 		require.Equal(t, "catalog", openingProjectionRules()[statement].kind, "schema %d", version)
 		seen[statement] = true
 	}
-	require.Len(t, seen, 2)
+	require.Len(t, seen, 1)
 }

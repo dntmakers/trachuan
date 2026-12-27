@@ -253,15 +253,16 @@ func relabelFrameworksRelease(label int) string {
 func TestFrameworksRestore_MislabeledSchemaNeverActivates(t *testing.T) {
 	for _, tc := range []struct {
 		name, change, wantPrefix string
-		wantLabel                int
+		schema, wantLabel        int
 	}{
-		{"schema 2 tables labeled 1", relabelFrameworksRelease(1), "frameworks release-check release identity or schema: ", 1},
-		{"schema 2 missing evidence provenance", `ALTER TABLE mapping_evidence DROP COLUMN text_source`, "frameworks release-check open engine: ", 2},
+		{"schema 2 tables labeled 1", relabelFrameworksRelease(1), "frameworks release-check release identity or schema: ", 2, 1},
+		{"schema 2 missing evidence provenance", `ALTER TABLE mapping_evidence DROP COLUMN text_source`, "frameworks release-check open engine: ", 2, 2},
+		{"schema 3 tables labeled 2", relabelFrameworksRelease(2), "frameworks release-check open engine: ", 3, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
 			rel := testpg.Release(t)
-			source, _, _ := frameworkSmokeFixtureVersion(t, 2, "ocr_agent_corrected")
+			source, _, _ := frameworkSmokeFixtureVersion(t, tc.schema, "ocr_agent_corrected")
 			if _, err := source.Exec(ctx, `CREATE EXTENSION IF NOT EXISTS ltree; UPDATE release SET rel='`+rel+`'; `+tc.change); err != nil {
 				t.Fatal(err)
 			}

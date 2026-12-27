@@ -15,6 +15,7 @@ type frameworkAdapter struct {
 	steps     []string
 	edges     []serve.MappingEdge
 	readUnits []serve.ReadUnit
+	readItems []serve.ReadItemResult
 }
 
 func (f *frameworkAdapter) ResolveFrameworks(_ context.Context, rel string) (FrameworkLease, error) {
@@ -37,6 +38,9 @@ func (f *frameworkAdapter) Search(_ context.Context, r serve.Request, c serve.Ca
 }
 
 func (f *frameworkAdapter) Read(_ context.Context, r serve.ReadRequest, c serve.Caller) (serve.ReadResponse, error) {
+	if f.readItems != nil {
+		return serve.ReadResponse{Metadata: f.metadata(r, c), Items: f.readItems}, nil
+	}
 	return serve.ReadResponse{Metadata: f.metadata(r, c), Items: []serve.ReadItemResult{{Complete: true, Units: f.readUnits}}}, nil
 }
 

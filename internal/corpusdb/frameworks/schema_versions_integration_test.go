@@ -297,6 +297,29 @@ func TestCheckSchema_SeparatesSchemaTwoAndThree(t *testing.T) {
 			t.Fatalf("schema %d rerun: %v", applied, err)
 		}
 	}
+	for name, tc := range map[string]struct {
+		applied int
+		sql     string
+	}{
+		"schema 3 tables labeled 2": {3, `ALTER TABLE release DROP CONSTRAINT release_schema_version_check;
+ ALTER TABLE release ADD CONSTRAINT release_schema_version_check CHECK (schema_version = 2)`},
+		"schema 2 with the block column": {2, `ALTER TABLE control_text ADD COLUMN body_blocks jsonb`},
+		"schema 2 with the block check":  {2, `ALTER TABLE control_text ADD COLUMN body_blocks jsonb CONSTRAINT control_text_body_blocks_check CHECK (jsonb_typeof(body_blocks) = 'array')`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			conn := schemaDBVersion(t, tc.applied)
+			if _, err := conn.Exec(ctx, tc.sql); err != nil {
+				t.Fatal(err)
+			}
+			if err := CheckSchema(ctx, conn, 2); !errors.Is(err, ErrSchemaMismatch) {
+				t.Fatalf("mislabeled DDL accepted as schema 2: %v", err)
+			}
+			var pgErr *pgconn.PgError
+			if err := ApplyVersion(ctx, conn, 2, 1024); !errors.As(err, &pgErr) || pgErr.Code != "42P07" {
+				t.Fatalf("schema 2 applied over mislabeled DDL: %v", err)
+			}
+		})
+	}
 	for name, sql := range map[string]string{
 		"missing column":    `ALTER TABLE control_text DROP COLUMN body_blocks`,
 		"required column":   `ALTER TABLE control_text ALTER COLUMN body_blocks SET NOT NULL`,

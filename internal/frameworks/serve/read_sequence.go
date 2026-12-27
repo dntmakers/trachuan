@@ -13,7 +13,7 @@ const (
 	readTextFrom    = ` FROM control_text t JOIN control c ON c.id=t.control_id
  WHERE c.version_id=ANY($1::bigint[]) AND c.id=$2`
 	readTextSQL       = readTextColumns + readTextFrom
-	readMarkedTextSQL = readTextColumns + `,t.body_blocks::text` + readTextFrom
+	readMarkedTextSQL = readTextColumns + `,CASE WHEN octet_length(t.body_blocks::text)>$3 THEN '' ELSE t.body_blocks::text END` + readTextFrom
 )
 
 func (e *Engine) readSequence(ctx context.Context, tx pgx.Tx, cursor continuation, p projection) ([]ReadUnit, string, error) {
@@ -40,16 +40,17 @@ func (e *Engine) readSequence(ctx context.Context, tx pgx.Tx, cursor continuatio
 		if p.allowed[v.id] {
 			var title, body string
 			var notes, tables []string
-			var source, blocks *string
-			sql, dest := readTextSQL, []any{&title, &body, &notes, &tables, &source}
+			var source *string
+			var blocks []byte
+			sql, args, dest := readTextSQL, []any{p.readable, target.id}, []any{&title, &body, &notes, &tables, &source}
 			if e.bodyBlocks {
-				sql, dest = readMarkedTextSQL, append(dest, &blocks)
+				sql, args, dest = readMarkedTextSQL, append(args, parse.MaxTextBlockBytes), append(dest, &blocks)
 			}
-			if tx.QueryRow(ctx, sql, p.readable, target.id).Scan(dest...) != nil {
+			if tx.QueryRow(ctx, sql, args...).Scan(dest...) != nil {
 				return nil, "", ErrUnavailable
 			}
 			if blocks != nil {
-				if _, blocksErr := parse.DecodeTextBlocks([]byte(*blocks), body); blocksErr != nil {
+				if _, blocksErr := parse.DecodeTextBlocks(blocks, body); blocksErr != nil {
 					return units, textUnavailable, nil
 				}
 			}

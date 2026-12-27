@@ -77,6 +77,27 @@ class FrameworksActivationTest(FrameworksCase, unittest.TestCase):
         self.assertEqual(self.db.dropped, [])
         self.assertEqual(self.db.pointer_value, self.name)
 
+    def test_rollback_from_active_schema_three_to_retained_schema_two(self):
+        retained, oid = self.active_name, 100
+        self.baseline(oid)
+        self.write_record(active=self.active_entry(oid))
+        self.m['schema_version'] = 3
+        self.write_manifest()
+        self.db.describe.return_value = dict(self.description(self.m), schema_versions=[2, 3])
+        self.assertTrue(self.run_phase())
+        self.assertEqual((self.result()['message'], self.db.pointer_value), ('frameworks release activated', self.name))
+        self.assertEqual(self.db.swaps[-1]['retired'], retained)
+        self.retarget(retained[len(self.prefix):], sequence=self.m['sequence'] + 1)
+        self.m['schema_version'] = 2
+        self.write_manifest()
+        self.db.log.clear()
+        self.assertTrue(self.again())
+        self.assertEqual((self.result()['status'], self.result()['message']), ('ok', 'frameworks release activated'))
+        self.assertEqual(self.db.log, ['validate', 'smoke'])
+        self.assertEqual(self.db.rows[-1]['mode'], 'retained')
+        self.assertEqual(self.db.rows[-1]['manifest']['schema_version'], 2)
+        self.assertEqual(self.db.pointer_value, retained)
+
 
 if __name__ == '__main__':
     unittest.main()
