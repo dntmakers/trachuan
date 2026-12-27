@@ -176,6 +176,9 @@ func (g cisGeometry) validate(m *cisMain, f *cisText, s *cisSummary, r *cisRegio
 		if err := f.validateFieldPin(); err != nil {
 			return err
 		}
+		if err := f.labelLines.validate(); err != nil {
+			return err
+		}
 		if err := f.validateSubheads(); err != nil {
 			return err
 		}

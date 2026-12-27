@@ -60,6 +60,7 @@ func cisGCPFoundation501() cisProfile {
 			}},
 		},
 		text: cisText{
+			labelLines:  cisLabelLines{10.379999999999995, 9.899999999999977, "80500a7b475de0a042817afb3ba2b03b0e992cc64b7af48a8bb59074c0bcf786"},
 			proseHeight: cisBand{10.034999999999968, 14.652000000000044},
 			codeHeight:  cisBand{9.188999999999965, 9.189000000000078},
 			baseline:    2.7000000000000455,

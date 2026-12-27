@@ -22,7 +22,7 @@ function readOnce(set: Locator) {
       connected: element.isConnected,
       element: `${element.tagName.toLowerCase()}${classes} "${element.textContent!.trim().replace(/\s+/g, ' ').slice(0, 40)}"`,
       tag: element.tagName,
-      chip: element.matches('.chip'),
+      chip: element.matches('.chip, .reader-relation-chip'),
       ghost: element.matches('.ghost-button'),
       inResultCard: element.closest('.result-card') !== null,
       width: box.width,
@@ -39,6 +39,10 @@ function readOnce(set: Locator) {
       textLines: tops.size,
     }
   }))
+}
+
+export function leastRadius({ chip, height, textLines }: { chip: boolean, height: number, textLines: number }) {
+  return (chip && textLines > 1 ? Math.min(height, 44) : height) / 2
 }
 
 export async function measure(set: Locator) {

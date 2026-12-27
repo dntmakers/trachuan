@@ -17,6 +17,7 @@ type cisTableBand struct {
 type cisText struct {
 	subheads                          []cisFieldSubhead
 	fieldSHA                          string
+	labelLines                        cisLabelLines
 	azure, compute, database, storage bool
 	azureBands                        cisAzureBands
 	aws, oci, aiml                    bool

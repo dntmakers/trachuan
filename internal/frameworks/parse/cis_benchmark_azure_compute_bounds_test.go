@@ -333,3 +333,7 @@ func cisTestAzureHeaderAndWrapGaps(t *testing.T, p cisProfile, headerGap, titleG
 		}
 	}
 }
+
+func TestCISBenchmark_AzureComputeLabelLines(t *testing.T) {
+	cisTestLabelLines(t, cisAzureCompute201(), cisLabelLines{10.379999999999995, 9.900000000000006, "e051d644a72fe5982c6f80c94e70d7bfcb653ca748ffa768884dafb8498bd587"})
+}

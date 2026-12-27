@@ -194,6 +194,7 @@ func cisAWSDatabaseFixture(omit map[string][]string) cisAWSDatabaseSample {
 		in.Layout = append(in.Layout, strings.Join(p.lines, "\n"))
 	}
 	profile.gridSHA = cisTestGridHash(grid...)
+	profile.text.labelLines = cisLabelLines{}
 	return cisAWSDatabaseSample{in, profile}
 }
 

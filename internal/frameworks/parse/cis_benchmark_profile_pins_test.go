@@ -1,6 +1,9 @@
 package parse
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestCISBenchmark_ProfilePins(t *testing.T) {
 	allowed := map[string]cisPins{
@@ -13,12 +16,14 @@ func TestCISBenchmark_ProfilePins(t *testing.T) {
 		"header bands":   func(p *cisProfile) { p.summary.yesHeader, p.summary.noHeader = cisBand{379, 400}, cisBand{425, 450} },
 		"history limit":  func(p *cisProfile) { p.regions.historyLimit = 5 },
 		"field subhead":  func(p *cisProfile) { p.text.subheads = []cisFieldSubhead{{field: 1}} },
+		"label lines":    func(p *cisProfile) { p.text.labelLines.sha = cisTestLabelHash([5]uint32{0, 1, 9, 8, 6}) },
 	}
 	want := map[string]cisPins{
 		"field presence": {fieldPresence: true},
 		"header bands":   {headerBands: true},
 		"history limit":  {historyLimit: true},
 		"field subhead":  {fieldSubhead: true},
+		"label lines":    {labelLines: true},
 	}
 	constants := map[string]func(*cisProfile){
 		"none":            func(*cisProfile) {},
@@ -34,13 +39,15 @@ func TestCISBenchmark_ProfilePins(t *testing.T) {
 		t.Fatalf("known bindings: %d", len(specs))
 	}
 	for i, spec := range specs {
-		if got := spec.profile().pins(); got != allowed[spec.id] {
+		other := allowed[spec.id]
+		other.labelLines = true
+		if got := spec.profile().pins(); got != other {
 			t.Errorf("%s sets pins %+v", spec.id, got)
 		}
 		if !cisBenchmarkProfileMatches(spec.sha, spec.profile()) {
 			t.Errorf("%s rejected its own profile", spec.id)
 		}
-		if other := specs[(i+1)%len(specs)].sha; cisBenchmarkProfileMatches(cisFixtureDigest, spec.profile()) || cisBenchmarkProfileMatches(other, spec.profile()) {
+		if next := specs[(i+1)%len(specs)].sha; cisBenchmarkProfileMatches(cisFixtureDigest, spec.profile()) || cisBenchmarkProfileMatches(next, spec.profile()) {
 			t.Errorf("%s profile accepted under another digest", spec.id)
 		}
 	}
@@ -80,5 +87,37 @@ func TestCISBenchmark_ProfilePins(t *testing.T) {
 	_, plain := cisFixtureDocument()
 	if !cisBenchmarkProfileMatches(cisFixtureDigest, plain) {
 		t.Error("rejected a profile without pins")
+	}
+}
+
+func TestCISBenchmark_EveryLabelLinePin(t *testing.T) {
+	specs := cisKnownBenchmarks()
+	for i, spec := range specs {
+		t.Run(spec.id, func(t *testing.T) {
+			next := specs[(i+1)%len(specs)].profile().text.labelLines.sha
+			for name, change := range map[string]func(*cisLabelLines){
+				"removed":           func(l *cisLabelLines) { l.sha = "" },
+				"changed":           func(l *cisLabelLines) { l.sha = cisTestLabelHash([5]uint32{0, 1, 9, 8, 6}) },
+				"of another":        func(l *cisLabelLines) { l.sha = next },
+				"floors removed":    func(l *cisLabelLines) { l.before, l.after = 0, 0 },
+				"before one lower":  func(l *cisLabelLines) { l.before = math.Nextafter(l.before, 0) },
+				"before one higher": func(l *cisLabelLines) { l.before = math.Nextafter(l.before, math.Inf(1)) },
+				"after one lower":   func(l *cisLabelLines) { l.after = math.Nextafter(l.after, 0) },
+				"after one higher":  func(l *cisLabelLines) { l.after = math.Nextafter(l.after, math.Inf(1)) },
+			} {
+				p := spec.profile()
+				if !cisPinnedDigest(p.text.labelLines.sha) {
+					t.Fatal("binding without a label-line pin")
+				}
+				change(&p.text.labelLines)
+				entry := cisBenchmarkPDF(spec.code, spec.version, spec.revision, spec.sha, p)
+				if cisBenchmarkProfileMatches(spec.sha, p) || cisBenchmarkProfileMatches(cisFixtureDigest, p) && p.text.labelLines.sha != "" || entry.Validate() == nil {
+					t.Errorf("accepted a profile with its label lines %s", name)
+				}
+				if nodes, err := cisBenchmarkPages(PDFInputs{}, spec.sha, p); err == nil || nodes != nil || err.Error() != "source fingerprint mismatch" {
+					t.Errorf("parsed a profile with its label lines %s: %v", name, err)
+				}
+			}
+		})
 	}
 }

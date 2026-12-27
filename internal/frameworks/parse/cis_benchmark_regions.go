@@ -146,6 +146,9 @@ func cisBenchmarkPagesResolved(in PDFInputs, sourceSHA string, p cisProfile) ([]
 	if p.text.fieldSHA != "" && !cisFieldInventory(headings, p.text.fieldSHA) {
 		return nil, fmt.Errorf("invalid benchmark field inventory")
 	}
+	if !p.text.labelLines.inventory(headings, p.main) {
+		return nil, fmt.Errorf("invalid benchmark label inventory")
+	}
 	return nodes, nil
 }
 

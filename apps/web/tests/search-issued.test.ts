@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { createApi } from '../app/api/client'
 import Search from '../app/pages/vn/search.vue'
+import { mountPage } from './mount-page'
 
 const json = (value: unknown) => new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json' } })
 afterEach(() => vi.unstubAllGlobals())
@@ -32,7 +33,7 @@ it.each(['en', 'vi'])('submits issue bounds and validates ranges in %s', async (
   vi.stubGlobal('useRouter', () => ({ replace }))
   vi.stubGlobal('useApi', () => createApi({ origin: 'http://localhost', session, fetch: fetcher }))
   setActivePinia(createPinia())
-  const wrapper = mount(Search, { global: { stubs: { NuxtLayout: { template: '<div><slot name="header" /><slot /></div>' }, SearchNodePicker: true, SearchResults: true } } })
+  const wrapper = await mountPage(Search, { global: { stubs: { NuxtLayout: { template: '<div><slot name="header" /><slot /></div>' }, SearchNodePicker: true, SearchResults: true } } })
   await flushPromises()
   const fromLabel = language === 'en' ? 'Issued from' : 'Ban hành từ ngày'
   const toLabel = language === 'en' ? 'Issued to' : 'Ban hành đến ngày'

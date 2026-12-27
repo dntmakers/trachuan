@@ -63,6 +63,7 @@ func cisAWSCompute201() cisProfile {
 			}},
 		},
 		text: cisText{
+			labelLines:  cisLabelLines{10.379999999999995, 9.779999999999973, "a9b543b87245abf2497201e997835ba3bc900e9052925ed3fc0b25d00d724a75"},
 			fieldSHA:    "647a286e58eddcf753291040267b14e3de401ac1bb0cca1991179c0f94f1e1e4",
 			proseHeight: cisBand{10.034999999999968, 14.652000000000044},
 			codeHeight:  cisBand{9.188999999999965, 9.189000000000078},

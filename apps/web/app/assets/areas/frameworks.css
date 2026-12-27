@@ -8,15 +8,36 @@
 .fw-content > .fw-source { margin-block: 18px; line-height: 1.8; }
 .fw-withheld { display: flex; align-items: flex-start; gap: 10px; margin: 24px 0; padding: 16px; color: var(--color-ink); }
 .fw-withheld svg { margin-top: 3px; }
-.fw-ancestor + .fw-ancestor { margin-left: 12px; }
+.fw-link { display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; max-width: 100%; min-height: 44px; }
+.fw-identifier { display: block; margin-bottom: 4px; font-size: 15px; line-height: 1.6; }
+.fw-path { display: flex; flex-wrap: wrap; align-items: center; margin-left: -8px; color: var(--color-muted); }
+.fw-path .fw-link { padding-inline: 8px; }
+.fw-continue { padding-block: 16px 32px; }
+.fw-continue > .notice { margin: 0 0 12px; }
+.fw-more { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.fw-more .search-loading { margin: 0; }
+.fw-corpus { display: flex; flex: 1 0 100%; flex-wrap: wrap; column-gap: 20px; }
+.fw-corpus a { display: inline-flex; align-items: center; min-height: 44px; }
+.fw-corpus a[aria-current="page"] { color: var(--color-ink); font-weight: 700; }
+@media (width < 768px) {
+  .fw-corpus--page { display: none; }
+  .search-box:has(> .fw-corpus) { flex-wrap: wrap; }
+}
+@media (width >= 768px) {
+  .fw-corpus--band { display: none; }
+  .fw-corpus--page { margin-bottom: 12px; }
+  .site-main:has(> .fw-corpus) { padding-top: 16px; }
+}
 .fw-row { padding: 16px 0; border-bottom: 1px solid var(--color-line); overflow-wrap: anywhere; }
 .fw-row p { margin: 4px 0 0; }
 .fw-title { font-weight: 700; }
 .fw-section-title { margin: 28px 0 8px; font-size: var(--type-heading); }
-.fw-page { gap: 0; }
+.fw-page { gap: 0; padding-block: 0; }
 .fw-list-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
 .fw-list-header h1 { margin: 0; }
 .fw-summary { margin: 20px 0 8px; }
 .fw-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 24px 0; }
-.fw-form label { min-width: 0; }
-.fw-form input, .fw-form select { max-width: 100%; }
+.fw-form label { display: grid; flex: 0 1 280px; gap: 6px; min-width: 0; }
+.fw-form .fw-query { flex: 1 1 300px; }
+.fw-form input, .fw-form select { width: 100%; min-width: 0; height: 46px; }
+@media (width < 768px) { .fw-form label, .fw-form .fw-query { flex: 1 0 100%; } }

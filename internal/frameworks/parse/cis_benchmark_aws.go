@@ -60,6 +60,7 @@ func cisAWSFoundations710() cisProfile {
 			}},
 		},
 		text: cisText{
+			labelLines:  cisLabelLines{10.379999999999995, 9.899999999999977, "959e325e55b5b6f5d91853b723714eedc8a2fed26a377f57c4d9756de26f7dd0"},
 			aws:         true,
 			proseHeight: cisBand{10.034999999999968, 14.652000000000044},
 			codeHeight:  cisBand{9.188999999999965, 9.189000000000078},

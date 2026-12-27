@@ -49,7 +49,7 @@ func cisKnownBenchmarks() [11]cisBenchmarkSpec {
 }
 
 type cisPins struct {
-	fieldPresence, headerBands, historyLimit, fieldSubhead bool
+	fieldPresence, headerBands, historyLimit, fieldSubhead, labelLines bool
 }
 
 func (p cisProfile) pins() cisPins {
@@ -58,6 +58,7 @@ func (p cisProfile) pins() cisPins {
 		headerBands:   p.summary.headerPinned(),
 		historyLimit:  p.regions.historyLimit != 0,
 		fieldSubhead:  len(p.text.subheads) != 0,
+		labelLines:    p.text.labelLines.sha != "",
 	}
 }
 

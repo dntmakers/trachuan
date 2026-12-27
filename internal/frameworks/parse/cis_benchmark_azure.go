@@ -87,6 +87,7 @@ func cisAzureFoundations700() cisProfile {
 			}},
 		},
 		text: cisText{
+			labelLines:  cisLabelLines{10.5, 9.900000000000006, "d0fc9957bf75de69a9d3dbc590abc556b9b2117e2812cfbd864cee486ff93f51"},
 			proseHeight: cisBand{13.379999999999939, 13.38000000000011},
 			codeHeight:  cisBand{9.188999999999965, 9.189000000000078},
 			baseline:    2.6999999999999886,
