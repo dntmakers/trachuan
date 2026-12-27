@@ -81,6 +81,9 @@ func validPoolRow(row PoolRow) bool {
 			return false
 		}
 	}
+	if !validPoolRecipes(row.Snapshot) {
+		return false
+	}
 	seen := map[VersionKey]bool{}
 	for _, k := range row.Membership {
 		if k.Code == "" || k.Version == "" || seen[k] {

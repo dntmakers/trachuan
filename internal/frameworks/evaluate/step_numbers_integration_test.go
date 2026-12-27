@@ -37,8 +37,7 @@ func TestRestored_ExactStepNumbers(t *testing.T) {
 func TestEvaluateRecipeReader(t *testing.T) {
 	conn, req := evaluationFixture(t)
 	testfixture.CheckRecipeReader(t, false, func(t *testing.T, set testfixture.RecipeSet, name string, v int) error {
-		_, err := conn.Exec(t.Context(), testfixture.UpdateRecipes, set.Columns()...)
-		require.NoError(t, err)
+		testfixture.StoreRecipes(t, conn, set, name, v)
 		for step := range req.StepRecipes {
 			req.StepRecipes[step] = set[step]
 			req.RecipeHashes[step] = build.RecipeSHA256(set[step])

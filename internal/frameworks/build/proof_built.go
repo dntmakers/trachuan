@@ -57,6 +57,9 @@ func readProofBuiltRun(ctx context.Context, base, rel string, options RunOptions
 	if err != nil {
 		return ProofBuiltRun{}, err
 	}
+	if _, err = recordedPair(manifests["build"], StoredPair); err != nil {
+		return ProofBuiltRun{}, err
+	}
 	if options.ParserTable, err = options.proofParserTable(); err != nil {
 		return ProofBuiltRun{}, err
 	}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -23,6 +24,38 @@ func (r RecipeSet) Columns() []any {
 
 const UpdateRecipes = rowfixture.UpdateRecipes
 
+func StoreRecipes(t *testing.T, db rowfixture.Database, set RecipeSet, step string, version int) {
+	t.Helper()
+	if err := rowfixture.UseSchema(t.Context(), db, combination(t, step, version).Schema); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(t.Context(), UpdateRecipes, set.Columns()...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func combination(t *testing.T, step string, version int) steprecipe.Combination {
+	t.Helper()
+	for _, c := range steprecipe.Combinations() {
+		switch {
+		case step == "snapshot" && c.Snapshot == version, step == "parse" && c.Parse == version:
+			return c
+		case step != "snapshot" && step != "parse" && c.Parse == steprecipe.ParseVersion:
+			return c
+		}
+	}
+	t.Fatalf("no combination holds %s %d", step, version)
+	return steprecipe.Combination{}
+}
+
+func versionsOf(version func(steprecipe.Combination) int) []int {
+	var versions []int
+	for _, c := range steprecipe.Combinations() {
+		versions = append(versions, version(c))
+	}
+	return slices.Compact(versions)
+}
+
 func encodeRecipe(t *testing.T, v any) json.RawMessage {
 	t.Helper()
 	raw, err := json.Marshal(v)
@@ -35,24 +68,21 @@ func encodeRecipe(t *testing.T, v any) json.RawMessage {
 func RecipeFixture(t *testing.T, step string, version int) RecipeSet {
 	t.Helper()
 	s, p := Recipes(parse.Default())
-	pv := p.Version
+	c := combination(t, step, version)
 	rv := 4
 	ranking := 2
 	switch step {
-	case "snapshot":
-		pv = version + 3
-	case "parse":
-		pv = version
 	case "relate":
 		rv = version
 	case "retrieval":
 		ranking = version
 	}
-	s.Version = pv - 3
+	s.Version = c.Snapshot
 	params := p.Parameters.Map()
-	if pv > 5 {
-		s.Parameters["ocr_selection"] = pv - 5
-		params["ocr_gate"], params["ocr_waivers"] = pv-5, 1
+	params["schema"] = c.Record
+	if selection := steprecipe.OCRSelection(c.Snapshot); selection != 0 {
+		s.Parameters["ocr_selection"] = selection
+		params["ocr_gate"], params["ocr_waivers"] = steprecipe.OCRGate(c.Parse), 1
 		binding := p.Parameters.Parsers[0].Map()
 		binding["ocr_pages"] = false
 		params["parsers"] = []any{binding}
@@ -64,7 +94,7 @@ func RecipeFixture(t *testing.T, step string, version int) RecipeSet {
 		r["families"] = [][2]string{{"fw-alpha", "fw-alpha"}}
 		a["entitled_threshold"] = 0.75
 	}
-	return RecipeSet{"snapshot": encodeRecipe(t, s), "parse": encodeRecipe(t, steprecipe.Step{Name: "parse", Version: pv, Parameters: params}), "relate": encodeRecipe(t, steprecipe.Relate(rv)), "chunk": encodeRecipe(t, steprecipe.Chunk()), "embed": encodeRecipe(t, steprecipe.Embed()), "dense": encodeRecipe(t, steprecipe.Dense()), "lexical": encodeRecipe(t, lexical.Recipe1()), "retrieval": encodeRecipe(t, r)}
+	return RecipeSet{"snapshot": encodeRecipe(t, s), "parse": encodeRecipe(t, steprecipe.Step{Name: "parse", Version: c.Parse, Parameters: params}), "relate": encodeRecipe(t, steprecipe.Relate(rv)), "chunk": encodeRecipe(t, steprecipe.Chunk()), "embed": encodeRecipe(t, steprecipe.Embed()), "dense": encodeRecipe(t, steprecipe.Dense()), "lexical": encodeRecipe(t, lexical.Recipe1()), "retrieval": encodeRecipe(t, r)}
 }
 
 type recipeSpec struct {
@@ -75,10 +105,12 @@ type recipeSpec struct {
 }
 
 func recipeSpecs() []recipeSpec {
+	snapshots := versionsOf(func(c steprecipe.Combination) int { return c.Snapshot })
+	parses := versionsOf(func(c steprecipe.Combination) int { return c.Parse })
 	return []recipeSpec{
-		{"snapshot", []int{2, 3, 4}, "parameters.public_floors", "changed"},
-		{"parse", []int{5, 6, 7}, "parameters.schema", "changed"},
-		{"parse", []int{5, 6, 7}, "parameters.parsers.revision", "changed"},
+		{"snapshot", snapshots, "parameters.public_floors", "changed"},
+		{"parse", parses, "parameters.schema", "changed"},
+		{"parse", parses, "parameters.parsers.revision", "changed"},
 		{"relate", []int{4, 5, 6}, "parameters.business_key_forms.citation_max_bytes", json.Number("64.00000000000000001")},
 		{"chunk", []int{1}, "parameters.limit", json.Number("512.00000000000000001")},
 		{"embed", []int{1}, "parameters.embedding_recipe_hash", strings.Repeat("f", 64)},

@@ -27,7 +27,7 @@ func TestFrameworksSchema_PrintsOnlyVersionedSQL(t *testing.T) {
 	if err := run(context.Background(), []string{"frameworks-schema", "--version", "1"}, &out, &out); !errors.Is(err, frameworks.ErrUnsupportedSchemaVersion) || out.Len() != 0 {
 		t.Fatalf("schema 1 error = %v, output = %q", err, out.String())
 	}
-	for _, args := range [][]string{{}, {"--version", "0"}, {"--version", "1"}, {"--version", "3"}, {"--version", "x"}, {"--version", "2", "extra"}} {
+	for _, args := range [][]string{{}, {"--version", "0"}, {"--version", "1"}, {"--version", "4"}, {"--version", "x"}, {"--version", "2", "extra"}} {
 		out.Reset()
 		if err := run(context.Background(), append([]string{"frameworks-schema"}, args...), &out, &out); err == nil || out.Len() != 0 {
 			t.Fatalf("accepted args %v", args)

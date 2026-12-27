@@ -24,7 +24,7 @@ func StepVersions(name string) []int {
 	case "snapshot":
 		return []int{2, 3, 4}
 	case "parse":
-		return []int{ParseVersion, 6, 7}
+		return []int{ParseVersion, 6, 7, 8}
 	case "relate":
 		return []int{4, 5, 6}
 	case "chunk", "embed":

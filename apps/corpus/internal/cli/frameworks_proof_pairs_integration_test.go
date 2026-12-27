@@ -93,6 +93,23 @@ func pairCauses(err error) []string {
 	return causes
 }
 
+var pairEditions = []struct{ code, access string }{{"fw-a", "licensed"}, {"fw-b", "licensed"}, {"fw-c", "free"}}
+
+func (f *pairFixture) edition(t *testing.T, code, access string, ordinal int) string {
+	t.Helper()
+	catalog := []byte(`{"catalog":{"groups":[{"id":"a","title":"Invented group ` + code + `","controls":[{"id":"a-2","title":"Invented control ` + code + `","parts":[{"prose":"Invented body ` + code + `"}]}]}]}}`)
+	pairWrite(t, filepath.Join(f.files, code+".json"), catalog)
+	//nolint:misspell // Registry fields follow the design.
+	return fmt.Sprintf("  - code: %s\n    version: v1\n    name: Invented %s\n    publisher: Invented\n    language: en\n    access: %s\n    licence_kind: cc0\n    licence_url: https://example.invalid/license\n    ordinal: %d\n    citation_scheme: oscal-catalog\n    parser: nist-oscal-800-53\n    expected_controls: 2\n    files:\n      - path: %s.json\n        sha256: %s\n        size: %d\n        role: catalog\n        format: oscal-json\n", code, code, access, ordinal, code, pairDigest(catalog), len(catalog))
+}
+
+func pairVectors(code string, group, control int) proof.GrowthEdition {
+	return proof.GrowthEdition{Code: code, Version: "v1", Controls: []proof.GrowthControl{
+		{Citation: "A", Vector: []proof.VectorWeight{{Dim: group, Weight: 1}}},
+		{Citation: "A-2", Vector: []proof.VectorWeight{{Dim: control, Weight: 1}}},
+	}}
+}
+
 func newPairFixture(t *testing.T) *pairFixture {
 	t.Helper()
 	f := &pairFixture{proofRoundTrip: prepareProofRoundTrip(t)}
@@ -108,15 +125,9 @@ func newPairFixture(t *testing.T) *pairFixture {
 	var registry strings.Builder
 	registry.WriteString("frameworks:\n")
 	growth := proof.GrowthFixture{Embedder: "synthetic"}
-	for i, edition := range []struct{ code, access string }{{"fw-a", "licensed"}, {"fw-b", "licensed"}, {"fw-c", "free"}} {
-		catalog := []byte(`{"catalog":{"groups":[{"id":"a","title":"Invented group ` + edition.code + `","controls":[{"id":"a-2","title":"Invented control ` + edition.code + `","parts":[{"prose":"Invented body ` + edition.code + `"}]}]}]}}`)
-		pairWrite(t, filepath.Join(f.files, edition.code+".json"), catalog)
-		//nolint:misspell // Registry fields follow the design.
-		fmt.Fprintf(&registry, "  - code: %s\n    version: v1\n    name: Invented %s\n    publisher: Invented\n    language: en\n    access: %s\n    licence_kind: cc0\n    licence_url: https://example.invalid/license\n    ordinal: %d\n    citation_scheme: oscal-catalog\n    parser: nist-oscal-800-53\n    expected_controls: 2\n    files:\n      - path: %s.json\n        sha256: %s\n        size: %d\n        role: catalog\n        format: oscal-json\n", edition.code, edition.code, edition.access, i+1, edition.code, pairDigest(catalog), len(catalog))
-		growth.Editions = append(growth.Editions, proof.GrowthEdition{Code: edition.code, Version: "v1", Controls: []proof.GrowthControl{
-			{Citation: "A", Vector: []proof.VectorWeight{{Dim: 10 + i, Weight: 1}}},
-			{Citation: "A-2", Vector: []proof.VectorWeight{{Dim: i % 2 * 2, Weight: 1}}},
-		}})
+	for i, edition := range pairEditions {
+		registry.WriteString(f.edition(t, edition.code, edition.access, i+1))
+		growth.Editions = append(growth.Editions, pairVectors(edition.code, 10+i, i%2*2))
 	}
 	pairWrite(t, filepath.Join(f.root, "sources", "frameworks.yaml"), []byte(registry.String()))
 	f.golden = []byte("id,question,framework_code,version_label,citation_norm,expect_abstain,expect_fail,notes,adjudication,reason\n" +

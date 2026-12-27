@@ -88,7 +88,7 @@ func prepareStep(ctx context.Context, base, step string, embedder Embedder, opti
 		parseInputs.projectDownstream = options.projectDownstream
 		parseInputs.inspectRestored = options.inspectRestored
 	}
-	sealedExtractorVersion := ""
+	sealedExtractorVersion, sealedParse := "", 0
 	if parseInputs != nil && step != "snapshot" && (step != "parse" || exists) {
 		frozenParse, captureErr := options.state.capture(base, "parse")
 		if captureErr != nil {
@@ -97,6 +97,7 @@ func prepareStep(ctx context.Context, base, step string, embedder Embedder, opti
 		if !steprecipe.ValidPair(parseInputs.manifest.Recipe.Version, frozenParse.manifest.Recipe.Version) {
 			return stepPlan{}, fmt.Errorf("inputs or recipe changed")
 		}
+		sealedParse = frozenParse.manifest.Recipe.Version
 		sealedExtractorVersion, _ = frozenParse.manifest.Recipe.Parameters["pdf_extractor_version"].(string)
 	}
 	r := stepRecipe(step)
@@ -138,8 +139,13 @@ func prepareStep(ctx context.Context, base, step string, embedder Embedder, opti
 		if err != nil {
 			return stepPlan{}, err
 		}
-		if selection := steprecipe.OCRSelection(parseInputs.manifest.Recipe.Version); selection != 0 {
-			r, err = parseRecipeOCR(r, options.ParserTable, selection)
+		version := sealedParse
+		if version == 0 {
+			version = parseVersionFor(pair, parseInputs.manifest.Recipe.Version)
+		}
+		parseInputs.parseVersion = version
+		if steprecipe.OCRGate(version) != 0 {
+			r, err = parseRecipeOCR(r, options.ParserTable, version)
 			if err != nil {
 				return stepPlan{}, err
 			}

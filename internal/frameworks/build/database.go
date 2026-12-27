@@ -78,7 +78,7 @@ func buildStep(ctx context.Context, base, dir string, request DatabaseRequest, e
 	if err = writableRecipePair(data.steps); err != nil {
 		return err
 	}
-	current, err := buildRecipeFor(expected.Version, frozen.registry)
+	current, err := releaseBuildRecipe(base, frozen, expected.Version)
 	if err != nil {
 		return err
 	}

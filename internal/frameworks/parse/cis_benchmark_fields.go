@@ -59,14 +59,16 @@ func cisPrepareFields(g cisGeometry, m cisMain, f cisText, pages [][]cisLine, ro
 	}
 	for i := range headings {
 		h := &headings[i]
+		w := newCISBodyWriter()
 		if h.Profile {
-			h.Body, err = f.fields(*h, m, i == omission)
+			err = f.writeFields(w, *h, m, i == omission)
 		} else {
-			h.Body, err = f.text(h.lines, m)
+			err = f.write(w, h.lines, m, false)
 		}
 		if err != nil {
 			return nil, err
 		}
+		h.Body, h.blocks = w.text.String(), w.blocks
 	}
 	return headings, nil
 }
@@ -86,8 +88,10 @@ func cisFields() [cisFieldCount]cisField {
 	}
 }
 
-func (f cisText) fields(h cisBodyHeading, m cisMain, omission bool) (string, error) {
-	blocks := []string{"Assessment Status:\n" + string(h.Assessment)}
+func (f cisText) writeFields(w *cisBodyWriter, h cisBodyHeading, m cisMain, omission bool) error {
+	w.label("Assessment Status:")
+	w.block(BlockText, string(h.Assessment), false)
+	written := 1
 	lines := h.lines
 	for index, field := range cisFields() {
 		if f.database && omission && index != 0 && index != 7 && index != 9 {
@@ -97,7 +101,7 @@ func (f cisText) fields(h cisBodyHeading, m cisMain, omission bool) (string, err
 			continue
 		}
 		if len(lines) == 0 {
-			return "", fmt.Errorf("missing benchmark field")
+			return fmt.Errorf("missing benchmark field")
 		}
 		if lines[0].kind != cisLabel || lines[0].label != field.label {
 			if field.optional && (!f.aiml && !f.storage || field.label == "Additional Information:") {
@@ -106,10 +110,10 @@ func (f cisText) fields(h cisBodyHeading, m cisMain, omission bool) (string, err
 			if f.fieldSHA != "" && index > 0 && index < cisFieldCount-1 {
 				continue
 			}
-			return "", fmt.Errorf("unexpected benchmark field")
+			return fmt.Errorf("unexpected benchmark field")
 		}
-		if f.fieldSHA != "" && index == cisFieldCount-1 && len(blocks) < 3 {
-			return "", fmt.Errorf("missing benchmark field")
+		if f.fieldSHA != "" && index == cisFieldCount-1 && written < 3 {
+			return fmt.Errorf("missing benchmark field")
 		}
 		lines = lines[1:]
 		n := 0
@@ -117,41 +121,41 @@ func (f cisText) fields(h cisBodyHeading, m cisMain, omission bool) (string, err
 			n++
 		}
 		if n == 0 {
-			return "", fmt.Errorf("empty benchmark field")
+			return fmt.Errorf("empty benchmark field")
 		}
-		var value string
+		w.label(field.label)
+		start := w.text.Len()
 		var err error
 		switch field.label {
 		case "Profile Applicability:":
-			value, err = f.profiles(lines[:n])
+			err = f.writeProfiles(w, lines[:n])
 		case "CIS Controls:":
 			if n != len(lines) || lines[0].kind != cisMappingRow {
-				return "", fmt.Errorf("invalid benchmark controls block")
+				return fmt.Errorf("invalid benchmark controls block")
 			}
-			value, err = f.render(lines[:n], m, true)
+			err = f.write(w, lines[:n], m, true)
 		default:
-			value, err = f.text(lines[:n], m)
+			err = f.write(w, lines[:n], m, false)
 		}
 		if err != nil {
-			return "", err
+			return err
 		}
-		if strings.TrimSpace(value) == "" {
-			return "", fmt.Errorf("empty benchmark value")
+		if strings.TrimSpace(w.text.String()[start:]) == "" {
+			return fmt.Errorf("empty benchmark value")
 		}
-		blocks = append(blocks, field.label+"\n"+value)
+		written++
 		lines = lines[n:]
 	}
-	return strings.Join(blocks, "\n\n"), nil
+	return nil
 }
 
 type cisLevel uint8
 
-func (f cisText) profiles(lines []cisLine) (string, error) {
+func (f cisText) writeProfiles(w *cisBodyWriter, lines []cisLine) error {
 	var prev cisLevel
-	var values []string
-	for _, l := range lines {
+	for i, l := range lines {
 		if l.kind != cisProse {
-			return "", fmt.Errorf("invalid benchmark profile style")
+			return fmt.Errorf("invalid benchmark profile style")
 		}
 		var level cisLevel
 		switch l.text {
@@ -160,68 +164,67 @@ func (f cisText) profiles(lines []cisLine) (string, error) {
 		case "• Level 2":
 			level = 2
 		default:
-			return "", fmt.Errorf("unknown benchmark level")
+			return fmt.Errorf("unknown benchmark level")
 		}
 		if level <= prev {
-			return "", fmt.Errorf("unordered benchmark levels")
+			return fmt.Errorf("unordered benchmark levels")
 		}
-		values = append(values, l.text)
+		if i > 0 {
+			w.write("\n")
+		}
+		w.block(BlockText, l.text, false)
 		prev = level
 	}
-	return strings.Join(values, "\n"), nil
+	return nil
 }
 
-func (f cisText) text(lines []cisLine, m cisMain) (string, error) {
-	return f.render(lines, m, false)
-}
-
-func (f cisText) render(lines []cisLine, m cisMain, mapping bool) (string, error) {
-	var b strings.Builder
+func (f cisText) write(w *cisBodyWriter, lines []cisLine, m cisMain, mapping bool) error {
+	start := w.text.Len()
 	var prev cisLine
 	for _, l := range lines {
 		if l.exclusion != "" {
 			continue
 		}
 		if (mapping && l.kind != cisMappingRow) || (!mapping && l.kind != cisProse && l.kind != cisTableRow && l.kind != cisLiteral) {
-			return "", fmt.Errorf("unexpected benchmark block")
+			return fmt.Errorf("unexpected benchmark block")
 		}
 		rawText := l.kind != cisProse
-		if b.Len() > 0 {
+		if w.text.Len() > start {
 			switch {
 			case l.ociAudit || prev.ociAudit, l.style.fieldSubhead != 0 || prev.style.fieldSubhead != 0, l.kind == cisTableRow && l.role == cisHeader || (l.kind != prev.kind && (rawText || prev.kind == cisLiteral || prev.kind == cisTableRow)):
-				b.WriteString("\n\n")
+				w.write("\n\n")
 			case rawText && prev.page != l.page:
-				b.WriteByte('\n')
+				w.write("\n")
 			case rawText:
-				b.WriteString(strings.Repeat("\n", 1+l.layout.blanks))
+				w.write(strings.Repeat("\n", 1+l.layout.blanks))
 			default:
 				gap, err := m.separator(prev, l)
 				if err != nil {
-					return "", err
+					return err
 				}
-				b.WriteString(gap)
+				w.write(gap)
 			}
 		}
 		if rawText {
 			raw, err := f.unindent(l)
 			if err != nil {
-				return "", err
+				return err
 			}
-			b.WriteString(raw)
+			w.block(l.blockFormat(), raw, l.opensTable(prev))
 			if second := l.layout.second; second != nil {
 				extra, err := f.unindent(cisLine{layout: second})
 				if err != nil {
-					return "", err
+					return err
 				}
-				b.WriteByte('\n')
-				b.WriteString(extra)
+				w.write("\n")
+				w.block(l.blockFormat(), extra, false)
 			}
 		} else {
-			b.WriteString(l.text)
+			w.block(BlockText, l.text, false)
 		}
 		prev = l
 	}
-	return b.String(), nil
+	return nil
 }
 
 func cisListItem(text string) bool {

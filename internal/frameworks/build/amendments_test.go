@@ -35,6 +35,7 @@ func TestLoadAmendment_ResolvesBaseIdentities(t *testing.T) {
 	amendment.Amends = "1"
 	citation := "4.1"
 	d := databaseInputs{
+		steps:    map[string]stepProvenance{"parse": {Recipe: recipe{Version: 5}}},
 		versions: []registry.Framework{amendment, base},
 		controls: []Control{
 			{Code: "alpha", Version: "1", Citation: citation, Kind: "clause"},

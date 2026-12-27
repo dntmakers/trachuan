@@ -49,11 +49,17 @@ docembed-test: ## Run document embedder tests
 docembed-run: ## Start the document embedder on 127.0.0.1:8092 (MPS)
 	cd apps/docembed && uv run --frozen --group document python -m trachuan_docembed --model-dir $(abspath $(EMBEDDER_MODEL_DIR))
 
+writer-services-run: ## Start and prove both embedding services of a release build (DOCEMBED_PYTHON=/abs/python)
+	python3 -I scripts/writer_services.py --python "$(DOCEMBED_PYTHON)" --model-dir "$(abspath $(EMBEDDER_MODEL_DIR))"
+
 server-run: ## Start the local server
 	go run ./apps/server/cmd/server serve
 
 test: ## Run unit tests
 	PYTHONDONTWRITEBYTECODE=1 python3 scripts/heavy_slot_test.py
+	python3 -I -B scripts/writer_services_report_test.py
+	python3 -I -B scripts/writer_services_start_test.py
+	python3 -I -B scripts/writer_services_stop_test.py
 	go test ./...
 	go test -tags frameworksproof -count=1 ./apps/corpus/cmd/corpus ./apps/corpus/internal/cli ./apps/corpus/internal/proofdb ./internal/frameworks/...
 	@tmp="$$(mktemp -d)" || exit $$?; trap 'rm -rf "$$tmp"' EXIT; go build -tags frameworksproof -o "$$tmp/corpus" ./apps/corpus/cmd/corpus
@@ -64,6 +70,9 @@ LOAD_ENV := set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
 
 test-integration: ## Run integration tests (loads .env when present)
 	$(LOAD_ENV); go test -tags integration -count=1 ./...
+
+test-integration-part: ## Run one CI part of the integration tests, PART=named or rest (loads .env when present)
+	$(LOAD_ENV); packages="$$(python3 -I scripts/integration_parts.py "$(PART)")" && go test -tags integration -count=1 $$packages
 
 test-frameworks-proof-integration: ## Run tagged frameworks proof integration tests
 	$(LOAD_ENV); go test -tags integration,frameworksproof -count=1 ./apps/corpus/cmd/corpus ./apps/corpus/internal/cli ./apps/corpus/internal/proofdb ./internal/frameworks/...
@@ -133,4 +142,4 @@ services-down: ## Stop the local Temporal server and PostgreSQL, keep their data
 	bash deploy/local/temporal.sh down
 	bash deploy/local/postgres.sh down
 
-.PHONY: e2e web-dev web-test web-build schema-gen schema-check server-run help hooks-install lengths-check pre-push docs-fmt queryembed-native queryembed-test-ort queryembed-run docembed-test docembed-run test test-integration test-frameworks-proof-integration test-proof generate sqlc-check db-up db-setup temporal-up services-up services-down
+.PHONY: e2e web-dev web-test web-build schema-gen schema-check server-run help hooks-install lengths-check pre-push docs-fmt queryembed-native queryembed-test-ort queryembed-run docembed-test docembed-run writer-services-run test test-integration test-integration-part test-frameworks-proof-integration test-proof generate sqlc-check db-up db-setup temporal-up services-up services-down

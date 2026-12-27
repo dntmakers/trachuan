@@ -37,9 +37,8 @@ func releaseDB(t *testing.T) *pgx.Conn {
 func TestReadRecipeReader(t *testing.T) {
 	db := releaseDB(t)
 	table := parse.Default()
-	testfixture.CheckRecipeReader(t, false, func(t *testing.T, set testfixture.RecipeSet, _ string, _ int) error {
-		_, err := db.Exec(t.Context(), testfixture.UpdateRecipes, set.Columns()...)
-		require.NoError(t, err)
+	testfixture.CheckRecipeReader(t, false, func(t *testing.T, set testfixture.RecipeSet, step string, version int) error {
+		testfixture.StoreRecipes(t, db, set, step, version)
 		row, err := releaserow.Read(t.Context(), db, table, releaserow.Metadata)
 		if err != nil {
 			require.Nil(t, row)
@@ -130,5 +129,40 @@ func TestRead_DiscardedErrorNeverReturnsARelease(t *testing.T) {
 			row, _ := releaserow.Read(ctx, db, parse.Default(), projection)
 			require.Nil(t, row)
 		}
+	}
+}
+
+func TestRead_ChecksTheWholeCombination(t *testing.T) {
+	db := releaseDB(t)
+	seven := testfixture.RecipeFixture(t, "parse", 7)
+	eight := testfixture.RecipeFixture(t, "parse", 8)
+	for _, tc := range []struct {
+		name   string
+		schema int
+		set    testfixture.RecipeSet
+		cause  error
+	}{
+		{"parse 5", 2, testfixture.RecipeFixture(t, "parse", 5), nil},
+		{"parse 6", 2, testfixture.RecipeFixture(t, "parse", 6), nil},
+		{"parse 7", 2, seven, nil},
+		{"parse 8", 3, eight, nil},
+		{"schema 2 with parse 8", 2, eight, releaserow.ErrSteps},
+		{"schema 3 with parse 7", 3, seven, releaserow.ErrSteps},
+		{"schema 4 with parse 8", 4, eight, releaserow.ErrSchema},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := db.Exec(t.Context(), testfixture.UpdateRecipes, tc.set.Columns()...)
+			require.NoError(t, err)
+			_, err = db.Exec(t.Context(), `UPDATE public.release SET schema_version=$1`, tc.schema)
+			require.NoError(t, err)
+			row, err := releaserow.Read(t.Context(), db, parse.Default(), releaserow.Recipes)
+			if tc.cause != nil {
+				require.ErrorIs(t, err, tc.cause)
+				require.Nil(t, row)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.schema, row.SchemaVersion)
+		})
 	}
 }

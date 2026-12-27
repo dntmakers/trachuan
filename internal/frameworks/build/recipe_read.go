@@ -6,11 +6,16 @@ import (
 	"fmt"
 
 	"danny.vn/trachuan/internal/frameworks/parse"
+	"danny.vn/trachuan/internal/frameworks/steprecipe"
 )
 
-func parseRecipeOCR(r recipe, table parse.Table, gate int) (recipe, error) {
+func parseRecipeOCR(r recipe, table parse.Table, version int) (recipe, error) {
 	if table == nil {
 		return recipe{}, fmt.Errorf("missing parser table")
+	}
+	gate := steprecipe.OCRGate(version)
+	if gate == 0 {
+		return recipe{}, fmt.Errorf("invalid parse recipe")
 	}
 	data, err := json.Marshal(r.Parameters)
 	if err != nil {
@@ -39,6 +44,7 @@ func parseRecipeOCR(r recipe, table parse.Table, gate int) (recipe, error) {
 		binding["ocr_pages"] = entry.OCRPages
 	}
 	params["ocr_gate"], params["ocr_waivers"] = gate, 1
-	r.Version, r.Parameters = 5+gate, params
+	params["schema"] = steprecipe.RecordSchema(version)
+	r.Version, r.Parameters = version, params
 	return r, nil
 }

@@ -198,7 +198,7 @@ func TestRecipePairVersions(t *testing.T) {
 	for _, tc := range []struct {
 		snapshot, parse int
 		valid           bool
-	}{{2, 5, true}, {3, 6, true}, {4, 7, true}, {2, 6, false}, {3, 5, false}, {1, 5, false}, {3, 7, false}, {4, 6, false}, {2, 7, false}} {
+	}{{2, 5, true}, {3, 6, true}, {4, 7, true}, {4, 8, true}, {2, 6, false}, {3, 5, false}, {1, 5, false}, {3, 7, false}, {4, 6, false}, {2, 7, false}, {2, 8, false}, {3, 8, false}, {4, 9, false}, {0, 9, false}} {
 		require.Equal(t, tc.valid, ValidPair(tc.snapshot, tc.parse))
 	}
 }

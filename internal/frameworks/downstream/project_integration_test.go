@@ -12,6 +12,8 @@ import (
 
 	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/frameworks/downstream"
+	"danny.vn/trachuan/internal/frameworks/parse"
+	rowfixture "danny.vn/trachuan/internal/frameworks/releaserow/testfixture"
 	"danny.vn/trachuan/internal/frameworks/testfixture"
 	"danny.vn/trachuan/internal/testpg"
 	"github.com/jackc/pgx/v5"
@@ -786,10 +788,42 @@ func TestProject_RefusesInvalidDatabases(t *testing.T) {
 func TestProject_RecipeReader(t *testing.T) {
 	conn := openSchemaDB(t, 2)
 	seedFullSchema2(t, conn, syntheticSeedOptions{})
-	testfixture.CheckRecipeReader(t, false, func(t *testing.T, set testfixture.RecipeSet, _ string, _ int) error {
-		_, err := conn.Exec(t.Context(), testfixture.UpdateRecipes, set.Columns()...)
-		require.NoError(t, err)
-		_, err = projectReadOnly(t, conn, "20990102")
+	testfixture.CheckRecipeReader(t, false, func(t *testing.T, set testfixture.RecipeSet, step string, version int) error {
+		testfixture.StoreRecipes(t, conn, set, step, version)
+		_, err := projectReadOnly(t, conn, "20990102")
 		return err
 	})
+}
+
+func TestProject_SchemaThreeWithAndWithoutBlocksIsUnchanged(t *testing.T) {
+	ctx := context.Background()
+	conn := openSchemaDB(t, 2)
+	seedFullSchema2(t, conn, syntheticSeedOptions{})
+	want, err := projectReadOnly(t, conn, "20990102")
+	require.NoError(t, err)
+	encode := func(id downstream.Identity) []byte {
+		var out bytes.Buffer
+		require.NoError(t, downstream.WriteIdentity(&out, id))
+		return out.Bytes()
+	}
+	snapshot, parsed := rowfixture.SchemaThreeSteps(parse.Default())
+	_, err = conn.Exec(ctx, rowfixture.SchemaThree)
+	require.NoError(t, err)
+	_, err = projectReadOnly(t, conn, "20990102")
+	require.Error(t, err)
+	_, err = conn.Exec(ctx, `UPDATE release SET snapshot_recipe=$1,parse_recipe=$2`, snapshot, parsed)
+	require.NoError(t, err)
+	unmarked, err := projectReadOnly(t, conn, "20990102")
+	require.NoError(t, err)
+	require.Equal(t, encode(want), encode(unmarked))
+	_, err = conn.Exec(ctx, rowfixture.MarkBodies)
+	require.NoError(t, err)
+	marked, err := projectReadOnly(t, conn, "20990102")
+	require.NoError(t, err)
+	require.Equal(t, encode(want), encode(marked))
+	require.NotContains(t, string(encode(marked)), "blocks")
+	_, err = conn.Exec(ctx, `ALTER TABLE control_text DROP COLUMN body_blocks`)
+	require.NoError(t, err)
+	_, err = projectReadOnly(t, conn, "20990102")
+	require.EqualError(t, err, "verify schema version")
 }
