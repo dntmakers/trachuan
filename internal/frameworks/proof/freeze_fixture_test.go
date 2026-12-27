@@ -77,17 +77,18 @@ func newFreezeFixtureOf(t *testing.T, activeSchemaSHA string, oldRels []string) 
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}
-	f := enterFreezeRoot(t, activeSchemaSHA)
-	if template := freezeTemplates.get(activeSchemaSHA); template != nil {
+	f := enterFreezeRoot(t, activeSchemaSHA, oldRels)
+	name := activeSchemaSHA + " " + strings.Join(oldRels, " ")
+	if template := freezeTemplates.get(name); template != nil {
 		template.restore(t, f)
 		return f
 	}
 	f.build(t)
-	freezeTemplates.put(activeSchemaSHA, captureFreezeTemplate(t, f))
+	freezeTemplates.put(name, captureFreezeTemplate(t, f))
 	return f
 }
 
-func enterFreezeRoot(t *testing.T, activeSchemaSHA string) *freezeFixture {
+func enterFreezeRoot(t *testing.T, activeSchemaSHA string, oldRels []string) *freezeFixture {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
