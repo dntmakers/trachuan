@@ -19,7 +19,7 @@ code, pre, kbd, samp { font-family: var(--font-mono); font-variant-ligatures: no
 .btn-danger { background: var(--color-danger-bg); border-color: var(--color-danger-line); color: var(--color-danger); }
 .input { padding: 10px 12px; border: 1px solid var(--color-line-strong); border-radius: var(--radius-input); background: var(--color-card); color: var(--color-ink); }
 .card { background: var(--color-card); border: 1px solid var(--color-line); border-radius: var(--radius-lg); }
-.chip { display: inline-flex; padding: 5px 10px; text-decoration: none; border: 1px solid var(--color-line-strong); border-radius: var(--radius-pill); background: var(--color-card); }
+.chip { display: inline-flex; align-items: center; padding: 5px 10px; text-decoration: none; border: 1px solid var(--color-line-strong); border-radius: var(--radius-chip); background: var(--color-card); }
 .stamp { display: inline-flex; align-items: center; padding: 4px 10px; border: 1.5px solid currentColor; border-radius: var(--radius-sm); font-size: 12.5px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; }
 .stamp--in-force { color: var(--color-ink-in-force); background: var(--color-stamp-in-force-bg); }
 .stamp--partial { color: var(--color-ink-partial); background: var(--color-stamp-partial-bg); }
@@ -27,12 +27,11 @@ code, pre, kbd, samp { font-family: var(--font-mono); font-variant-ligatures: no
 .stamp--expired, .stamp--suspended { color: var(--color-ink-expired); background: var(--color-stamp-expired-bg); border-color: var(--color-stamp-neutral-border); }
 .stamp--expired { text-decoration: line-through; text-decoration-thickness: 1.5px; }
 .stamp--unknown { color: var(--color-ink-neutral); background: var(--color-page); border-color: var(--color-stamp-neutral-border); border-style: dashed; }
-.relation-chip { display: inline-block; padding: .15rem .5rem; border: 1px solid currentColor; border-radius: var(--radius-stamp); }
 .law-text { font-family: var(--font-serif); font-size: var(--type-law); line-height: 1.8; white-space: pre-wrap; }
 .num, .document-number, .token-value { font-family: var(--font-mono); font-weight: 500; font-variant-ligatures: none; }
 .container { width: 100%; max-width: 1248px; margin-inline: auto; padding-inline: 24px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .notice { padding: 10px 12px; border-radius: var(--radius-md); background: var(--color-note); }
 .notice--warn { background: var(--color-note-warn); }
-@media (max-width: 767px) { .container { padding-inline: 16px; } }
-@media (max-width: 767px), (pointer: coarse) { input:not([type=checkbox], [type=radio], [type=hidden]), textarea, select { font-size: 16px; } }
+@media (width < 768px) { .container { padding-inline: 16px; } }
+@media (width < 768px), (pointer: coarse) { input:not([type=checkbox], [type=radio], [type=hidden]), textarea, select { font-size: 16px; } }

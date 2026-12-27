@@ -17,7 +17,7 @@
   --color-ink-expired: #4A5160; --color-stamp-expired-bg: #ECEEF1; --color-stamp-neutral-border: #6B7280;
   --color-surface: var(--color-mist); --color-note: var(--color-mist); --color-ink-soft: var(--color-muted);
   --color-line-strong: var(--color-control); --color-ink-neutral: var(--color-ink-expired);
-  --radius-sm: 6px; --radius-md: 8px; --radius-lg: 12px; --radius-pill: 999px;
+  --radius-sm: 6px; --radius-md: 8px; --radius-lg: 12px; --radius-chip: 22px; --radius-pill: 999px;
   --color-border: var(--color-control); --color-input-border: var(--color-control);
   --radius-input: 10px; --radius-stamp: var(--radius-sm);
   --type-hero: 40px; --type-section: 32px; --type-home-lead: 18px; --type-page-title: 36px; --type-auth-title: 28px;
@@ -43,7 +43,7 @@
     --color-ink-expired: #B3B9C4; --color-stamp-expired-bg: #23272E; --color-stamp-neutral-border: #6B7280;
   }
 }
-@media (max-width: 767px) {
+@media (width < 768px) {
   :root {
     --type-hero: 30px; --type-section: 24px; --type-home-lead: 16px; --type-page-title: 24px; --type-auth-title: 24px;
     --type-account-title: 24px; --type-doc-title: 22px; --type-heading: 18px; --type-card-heading: 16px; --type-lead: 16px;

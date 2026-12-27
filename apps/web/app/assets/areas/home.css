@@ -8,7 +8,7 @@
 :root[data-page="home"] .site-footer :focus-visible { outline-color: var(--color-footer-ring); }
 .home-page .btn:not(.result-card *), .home-page button:not(.chip):not(.result-card *) { min-height: 52px; border-radius: 999px; font-weight: 700; }
 .home-page .btn:not(.result-card *) { text-decoration: none; }
-.home-page .chip:not(.result-card *) { min-height: 44px; align-items: center; }
+.home-page .chip:not(.result-card *) { min-height: 44px; }
 .home-page h2:not(.result-card h2) { font-size: var(--type-section); line-height: 1.25; font-weight: 800; letter-spacing: -.02em; }
 .home-hero { max-width: 1200px; margin: 24px auto 0; border-radius: 28px; background: var(--color-primary-fill); color: var(--color-on-primary); }
 .home-hero-inner { display: flex; flex-direction: column; gap: 24px; padding: 48px 32px 144px; }
@@ -78,7 +78,7 @@
   .home-maker img { width: 232px; height: 232px; }
 }
 @media (min-width: 80rem) { .home-hero { margin-inline: auto; } .home-hero h1 { font-size: 60px; line-height: 1.15; } }
-@media (max-width: 767px) {
+@media (width < 768px) {
   .home-hero { margin-inline: 16px; }
   .home-hero-inner { padding: 40px 24px 144px; }
   .home-query-row { flex-wrap: wrap; }
@@ -88,4 +88,4 @@
   .home-address { align-items: flex-start; flex-direction: column; width: 100%; padding: 0; border: 0; background: transparent; }
   .home-address code { display: block; width: 100%; padding: 12px; border: 1px solid var(--color-control); border-radius: 10px; background: var(--color-card); }
 }
-@media (min-width: 768px) and (max-width: 1023px) { .home-connect-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (width >= 768px) and (width < 1024px) { .home-connect-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

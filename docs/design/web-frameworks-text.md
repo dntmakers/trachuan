@@ -45,7 +45,7 @@ list.
 
 A literal or table line never wraps. The frame scrolls sideways
 (`overflow-x: auto`) and the page never does, at any width from 320 px. A frame
-that overflows has `tabindex="0"`, `role="region"` and the name below, so a
+that overflows has `tabindex="0"`, `role="group"` and the name below, so a
 keyboard can scroll it; a frame that fits has none of them. Chrome focuses a
 scroller by itself only when it holds no focusable child
 ([Chrome](https://developer.chrome.com/blog/keyboard-focusable-scrollers)), so
