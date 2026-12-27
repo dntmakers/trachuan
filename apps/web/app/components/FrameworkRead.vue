@@ -3,6 +3,8 @@ import type { components } from '@trachuan/schema/gen/openapi'
 import { frameworkMessages } from '../../i18n/frameworks'
 import { errorMessage } from '../../i18n'
 import { frameworkItemError } from '../utils/framework-read'
+import { provide } from 'vue'
+import { moreToRead } from '../utils/framework-text'
 
 type Unit = components['schemas']['FrameworkReadUnit']
 const props = defineProps<{ handle: string, kind: 'version' | 'control' }>()
@@ -10,6 +12,7 @@ const { api, language, notFound } = useFrameworkPage()
 const labels = computed(() => frameworkMessages(language.value))
 const units = ref<Unit[]>([])
 const next = ref('')
+provide(moreToRead, computed(() => next.value !== ''))
 const release = ref('')
 const notice = ref('')
 const error = ref('')

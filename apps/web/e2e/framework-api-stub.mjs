@@ -1,3 +1,5 @@
+import { frameworkTextFixture } from './framework-text-stub.mjs'
+
 const alpha = 'fw:fw-alpha:2.1'
 const beta = 'fw:fw-beta:1.0'
 const base = { release: '20990101', access_set_version: 'synthetic', retrieval_recipe_status: 'measured' }
@@ -29,6 +31,8 @@ export function frameworkFixture(request, response) {
   if (url.pathname.startsWith('/api/v1/frameworks/controls/')) {
     const handle = decodeURIComponent(url.pathname.slice('/api/v1/frameworks/controls/'.length))
     const prefix = handle.split('#')[0]
+    const laidOut = frameworkTextFixture(handle, frameworks[prefix], url.searchParams.get('next'))
+    if (laidOut) return send(200, { ...base, items: [laidOut] })
     const entry = frameworks[prefix]
     if (!entry) return send(200, { ...base, items: [{ error: 'not_found', complete: false }] })
     const head = { handle, citation: 'A (1)/#%', kind: 'control', title: 'Synthetic title', access: entry.access, text_withheld: !entry.readable }

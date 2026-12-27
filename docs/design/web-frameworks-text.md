@@ -56,10 +56,10 @@ data tables as content that may need two dimensions and does not name code. The
 page still scrolls code, because a wrapped command reads as several, and it
 keeps the scroll inside the block.
 
-The mapping marks of a Controls table use U+25CF, which the self-hosted Roboto
-Mono subset lacks. Add the glyph to the subset if the upstream font has it;
-otherwise the system monospace face draws it. A browser test checks that the
-mark columns stay aligned.
+The mapping marks of a Controls table use U+25CF, which Roboto Mono 3.001 lacks,
+upstream and in the self-hosted subset. A system face draws it, and its width
+varies by device, so each mark sits in a box one character wide. A browser test
+checks that the mark columns stay aligned.
 
 ## Copy
 

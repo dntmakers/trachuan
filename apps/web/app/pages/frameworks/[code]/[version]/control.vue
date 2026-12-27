@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { controlHandle } from '../../../../utils/framework-handles'
-definePageMeta({ signedIn: true, key: route => route.fullPath })
+definePageMeta({ signedIn: true, key: route => route.fullPath.split('#')[0]! })
 const route = useRoute()
 const { notFound } = useFrameworkPage()
 const citation = typeof route.query.citation === 'string' ? route.query.citation : ''

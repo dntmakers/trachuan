@@ -5,7 +5,6 @@
 .fw-access { display: inline-flex; align-items: center; gap: 5px; color: var(--color-muted); }
 .fw-access svg, .fw-withheld svg { flex: none; }
 .fw-content { overflow-wrap: anywhere; }
-.fw-content > .fw-source { margin-block: 18px; line-height: 1.8; }
 .fw-withheld { display: flex; align-items: flex-start; gap: 10px; margin: 24px 0; padding: 16px; color: var(--color-ink); }
 .fw-withheld svg { margin-top: 3px; }
 .fw-ancestor + .fw-ancestor { margin-left: 12px; }
