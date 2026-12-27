@@ -13,7 +13,6 @@ import (
 func TestBuildArtifactFileAccessGuard(t *testing.T) {
 	allowed := map[string]string{
 		"artifacts.go:outputHashes:manifest.json":                     "excludes the step manifest from output hashes",
-		"artifacts.go:validate:manifest.json":                         "validates a staged step manifest",
 		"artifacts.go:seal:manifest.json":                             "writes and hashes the step manifest",
 		"calibration_artifact.go:persistCalibration:calibration.json": "writes calibration",
 		"snapshot_law.go:lawInputLimit:manifest.json":                 "limits a separate signed law manifest",
