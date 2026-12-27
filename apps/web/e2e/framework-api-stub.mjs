@@ -1,3 +1,5 @@
+import { frameworkTextFixture } from './framework-text-stub.mjs'
+
 const alpha = 'fw:fw-alpha:2.1'
 const beta = 'fw:fw-beta:1.0'
 const base = { release: '20990101', access_set_version: 'synthetic', retrieval_recipe_status: 'measured' }
@@ -16,6 +18,7 @@ export function frameworkFixture(request, response) {
   const send = (status, value) => { response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }); response.end(JSON.stringify(value)); return true }
   if (mode === 'off') return send(404, error('not_found'))
   if (url.pathname === '/api/v1/frameworks' && mode === 'broken') return send(503, error('unavailable'))
+  if (mode === 'down' && /\/(versions|controls)\//.test(url.pathname)) return send(503, error('unavailable'))
   const alphaReadable = mode === 'full'
   const betaReadable = true
   const versions = { [alpha]: versionStatus(alphaReadable, 'licensed'), [beta]: versionStatus(betaReadable, 'free') }
@@ -33,6 +36,8 @@ export function frameworkFixture(request, response) {
   if (url.pathname.startsWith('/api/v1/frameworks/controls/')) {
     const handle = decodeURIComponent(url.pathname.slice('/api/v1/frameworks/controls/'.length))
     const prefix = handle.split('#')[0]
+    const laidOut = frameworkTextFixture(handle, frameworks[prefix], url.searchParams.get('next'))
+    if (laidOut) return send(200, { ...base, items: [laidOut] })
     const entry = frameworks[prefix]
     if (!entry) return send(200, { ...base, items: [{ error: 'not_found', complete: false }] })
     if (url.searchParams.get('next')) return send(200, { ...base, items: [{ handle, complete: true, units: [{ kind: 'outline', outline: { citation: 'A (1)/#%.2', kind: 'control', title: 'Synthetic later child' } }] }] })

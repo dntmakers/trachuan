@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import { APP_CSP } from './app/utils/csp'
 
@@ -14,6 +15,7 @@ export default defineNuxtConfig({
   css: ['~/assets/main.css'],
   features: { inlineStyles: false },
   experimental: { payloadExtraction: false, entryImportMap: false },
+  hooks: { 'pages:routerOptions': ({ files }) => { files.push({ path: fileURLToPath(new URL('./app/router.scroll.ts', import.meta.url)) }) } },
   vite: { plugins: [tailwindcss()] },
   runtimeConfig: { trustedProxies: '', apiOrigin: 'http://127.0.0.1:8080', public: { siteOrigin: 'https://trachuan.vn' } },
   routeRules: {

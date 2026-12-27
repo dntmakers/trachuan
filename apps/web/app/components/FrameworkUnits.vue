@@ -1,31 +1,39 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { Lock } from '@lucide/vue'
 import type { components } from '@trachuan/schema/gen/openapi'
 import { frameworkMessages } from '../../i18n/frameworks'
 import type { Language } from '../../i18n'
 import { controlPath, handleName, handleParts, lawProvisionPath, lineageLinks } from '../utils/framework-handles'
 import FrameworkAccess from './FrameworkAccess.vue'
+import FrameworkParts from './FrameworkParts.vue'
+import FrameworkText from './FrameworkText.vue'
+import { continuesUnit, frameworkParts, isFrameworkText } from '../utils/framework-text'
+import { useHeaderClearance } from '../composables/useHeaderClearance'
 
 type Unit = components['schemas']['FrameworkReadUnit']
 type ResolvedEnd = components['schemas']['FrameworkMappingResolvedEnd']
 type ControlEnd = components['schemas']['FrameworkMappingEnd']
 type LawEnd = components['schemas']['FrameworkMappingLawEnd']
 type End = ControlEnd | LawEnd
-const props = defineProps<{ units: Unit[], handle: string }>()
+const props = defineProps<{ units: Unit[], handle: string, more?: boolean }>()
 const language = useState<Language>('language', () => 'vi')
 const labels = computed(() => frameworkMessages(language.value))
 const units = computed(() => {
   const joined: Unit[] = []
   for (const unit of props.units) {
     const last = joined.at(-1)
-    if (unit.part && unit.part > 1 && last && last.kind === unit.kind) {
-      if (unit.kind === 'mapping' && last.edge && unit.edge) last.edge = { ...last.edge, evidence: (last.edge.evidence || '') + (unit.edge.evidence || '') }
+    if (last && continuesUnit(last, unit)) {
+      if (last.edge && unit.edge) last.edge = { ...last.edge, evidence: (last.edge.evidence || '') + (unit.edge.evidence || '') }
       else last.text = (last.text || '') + (unit.text || '')
-    } else joined.push({ ...unit })
+      last.part = unit.part
+    } else joined.push(unit.part && unit.part > 1 ? { ...unit, part: 0 } : { ...unit })
   }
   return joined
 })
+const root = ref<HTMLElement>()
+useHeaderClearance(root)
+const parts = computed(() => frameworkParts(units.value))
 function isLawEnd(end: End): end is LawEnd { return 'country' in end }
 function isResolvedEnd(end: ControlEnd): end is ResolvedEnd { return 'handle' in end }
 function isCurrentEnd(end: End) { return !isLawEnd(end) && isResolvedEnd(end) && end.handle === props.handle }
@@ -36,7 +44,7 @@ function endName(end: ControlEnd) {
 function lawPath(end: LawEnd) { return lawProvisionPath(end.country, end.key, end.anchor, end.release) }
 </script>
 <template>
-  <div>
+  <div ref="root">
     <template v-for="(unit, index) in units" :key="index">
       <template v-if="unit.head">
         <header class="reader-identity fw-identity">
@@ -49,6 +57,7 @@ function lawPath(end: LawEnd) { return lawProvisionPath(end.country, end.key, en
           </div>
         </header>
         <div class="container fw-content"><slot name="notices" /><p v-if="unit.head.text_withheld" class="notice fw-withheld"><Lock :size="18" aria-hidden="true" /><span>{{ labels.withheld }}</span></p></div>
+        <div v-if="parts.size >= 3" class="container fw-content"><FrameworkParts :parts="parts" /></div>
       </template>
       <template v-else-if="unit.version"><header class="reader-identity fw-identity">
         <div class="container reader-identity-inner">
@@ -58,7 +67,7 @@ function lawPath(end: LawEnd) { return lawProvisionPath(end.country, end.key, en
           <p v-for="link in lineageLinks(unit.version.lineage)" :key="link.relation" class="fw-meta">{{ labels.lineage[link.relation] }}: <NuxtLink v-if="link.path" :to="link.path" aria-current-value="false" class="fw-link fw-mono">{{ link.text }}</NuxtLink><span v-else class="fw-mono">{{ link.text }}</span></p>
         </div>
       </header><div class="container fw-content"><slot name="notices" /></div></template>
-      <div v-else-if="['title_original', 'body', 'note', 'table'].includes(unit.kind)" class="container fw-content"><p class="fw-source">{{ unit.text }}</p></div>
+      <div v-else-if="isFrameworkText(unit)" class="container fw-content fw-text"><FrameworkText :unit="unit" :anchor="parts.get(unit)" :more="more && index === units.length - 1" /></div>
       <div v-else-if="unit.edge" class="container fw-content">
         <h2 v-if="index === 0 || units[index - 1]?.kind !== 'mapping'" class="fw-section-title">{{ labels.mappings }}</h2>
         <div class="fw-row">

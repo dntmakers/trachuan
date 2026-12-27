@@ -45,9 +45,13 @@ list.
 
 A literal or table line never wraps. The frame scrolls sideways
 (`overflow-x: auto`) and the page never does, at any width from 320 px. A frame
-that overflows has `tabindex="0"`, `role="region"` and the name below, so a
-keyboard can scroll it; a frame that fits has none of them. Chrome focuses a
-scroller by itself only when it holds no focusable child
+that overflows has `tabindex="0"`, `role="group"` and its name, so a keyboard
+can scroll it; a frame that fits has none of them. The name also stands under
+the frame as a small `muted` line, because phones hide scroll bars and a line
+can be cut at a space, where nothing shows that the command or the row goes on.
+There is no edge shadow: it breaks the [visual rules](web-visual.md), dims the
+cut characters and hardly shows in the dark theme. Chrome focuses a scroller by
+itself only when it holds no focusable child
 ([Chrome](https://developer.chrome.com/blog/keyboard-focusable-scrollers)), so
 the copy button sits in the frame's header row, outside the scrolling part.
 
@@ -56,18 +60,20 @@ data tables as content that may need two dimensions and does not name code. The
 page still scrolls code, because a wrapped command reads as several, and it
 keeps the scroll inside the block.
 
-The mapping marks of a Controls table use U+25CF, which the self-hosted Roboto
-Mono subset lacks. Add the glyph to the subset if the upstream font has it;
-otherwise the system monospace face draws it. A browser test checks that the
-mark columns stay aligned.
+The mapping marks of a Controls table use U+25CF, which Roboto Mono 3.001 lacks,
+upstream and in the self-hosted subset. A system face draws it, and its width
+varies by device, so each mark sits in a box one character wide. A browser test
+checks that the mark columns stay aligned.
 
 ## Copy
 
 A literal frame has the [ghost copy button](web-visual.md#links-and-buttons). It
 copies the unit's `text` exactly: no prompt removed, no line joined, no citation
 added. A block split over parts is one frame, and its button appears only when
-the last part has loaded, so nobody copies half a command. The frame is named
-"code", not "command", because a literal can also be output or a policy file.
+the last part has loaded, so nobody copies half a command. Until then the "block
+not all loaded" words stand in the button's place, or under the text of a table;
+they are absent when no "Xem tiếp" is offered. The frame is named "code", not
+"command", because a literal can also be output or a policy file.
 
 | Words                | vi                                 | en                                        |
 | -------------------- | ---------------------------------- | ----------------------------------------- |
@@ -82,8 +88,8 @@ Invented text: each row of the table; a unit without `format` that looks like a
 command, a label and a table and gets none of their elements; a literal whose
 copied text equals the unit byte for byte, blank lines, indentation and trailing
 backslashes included; a literal split over "Xem tiếp", without a button and then
-with one; a reduced control with no frame, heading or button; no sideways page
-scroll at 320 and 390 px with a 300-character line; the parts list with two
-labels, three labels, labels after "Xem tiếp", no marks and a reduced control;
-the frame scrolled by keyboard; one tab stop fewer when a frame fits; both
-themes.
+with one; a part whose first part is missing, never with a button; a reduced
+control with no frame, heading or button; no sideways page scroll at 320 and 390
+px with a 300-character line; the parts list with two labels, three labels,
+labels after "Xem tiếp", no marks and a reduced control; the frame scrolled by
+keyboard; one tab stop fewer and no name line when a frame fits; both themes.
