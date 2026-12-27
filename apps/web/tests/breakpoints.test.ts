@@ -46,8 +46,39 @@ it.each([
   'if (innerWidth < limit) {}',
   'if (!(innerWidth < 768)) {}',
   'if (innerWidth < 768 - 1) {}',
+  'if (document.documentElement.clientWidth < 768) {}',
+  'if (document.body.offsetWidth < 768) {}',
+  'if (document.documentElement.getBoundingClientRect().width < 768) {}',
+  'if (window.visualViewport!.width < 768) {}',
+  'if ((visualViewport?.width ?? 0) < 768) {}',
+  'if (screen.width < 768) {}',
+  'if (screen.availWidth < 768) {}',
+  'if (window.outerWidth < 768) {}',
+  'const { clientWidth } = document.documentElement; if (clientWidth < 768) {}',
+  'const { width: wide } = window.visualViewport!; if (wide < 768) {}',
+  'const { width } = useWindowSize(); if (width.value < 768) {}',
+  'const size = useWindowSize({ initialWidth: 0 }); if (size.width.value < 768) {}',
+  'const wide = useBreakpoints(breakpointsTailwind).greater("md")',
+  '<p class="@md:flex" />',
+  '<p class="grid dark:@max-md:hidden" />',
+  '<p class="@min-[768px]:flex" />',
+  '<p class="@[48rem]/main:flex" />',
+  '<p class="not-@md:flex" />',
+  '@variant @max-md {}',
 ])('refuses a width condition it cannot read in %s', (text) => {
   expect(() => edges('sample', text, breakpoints)).toThrow(/^sample: cannot read/)
+})
+
+it.each([
+  'if (el.clientWidth < 768) {}',
+  'if (text.value!.scrollWidth > text.value!.clientWidth) {}',
+  'if (el.getBoundingClientRect().width < 768) {}',
+  'const { width } = useElementSize(el); if (width.value < 768) {}',
+  'const { height } = useWindowSize(); if (height.value < 768) {}',
+  'if (window.visualViewport!.height < 768) {}',
+  '<Picker @update:model-value="pick" @click="open" />',
+])('leaves a measurement that is not the width of the window alone in %s', (text) => {
+  expect(edges('sample', text, breakpoints)).toEqual([])
 })
 
 it('reads the widths of the Tailwind theme', () => {

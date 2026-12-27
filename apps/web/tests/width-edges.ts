@@ -81,6 +81,16 @@ function variants(text: string, breakpoints: Map<string, number>): Bound[] {
   })
 }
 
+const unreadable = [
+  /\b(?:documentElement|scrollingElement|document\.body|visualViewport|screen)\b[?!]?\.(?:getBoundingClientRect\(\)\.)?(?:(?:client|offset|avail)W|w)idth\b/,
+  /\bouterWidth\b/,
+  /\{[^{}]*(?:W|\bw)idth\b[^{}]*\}\s*=\s*(?:window\.)?(?:document\.(?:documentElement|scrollingElement|body)|visualViewport|screen|window)\b/,
+  /(?<!\{\s*height\b[^{},]*\}\s*=\s*)\buseWindowSize\s*\(/,
+  /\buseBreakpoints\s*\(/,
+  /(?<=^|[\s"'`:])(?:not-)?@(?:[\w-]+|(?:m(?:in|ax)-)?\[[^\]\s]+\])(?:\/[\w-]+)?:(?=[\w[(!*@-])(?![\w.:-]*=)/m,
+  /@variant\s+(?:not-)?@/,
+]
+
 export function edges(place: string, text: string, breakpoints: Map<string, number>): Edge[] {
   const queries: string[] = []
   const rest = text.replace(/@(?:media|container)\b([^{;"'`]*)/gi, (_, query) => {
@@ -89,6 +99,8 @@ export function edges(place: string, text: string, breakpoints: Map<string, numb
   })
   queries.push(...rest.split(/["'`\n]/).filter(part => /\(\s*(?:m(?:in|ax)-width\s*:|width\s*(?:[:=]|[<>]=?)\s*(?:[\d.]|calc|var|\$|$)|[^()]*(?:px|em|\))\s*(?:=|[<>]=?)\s*width\b|calc\([^<>=]*(?:=|[<>]=?)\s*width\b)/i.test(part)))
   try {
+    const unread = unreadable.map(form => form.exec(text)).find(Boolean)
+    if (unread) throw new Error(`cannot read the width in ${unread[0]}`)
     return [...queries.flatMap(query => condition(query.toLowerCase())), ...scripted(text), ...variants(text, breakpoints)].map(bound => ({ place, ...bound }))
   } catch (cause) {
     throw new Error(`${place}: ${(cause as Error).message}`, { cause })
