@@ -11,6 +11,7 @@ import (
 	"danny.vn/trachuan/internal/frameworks/build"
 	"danny.vn/trachuan/internal/frameworks/parse"
 	rowfixture "danny.vn/trachuan/internal/frameworks/releaserow/testfixture"
+	"danny.vn/trachuan/internal/frameworks/serve"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 )
@@ -31,33 +32,172 @@ func schemaThreeFixture(t *testing.T) (*pgx.Conn, EvaluationRequest) {
 	return conn, req
 }
 
-func TestBodyBlocks_ChangeNoResponse(t *testing.T) {
+type markedBody struct{ Format, Text string }
+
+func withoutBodyFormats(t *testing.T, seen invariantObservation) (invariantObservation, []markedBody) {
+	t.Helper()
+	var bodies []markedBody
+	if seen.Operation == "read" {
+		var response struct {
+			Items []struct {
+				Units []struct {
+					Kind   string `json:"kind"`
+					Text   string `json:"text"`
+					Format string `json:"format"`
+				} `json:"units"`
+			} `json:"items"`
+		}
+		require.NoError(t, json.Unmarshal(seen.Value, &response))
+		counts := map[string]int{}
+		for _, item := range response.Items {
+			for _, unit := range item.Units {
+				if unit.Kind == "body" {
+					bodies = append(bodies, markedBody{unit.Format, unit.Text})
+					if unit.Format != "" {
+						counts[unit.Format]++
+					}
+				}
+			}
+		}
+		value := string(seen.Value)
+		for format, count := range counts {
+			mark := `,"format":"` + format + `"`
+			require.Equal(t, count, strings.Count(value, mark))
+			value = strings.ReplaceAll(value, mark, "")
+		}
+		seen.Value = []byte(value)
+	}
+	for _, raw := range [][]byte{seen.Value, seen.Scores, seen.Evidence, seen.Text} {
+		require.NotContains(t, string(raw), "body_blocks", seen.Operation)
+		require.NotContains(t, string(raw), `"format"`, seen.Operation)
+	}
+	return seen, bodies
+}
+
+func stripFormats(t *testing.T, seen []invariantObservation) ([]invariantObservation, map[string][]markedBody) {
+	t.Helper()
+	require.NotEmpty(t, seen)
+	stripped := make([]invariantObservation, len(seen))
+	bodies := map[string][]markedBody{}
+	for i := range seen {
+		var found []markedBody
+		stripped[i], found = withoutBodyFormats(t, seen[i])
+		if len(found) > 0 {
+			bodies[seen[i].Mode] = found
+		}
+	}
+	return stripped, bodies
+}
+
+func TestBodyBlocks_MarkingChangesOnlyReadBodyUnits(t *testing.T) {
 	ctx := context.Background()
 	key := []byte(strings.Repeat("k", 32))
 	conn, req := schemaThreeFixture(t)
 	require.NoError(t, verifyRestored(ctx, conn, req))
-	responses := func(caller string) []invariantObservation {
-		engine, closeEngine, err := fixtureOpener(ctx, conn, key)
-		require.NoError(t, err)
-		defer closeEngine()
-		who := freeCaller()
-		if caller == "full" {
-			who = fullCaller()
-		}
-		seen, err := observe(ctx, engine, req, who)
-		require.NoError(t, err)
+	_, err := conn.Exec(ctx, `UPDATE control_text SET body=$1,notes='{Invented note}',tables='{A  B}'`, rowfixture.BlockBody)
+	require.NoError(t, err)
+	const free = "fw:fw-beta:1#A"
+	licensed := []string{"fw:fw-alpha:1#A", "fw:fw-alpha:2#A", "fw:fw-gamma:1#A"}
+	open := func(t *testing.T) Engine {
+		t.Helper()
+		engine, closeEngine, openErr := fixtureOpener(ctx, conn, key)
+		require.NoError(t, openErr)
+		t.Cleanup(closeEngine)
+		return engine
+	}
+	responses := func(t *testing.T, who serve.Caller) []invariantObservation {
+		t.Helper()
+		seen, observeErr := observe(ctx, open(t), req, who)
+		require.NoError(t, observeErr)
 		return seen
 	}
-	free, full := responses("free"), responses("full")
-	_, err := conn.Exec(ctx, rowfixture.MarkBodies)
-	require.NoError(t, err)
-	require.Equal(t, free, responses("free"))
-	require.Equal(t, full, responses("full"))
-	require.NotEmpty(t, full)
-	for _, response := range full {
-		require.NotContains(t, string(response.Value)+string(response.Text)+string(response.Evidence), "body_blocks")
-		require.NotContains(t, string(response.Value), `"format"`)
+	markLicensed := func(t *testing.T, list string) {
+		t.Helper()
+		tag, markErr := conn.Exec(ctx, `UPDATE control_text t SET body_blocks=$1::text::jsonb FROM control c JOIN framework_version v ON v.id=c.version_id WHERE c.id=t.control_id AND v.access='licensed'`, list)
+		require.NoError(t, markErr)
+		require.EqualValues(t, len(licensed), tag.RowsAffected())
 	}
+	lines := func(format string) []markedBody {
+		var units []markedBody
+		for _, line := range strings.Split(rowfixture.BlockBody, "\n") {
+			if line != "" {
+				units = append(units, markedBody{format, line})
+			}
+		}
+		return units
+	}
+	callers := []struct {
+		name  string
+		who   serve.Caller
+		reads []string
+	}{
+		{"nothing", serve.Caller{Readable: func(string, string) bool { return false }}, nil},
+		{"free", freeCaller(), []string{free}},
+		{"full", fullCaller(), append([]string{free}, licensed...)},
+	}
+	bodiesOf := func(handles []string, units []markedBody) map[string][]markedBody {
+		bodies := map[string][]markedBody{}
+		for _, handle := range handles {
+			bodies[handle] = units
+		}
+		return bodies
+	}
+	unmarked, marked := map[string][]invariantObservation{}, map[string][]invariantObservation{}
+	for _, caller := range callers {
+		t.Run("unmarked/"+caller.name, func(t *testing.T) {
+			unmarked[caller.name] = responses(t, caller.who)
+			_, bodies := stripFormats(t, unmarked[caller.name])
+			require.Equal(t, bodiesOf(caller.reads, lines("")), bodies)
+		})
+	}
+	_, err = conn.Exec(ctx, rowfixture.MarkBodies)
+	require.NoError(t, err)
+	for _, caller := range callers {
+		t.Run("text/"+caller.name, func(t *testing.T) {
+			marked[caller.name] = responses(t, caller.who)
+			stripped, bodies := stripFormats(t, marked[caller.name])
+			require.Equal(t, unmarked[caller.name], stripped)
+			require.Equal(t, bodiesOf(caller.reads, lines("text")), bodies)
+		})
+	}
+	markLicensed(t, rowfixture.BlockList)
+	for _, caller := range callers {
+		t.Run("every format/"+caller.name, func(t *testing.T) {
+			seen := responses(t, caller.who)
+			_, bodies := stripFormats(t, seen)
+			if caller.name != "full" {
+				require.Equal(t, marked[caller.name], seen)
+				return
+			}
+			want := bodiesOf(licensed, []markedBody{
+				{"label", "Audit:"}, {"text", "Run it."}, {"literal", "$ one \\\n  two \\\n\n$ three"}, {"table", "A  B\n1  2"}, {"table", "A  B\n3  4"},
+			})
+			want[free] = lines("text")
+			require.Equal(t, want, bodies)
+			require.Len(t, seen, len(marked[caller.name]))
+			for i, before := range marked[caller.name] {
+				if before.Operation != "read" || before.Mode == free {
+					require.Equal(t, before, seen[i])
+				}
+			}
+		})
+	}
+	markLicensed(t, rowfixture.BadBlockLists()["gap"])
+	for _, caller := range callers[:2] {
+		t.Run("bad list/"+caller.name, func(t *testing.T) {
+			require.Equal(t, marked[caller.name], responses(t, caller.who))
+		})
+	}
+	t.Run("bad list/full", func(t *testing.T) {
+		response, readErr := open(t).Read(ctx, serve.ReadRequest{Items: []serve.ReadItem{{Handle: licensed[0]}, {Handle: free}}}, fullCaller())
+		require.NoError(t, readErr)
+		require.Len(t, response.Items, 2)
+		require.Equal(t, "text_unavailable", response.Items[0].Error)
+		require.Len(t, response.Items[0].Units, 1)
+		require.Equal(t, "head", response.Items[0].Units[0].Kind)
+		require.Empty(t, response.Items[1].Error)
+		require.True(t, response.Items[1].Complete)
+	})
 }
 
 func TestMutation_ChangesBodyBlocksWithBody(t *testing.T) {

@@ -6,6 +6,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/retrieval"
 )
 
@@ -39,18 +40,42 @@ func cutBoundary(text []rune, limit int) int {
 	return end
 }
 
-func textUnits(title, body string, notes, tables []string, source string) []ReadUnit {
+func textUnits(title, body string, blocks []parse.TextBlock, notes, tables []string, source string) []ReadUnit {
 	units := []ReadUnit{textUnit("title_original", title, source)}
-	for _, line := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
-		if line != "" {
-			units = append(units, textUnit("body", line, source))
-		}
+	if blocks == nil {
+		units = append(units, lineUnits(strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n"), "", source)...)
+	} else {
+		units = append(units, blockUnits(strings.Split(body, "\n"), blocks, source)...)
 	}
 	for _, note := range notes {
 		units = append(units, textUnit("note", note, source))
 	}
 	for _, table := range tables {
 		units = append(units, textUnit("table", table, source))
+	}
+	return units
+}
+
+func lineUnits(lines []string, format, source string) []ReadUnit {
+	var units []ReadUnit
+	for _, line := range lines {
+		if line != "" {
+			unit := textUnit("body", line, source)
+			unit.Format = format
+			units = append(units, unit)
+		}
+	}
+	return units
+}
+
+func blockUnits(lines []string, blocks []parse.TextBlock, source string) []ReadUnit {
+	var units []ReadUnit
+	for _, block := range blocks {
+		text := lines[block.First : block.Last+1]
+		if block.Format != parse.BlockText {
+			text = []string{strings.Join(text, "\n")}
+		}
+		units = append(units, lineUnits(text, block.Format, source)...)
 	}
 	return units
 }

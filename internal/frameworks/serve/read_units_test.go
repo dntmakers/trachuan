@@ -10,7 +10,7 @@ import (
 )
 
 func TestReadText_ParagraphsNotesAndTables(t *testing.T) {
-	units := textUnits("Publisher", "first\n\nsecond\n \n", []string{"note"}, []string{"table"}, "")
+	units := textUnits("Publisher", "first\n\nsecond\n \n", nil, []string{"note"}, []string{"table"}, "")
 	var kinds, texts []string
 	for _, unit := range units {
 		kinds = append(kinds, unit.Kind)
@@ -83,7 +83,7 @@ func TestReadPage_ContinuationsAndCallCap(t *testing.T) {
 func TestReadText_LabelsOCRTextUnits(t *testing.T) {
 	for _, source := range []string{"", "ocr", "ocr_agent_corrected"} {
 		t.Run(source, func(t *testing.T) {
-			units := textUnits("Publisher", "first\nsecond", []string{"note"}, []string{"table"}, source)
+			units := textUnits("Publisher", "first\nsecond", nil, []string{"note"}, []string{"table"}, source)
 			require.Len(t, units, 5)
 			for _, unit := range units {
 				require.Equal(t, source, unit.TextSource, unit.Kind)
@@ -129,7 +129,7 @@ func serializedRaw(value any) string {
 }
 
 func TestReadText_LabelsOnlyUnitsWithText(t *testing.T) {
-	units := textUnits("", "first", []string{""}, []string{"table"}, "ocr")
+	units := textUnits("", "first", nil, []string{""}, []string{"table"}, "ocr")
 	require.Equal(t, []string{"title_original", "body", "note", "table"}, []string{units[0].Kind, units[1].Kind, units[2].Kind, units[3].Kind})
 	require.Equal(t, []string{"", "ocr", "", "ocr"}, []string{units[0].TextSource, units[1].TextSource, units[2].TextSource, units[3].TextSource})
 }
@@ -170,4 +170,8 @@ func TestReadHead_EndsTheItemWithoutItsText(t *testing.T) {
 	page, cost = e.readHead(head, c, p, 1000)
 	require.Equal(t, ReadItemResult{Handle: c.Handle, Error: "text_unavailable"}, page)
 	require.Zero(t, cost)
+}
+
+func TestReadDigest_BindsTheReadPartsFormat(t *testing.T) {
+	require.Equal(t, digestValue([]string{"read-parts/2", "fw:fw-alpha:2#A-1", "control"}), readDigest("fw:fw-alpha:2#A-1", "control"))
 }

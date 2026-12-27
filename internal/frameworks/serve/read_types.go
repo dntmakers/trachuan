@@ -37,6 +37,7 @@ type ReadUnit struct {
 	Head       *ReadHead    `json:"head,omitempty"`
 	Version    *Framework   `json:"version,omitempty"`
 	Text       string       `json:"text,omitempty"`
+	Format     string       `json:"format,omitempty"`
 	TextSource string       `json:"text_source,omitempty"`
 	Edge       *MappingEdge `json:"edge,omitempty"`
 	Outline    *Outline     `json:"outline,omitempty"`

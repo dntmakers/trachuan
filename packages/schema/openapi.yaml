@@ -5395,6 +5395,13 @@ components:
           $ref: '#/components/schemas/Framework'
         text:
           type: string
+        format:
+          type: string
+          enum:
+            - text
+            - label
+            - literal
+            - table
         text_source: *frameworkTextSource
         edge:
           $ref: '#/components/schemas/FrameworkMappingEdge'

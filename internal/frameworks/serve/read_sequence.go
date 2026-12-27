@@ -54,16 +54,19 @@ func (e *Engine) readSequence(ctx context.Context, tx pgx.Tx, cursor continuatio
 			if !fits {
 				return units, textUnavailable, nil
 			}
+			var bodyBlocks []parse.TextBlock
 			if blocks != nil {
-				if _, blocksErr := parse.DecodeTextBlocks(blocks, body); blocksErr != nil {
+				decoded, blocksErr := parse.DecodeTextBlocks(blocks, body)
+				if blocksErr != nil {
 					return units, textUnavailable, nil
 				}
+				bodyBlocks = decoded
 			}
 			label := ""
 			if source != nil {
 				label = *source
 			}
-			units = append(units, textUnits(title, body, notes, tables, label)...)
+			units = append(units, textUnits(title, body, bodyBlocks, notes, tables, label)...)
 		}
 		rows, mappingErr := e.loadMappingRows(ctx, tx, MappingsRequest{Handle: h.String()}, nil, 0)
 		if mappingErr != nil {

@@ -137,8 +137,9 @@ working. A `next` never crosses into a release with blocks: it binds the release
 and answers `release_expired`.
 
 MCP and the web API return the same units. The framework section of `guide` adds
-one sentence: `format:"literal"` is the publisher's fixed-pitch text; join all
-parts before using it.
+one sentence: `format:"literal"` is the publisher's fixed-pitch text; when it
+comes in parts, join the `text` of parts 1 to `parts` with nothing between them
+before using it.
 
 `search` snippets carry no `format`: a snippet is a cut of a chunk and may cross
 blocks.
