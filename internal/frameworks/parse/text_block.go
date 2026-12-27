@@ -17,6 +17,8 @@ const (
 
 	maxTextBlocks = 16384
 	storedBlock   = `{"last": , "first": , "format": "literal"}, `
+
+	MaxTextBlockBytes = len("[]") + maxTextBlocks*(len(storedBlock)+2*len("1073741823"))
 )
 
 type TextBlock struct {

@@ -66,6 +66,7 @@ func TestPrepareVision_HistoricalRecipeCannotSend(t *testing.T) {
 }
 
 func TestPrepareVision_RejectsRegistryIdentityMismatch(t *testing.T) {
+	t.Parallel()
 	for name, mutate := range map[string]func(*registry.Registry){
 		"unknown recipe":    func(r *registry.Registry) { r.Frameworks[0].OCR.VisionRecipe = "unknown" },
 		"missing OCR":       func(r *registry.Registry) { r.Frameworks[0].OCR = nil },
@@ -86,6 +87,7 @@ func TestPrepareVision_RejectsRegistryIdentityMismatch(t *testing.T) {
 }
 
 func TestPrepareVision_HistoricalPaidEvidenceRestoration(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		paid    int
@@ -171,6 +173,7 @@ func TestPrepareVision_RejectsUnsupportedRegistryVersion(t *testing.T) {
 }
 
 func TestPrepareVision_VersionTwoReachesChecker(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
 	reg.Frameworks[0].OCR = &registry.OCR{SchemaVersion: 2, Source: "source.pdf", VisionRecipe: registry.CurrentVisionRecipe, VisionTerms: googleTermsID, Checkers: []registry.OCRChecker{{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: claudeTermsID}}}
 	err := prepareVision(context.Background(), managed, work, reg, cap, googleTermsID, prepareVisionImages(t), 2, 0, false, func() time.Time { return *now }, client)
@@ -253,6 +256,7 @@ func TestPrepareVision_CapStopsBeforePublication(t *testing.T) {
 }
 
 func TestPrepareVision_RetryFailedPageOnly(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, calls, now := prepareVisionFixture(t)
 	cap.VisionRequests = 3
 	reg.OCRCaps[0] = cap
@@ -377,6 +381,7 @@ func prepareVisionFixture(t *testing.T) (string, string, *registry.Registry, reg
 }
 
 func TestPrepareVision_VersionTwoClaudeSuccess(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	reg.Frameworks[0].OCR = &registry.OCR{SchemaVersion: 2, Source: "source.pdf", VisionRecipe: registry.CurrentVisionRecipe, VisionTerms: googleTermsID, Checkers: []registry.OCRChecker{{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: claudeTermsID}}}
 	transport := &fakeCheckTransport{}

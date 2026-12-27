@@ -143,6 +143,7 @@ func (s *sealedCorrection) forgeCorrectedCheck(t *testing.T, change func(map[str
 }
 
 func TestReplayCorrection_IsolatedGuards(t *testing.T) {
+	t.Parallel()
 	f := newCorrectedFixture(t, false)
 	f.checkedCorrection(t)
 	s := f.sealCorrection(t, nil)

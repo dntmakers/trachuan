@@ -76,6 +76,7 @@ func (s *sealedCorrection) bound() map[string]string {
 }
 
 func TestCaptureCorrection_SealsSnapshotFour(t *testing.T) {
+	t.Parallel()
 	f := newCorrectedFixture(t, false)
 	checkRecord := f.checkedCorrection(t)
 	s := f.sealCorrection(t, nil)
@@ -111,6 +112,7 @@ func TestCaptureCorrection_SealsSnapshotFour(t *testing.T) {
 }
 
 func TestCaptureCorrection_Waivers(t *testing.T) {
+	t.Parallel()
 	f := newCorrectedFixture(t, false)
 	f.checkedCorrection(t)
 	sourceWaiver := correctionWaiver(waiverBinding{Code: f.code, Version: f.version, PDFSHA256: f.vision.Vision.PDFSHA256, CheckManifestSHA256: f.source}, correctionWaiverItem(waiverDigest, "8", " "))
@@ -201,6 +203,7 @@ func (f *correctedFixture) claudeVisionCheck(t *testing.T, at time.Time) string 
 }
 
 func TestCaptureCorrection_ReplayGateRefusesDifferentDecision(t *testing.T) {
+	t.Parallel()
 	f := newCorrectedFixture(t, false)
 	f.checkedCorrection(t)
 	_, err := f.sealWith(t, f.captureRegistry(), nil, func(rows []captureRow) {
@@ -212,6 +215,7 @@ func TestCaptureCorrection_ReplayGateRefusesDifferentDecision(t *testing.T) {
 }
 
 func TestCaptureCorrection_SealsIndependentVisionCheck(t *testing.T) {
+	t.Parallel()
 	f := newCorrectedFixture(t, false)
 	checkRecord := f.checkedCorrection(t)
 	api := f.claudeVisionCheck(t, f.at.Add(3*time.Minute))

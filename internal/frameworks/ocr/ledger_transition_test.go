@@ -321,6 +321,7 @@ func TestLedgerOpen_RecoversUnapprovedPaidSendAsNotSent(t *testing.T) {
 }
 
 func TestVisionRetry_AbandonedAttemptRequiresRetryFlag(t *testing.T) {
+	t.Parallel()
 	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -380,6 +381,7 @@ func TestVisionRetry_AbandonedAttemptRequiresRetryFlag(t *testing.T) {
 }
 
 func TestVisionRetry_DamagedPageIsSuperseded(t *testing.T) {
+	t.Parallel()
 	requireOCRFS(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -540,6 +542,7 @@ func TestLedger_RebuildsReservedSpaceForUncertainAttempt(t *testing.T) {
 }
 
 func TestVisionLedger_RecordsFailureOrUncertain(t *testing.T) {
+	t.Parallel()
 	requireOCRFS(t)
 	cases := []struct {
 		name    string

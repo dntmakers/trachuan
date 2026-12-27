@@ -118,3 +118,7 @@ func TestCISBenchmark_AWS(t *testing.T) {
 		}
 	})
 }
+
+func TestCISBenchmark_AWSLabelLines(t *testing.T) {
+	cisTestLabelLines(t, cisAWSFoundations710(), cisLabelLines{10.379999999999995, 9.899999999999977, "959e325e55b5b6f5d91853b723714eedc8a2fed26a377f57c4d9756de26f7dd0"})
+}

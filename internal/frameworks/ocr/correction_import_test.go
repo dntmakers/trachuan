@@ -15,6 +15,7 @@ import (
 func correctionFindingPages() []int { return []int{1, 3, 4, 5, 6, 7, 8, 9, 10} }
 
 func TestCorrectionImport_EndToEnd(t *testing.T) {
+	t.Parallel()
 	texts := correctionTexts(10)
 	f := newCorrectionFixture(t, texts, correctionFindingPages())
 	run, replies := f.validRun(t)
@@ -105,6 +106,7 @@ func TestCorrectionImport_EndToEnd(t *testing.T) {
 }
 
 func TestCorrectionImport_ReplyBindings(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		mutate func(*testing.T, *correctionFixture, string, [][]byte) [][]byte
@@ -163,6 +165,7 @@ func assertNoCorrectionPublication(t *testing.T, f *correctionFixture, run strin
 }
 
 func TestCorrectionImport_ReceiptWindowAndModel(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		receipts func(*correctionFixture, time.Time) []correctionReceipt
@@ -208,6 +211,7 @@ func TestCorrectionImport_ReceiptWindowAndModel(t *testing.T) {
 }
 
 func TestCorrectionImport_NoEffectiveEdit(t *testing.T) {
+	t.Parallel()
 	f := newCorrectionFixture(t, correctionTexts(1), []int{1})
 	run := f.export(t)
 	replies := [][]byte{f.reply(t, run, run, "correction", 1, "")}
@@ -227,6 +231,7 @@ func TestCorrectionImport_NoEffectiveEdit(t *testing.T) {
 }
 
 func TestCorrectionImport_EmptyBatchAmongEdits(t *testing.T) {
+	t.Parallel()
 	f := newCorrectionFixture(t, correctionTexts(10), correctionFindingPages())
 	run := f.export(t)
 	replies := [][]byte{f.reply(t, run, run, "correction", 1, ""), f.reply(t, run, run, "correction", 2, f.edits(t, run, 2, "7", "8"))}

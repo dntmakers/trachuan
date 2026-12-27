@@ -23,9 +23,6 @@ func TestStoredSteps_ExactNumbers(t *testing.T) {
 			original := recipe{Name: step, Version: 1, Parameters: map[string]any{"forms": map[string]any{"citation_max_bytes": 64}}}
 			require.NoError(t, writeFile(dir, "a", nil))
 			require.NoError(t, writeJSON(dir, "manifest.json", manifest{Recipe: value, Outputs: map[string]string{"a": digest(nil)}}))
-			if validate(dir, original, nil) == nil {
-				t.Error("validated altered step")
-			}
 			if new(runState).validateStep(base, step, original, nil) == nil {
 				t.Error("resumed altered step")
 			}

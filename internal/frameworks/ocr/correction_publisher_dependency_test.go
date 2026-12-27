@@ -9,6 +9,7 @@ import (
 )
 
 func TestCorrectionPublisher_RejectsEvidenceChangedDuringDependencyProof(t *testing.T) {
+	t.Parallel()
 	f := newCorrectionFixture(t, correctionTexts(1), []int{1})
 	run, _ := f.validRun(t)
 	in, err := importCorrectionInputs(context.Background(), f.l, f.reg, f.code, f.version, f.source, f.opts)

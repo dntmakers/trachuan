@@ -53,7 +53,9 @@ empty list. `null` means the parser does not know: every edition outside the
 ownership result, never from the joined text.
 
 A list has at most 16,384 blocks, and its stored bytes are bounded from the
-body's line count before decoding.
+body's line count before decoding. In a database, SQL first compares the list
+with the size of the largest valid list, so an oversized one fails its check
+without leaving the database.
 
 The same function runs in four places:
 
@@ -63,6 +65,17 @@ The same function runs in four places:
 | `build`, on each `controls/2` record it loads                | the step fails                                                                                                        |
 | `server release-check`, on every row of the restored release | the check fails with the step name `text blocks`, so the host never activates the release                             |
 | `read`, on the one row it serves                             | that item ends after its head with `error: "text_unavailable"` and no `next`; other items and the call are unaffected |
+
+On every release schema, a control's title, body, notes and tables together hold
+at most 2,000,000 bytes, and no more notes and tables than that: `parse` and
+`build` fail above it, and `release-check` and `read` decide it in SQL and treat
+the control like a bad list, while a `search` hit on it stands without
+`title_original`, `snippet` and `text_source`.
+
+With the same step name, on every release schema, `release-check` refuses a
+control without its text row and a null title, body, note or table where `read`
+needs a value. On schema 3 it also refuses a null list for any control of a
+`cis-benchmark` edition.
 
 A wrong list therefore cannot go live, and a row damaged later costs one
 control's text, not the call. Only a caller who may read the text can see the

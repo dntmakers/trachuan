@@ -4,7 +4,7 @@ import { once } from 'node:events'
 import { createInterface } from 'node:readline'
 import { expect, test, type Page } from './test'
 import { openAccount } from './account-fixture'
-import { measure, measureSome } from './measure'
+import { leastRadius, measure, measureSome } from './measure'
 
 async function withTopicSite(run: (origin: string) => Promise<void>) {
   const api = createServer((request, response) => {
@@ -43,7 +43,7 @@ async function checkChrome(page: Page, path: string, colorScheme: 'light' | 'dar
   for (const pill of hasPills ? await measureSome(pills, path) : await measure(pills)) {
     const message = `${path} ${pill.element}`
     expect(pill.height, message).toBeGreaterThanOrEqual(44)
-    expect(pill.radius, message).toBeGreaterThanOrEqual(pill.height / 2)
+    expect(pill.radius, message).toBeGreaterThanOrEqual(leastRadius(pill))
   }
   await page.keyboard.press('Tab')
   expect(await page.evaluate(() => {

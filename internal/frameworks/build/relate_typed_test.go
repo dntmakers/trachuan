@@ -314,6 +314,14 @@ func runStepsUpTo(t *testing.T, env typedRelateEnv, steps []string) {
 	}
 }
 
+func runStepsOnce(t *testing.T, env typedRelateEnv, name string, steps []string) {
+	t.Helper()
+	completeOnce(t, env.work, name, func() error {
+		runStepsUpTo(t, env, steps)
+		return nil
+	})
+}
+
 func resealRelateManifest(t *testing.T, base string) {
 	t.Helper()
 	dir := filepath.Join(base, "relate")
@@ -655,7 +663,7 @@ func TestRelate_VerifyArtifactRejectsEveryTamperOnResumeAndLoad(t *testing.T) {
 				knowledgeYAML: syntheticKnowledgeEntryYAML("law-link-1", "vn:vbpl:1", "dieu-5", "ciscontrols", "v8.1", "CIS-1", lawQuote, cisSHA, target),
 				lawTargets:    []lawinput.ProjectedTarget{target},
 			})
-			runStepsUpTo(t, env, []string{"snapshot", "parse", "relate", "chunk", "embed"})
+			runStepsOnce(t, env, "relate with a law link", []string{"snapshot", "parse", "relate", "chunk", "embed"})
 			tc.tamper(t, filepath.Join(env.base, "relate"))
 			resealRelateManifest(t, env.base)
 
@@ -726,9 +734,8 @@ func TestRelate_LicensedTitlePerturbationInvariant(t *testing.T) {
 
 func TestRelate_ResumePreservesRecipe4And5AndRefusesInvalidDispatch(t *testing.T) {
 	t.Run("recipe 4 preserved without rewriting", func(t *testing.T) {
-		work := fixture(t)
+		work := completedFixture(t)
 		base := filepath.Join(work, "20990101")
-		require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
 		relateDir := filepath.Join(base, "relate")
 		edgesPath := filepath.Join(relateDir, "edges.jsonl")
 		legacyEdge := []byte(`{"from":{"code":"fw-alpha","version":"v1","citation":"A-2"},"to":{"code":"fw-beta","version":"v1","citation":"A-2"},"relation":"related","source":"nist-olir","resolved":true}` + "\n")
@@ -768,7 +775,7 @@ func TestRelate_ResumePreservesRecipe4And5AndRefusesInvalidDispatch(t *testing.T
 		env := setupTypedRelateEnv(t, typedRelateConfig{
 			reviewedEdges: `{"from":{"code":"ciscontrols","version":"v8.1","citation":"CIS-1"},"to":{"code":"iso27001","version":"2022","citation":"A.5.2"},"relation":"equivalent","source":"cis-v8.1-mappings"}` + "\n",
 		})
-		runStepsUpTo(t, env, []string{"snapshot", "parse", "relate", "chunk", "embed"})
+		runStepsOnce(t, env, "relate with a reviewed edge", []string{"snapshot", "parse", "relate", "chunk", "embed"})
 		v2Raw := convertRelateToRecipe5(t, env.base)
 
 		edgesPath := filepath.Join(env.base, "relate/edges.jsonl")
@@ -864,7 +871,7 @@ func TestRelate_ResumePreservesRecipe4And5AndRefusesInvalidDispatch(t *testing.T
 				env := setupTypedRelateEnv(t, typedRelateConfig{
 					reviewedEdges: `{"from":{"code":"ciscontrols","version":"v8.1","citation":"CIS-1"},"to":{"code":"iso27001","version":"2022","citation":"A.5.2"},"relation":"equivalent","source":"cis-v8.1-mappings"}` + "\n",
 				})
-				runStepsUpTo(t, env, []string{"snapshot", "parse", "relate", "chunk", "embed"})
+				runStepsOnce(t, env, "relate with a reviewed edge", []string{"snapshot", "parse", "relate", "chunk", "embed"})
 				convertRelateToRecipe5(t, env.base)
 				tc.tamper(t, filepath.Join(env.base, "relate"))
 				resealRelateManifest(t, env.base)
@@ -945,7 +952,7 @@ func TestRelate_ResumePreservesRecipe4And5AndRefusesInvalidDispatch(t *testing.T
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				env := setupTypedRelateEnv(t, typedRelateConfig{})
-				runStepsUpTo(t, env, []string{"snapshot", "parse", "relate", "chunk", "embed"})
+				runStepsOnce(t, env, "relate without inputs", []string{"snapshot", "parse", "relate", "chunk", "embed"})
 				path := filepath.Join(env.base, "relate/manifest.json")
 				m := readRows[manifest](t, path)[0]
 				m.Recipe.Version = tc.version

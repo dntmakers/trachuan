@@ -214,7 +214,7 @@ func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {
 	})
 
 	t.Run("fails closed even with seam when callback skipped", func(t *testing.T) {
-		work := fixture(t)
+		work := builtFixture(t)
 		opts := RunOptions{
 			ParserTable:       parse.Default(),
 			OCRCapture:        &fakeCapture{},
@@ -227,7 +227,7 @@ func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {
 	})
 
 	t.Run("resets inspection result on repeat callback failure", func(t *testing.T) {
-		work := fixture(t)
+		work := builtFixture(t)
 		calls := 0
 		opts := RunOptions{
 			ParserTable:       parse.Default(),
@@ -248,7 +248,7 @@ func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {
 	})
 
 	t.Run("refuses edges pass false from inspector", func(t *testing.T) {
-		work := fixture(t)
+		work := builtFixture(t)
 		opts := RunOptions{
 			ParserTable:       parse.Default(),
 			OCRCapture:        &fakeCapture{},
@@ -265,7 +265,7 @@ func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {
 	})
 
 	t.Run("refuses downstream pass false from inspector", func(t *testing.T) {
-		work := fixture(t)
+		work := builtFixture(t)
 		opts := RunOptions{
 			ParserTable:       parse.Default(),
 			OCRCapture:        &fakeCapture{},
@@ -282,7 +282,7 @@ func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {
 	})
 
 	t.Run("nil connection reaching real inspector returns hidden evaluate database error", func(t *testing.T) {
-		work := fixture(t)
+		work := builtFixture(t)
 		opts := RunOptions{ParserTable: parse.Default(), OCRCapture: &fakeCapture{}, projectDownstream: syntheticDownstreamProjector}
 		err := testRunWithOptions(context.Background(), "20990101", &bytes.Buffer{}, fakeEmbedder{}, fakeDatabase{}, opts)
 		require.Error(t, err)
@@ -292,7 +292,7 @@ func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {
 	})
 
 	t.Run("hides non-static error from Evaluate", func(t *testing.T) {
-		work := fixture(t)
+		work := builtFixture(t)
 		opts := RunOptions{
 			ParserTable:       parse.Default(),
 			OCRCapture:        &fakeCapture{},
@@ -307,7 +307,7 @@ func TestEvaluateStep_FailClosedCallbackAndHiding(t *testing.T) {
 	})
 
 	t.Run("hides non-static error from inspect callback", func(t *testing.T) {
-		work := fixture(t)
+		work := builtFixture(t)
 		secret := "SENSITIVE_DRIVER_LEAK_42"
 		opts := RunOptions{
 			ParserTable:       parse.Default(),

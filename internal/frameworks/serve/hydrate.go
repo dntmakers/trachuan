@@ -5,6 +5,8 @@ import (
 	"maps"
 	"slices"
 
+	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
+	"danny.vn/trachuan/internal/frameworks/parse"
 	"danny.vn/trachuan/internal/retrieval"
 	"github.com/jackc/pgx/v5"
 )
@@ -80,17 +82,21 @@ func labelHit(hit *Hit, source string) {
 
 type controlText struct{ title, body, source string }
 
-const ocrSourceSQL = `(SELECT s.text_source FROM source_file s WHERE s.version_id=c.version_id AND s.text_source IN ('ocr','ocr_agent_corrected'))`
+const (
+	ocrSourceSQL    = `(SELECT s.text_source FROM source_file s WHERE s.version_id=c.version_id AND s.text_source IN ('ocr','ocr_agent_corrected'))`
+	controlTextFits = `
+ CROSS JOIN LATERAL (SELECT ` + schema.ControlTextSizeSQL + `<=$3 AS fits OFFSET 0) s`
+)
 
 func hydrateText(ctx context.Context, tx pgx.Tx, readable, controls, chunks []int64, lookup bool) (map[int64]controlText, error) {
-	sql := `SELECT t.control_id,t.title_original,b.content,` + ocrSourceSQL + ` FROM control_text t
- JOIN control c ON c.id=t.control_id JOIN body_chunk b ON b.control_id=c.id AND b.version_id=c.version_id
- WHERE c.version_id=ANY($1::bigint[]) AND c.id=ANY($2::bigint[]) AND b.id=ANY($3::bigint[])`
-	args := []any{readable, controls, chunks}
+	sql := `SELECT t.control_id,CASE WHEN s.fits AND octet_length(b.content)<=$3 THEN t.title_original ELSE '' END,CASE WHEN s.fits AND octet_length(b.content)<=$3 THEN b.content ELSE '' END,` + ocrSourceSQL + ` FROM control_text t
+ JOIN control c ON c.id=t.control_id JOIN body_chunk b ON b.control_id=c.id AND b.version_id=c.version_id` + controlTextFits + `
+ WHERE c.version_id=ANY($1::bigint[]) AND c.id=ANY($2::bigint[]) AND b.id=ANY($4::bigint[])`
+	args := []any{readable, controls, parse.MaxControlTextBytes, chunks}
 	if lookup {
-		sql = `SELECT t.control_id,t.title_original,t.body,` + ocrSourceSQL + ` FROM control_text t JOIN control c ON c.id=t.control_id
+		sql = `SELECT t.control_id,CASE WHEN s.fits THEN t.title_original ELSE '' END,CASE WHEN s.fits THEN t.body ELSE '' END,` + ocrSourceSQL + ` FROM control_text t JOIN control c ON c.id=t.control_id` + controlTextFits + `
  WHERE c.version_id=ANY($1::bigint[]) AND c.id=ANY($2::bigint[])`
-		args = args[:2]
+		args = args[:3]
 	}
 	rows, err := tx.Query(ctx, sql, args...)
 	if err != nil {

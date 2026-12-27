@@ -180,6 +180,7 @@ func cisAWSComputeFixture(omitted map[string][]string, audit func(*cisAWSCompute
 		in.BBox = append(in.BBox, b.page)
 	}
 	p.gridSHA = cisTestGridHash()
+	p.text.labelLines = cisLabelLines{}
 	p.text.fieldSHA = cisAWSComputeFieldHash(omitted)
 	return in, p
 }
@@ -215,7 +216,7 @@ func TestCISBenchmark_AWSComputeEdition(t *testing.T) {
 	const id, code, version, revision = "cisbenchawscompute-v2-0-1-pdf", "cisbenchawscompute", "v2.0.1", "1"
 	const sha = "abc3dc4fd33ad01205063b84d15d3b0fbe676ad1e480b11122dd67d351cb5e87"
 	p := cisAWSCompute201()
-	if cisAWSCompute201SHA != sha || !p.titleTokens || p.pins() != (cisPins{fieldPresence: true}) || len(p.exceptions.gaps)+len(p.exceptions.omissions) != 0 {
+	if cisAWSCompute201SHA != sha || !p.titleTokens || p.pins() != (cisPins{fieldPresence: true, labelLines: true}) || len(p.exceptions.gaps)+len(p.exceptions.omissions) != 0 {
 		t.Fatal("wrong edition constants")
 	}
 	if p.gridSHA != "50a6f2578b09ffb6163289bafac90a2b852075e814d9bfab01f52c190a72fa42" || p.text.fieldSHA != "647a286e58eddcf753291040267b14e3de401ac1bb0cca1991179c0f94f1e1e4" {

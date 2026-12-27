@@ -69,6 +69,7 @@ func TestAgentCheckBundle_RoundTrip(t *testing.T) {
 }
 
 func TestAgentCheckBundle_RejectsDamagedMembers(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"missing", "extra", "link", "mode", "size", "digest", "batches"} {
 		t.Run(name, func(t *testing.T) {
 			s, work, v, _ := testBundleStore(t)

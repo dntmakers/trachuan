@@ -277,8 +277,7 @@ func TestDatabase_TypedEdgesRefusals(t *testing.T) {
 
 func TestDatabase_RecipeFourDumpCompatibility(t *testing.T) {
 	ctx := context.Background()
-	work := fixture(t)
-	require.NoError(t, testRun(ctx, "20990101", &bytes.Buffer{}))
+	work := completedFixture(t)
 	base := filepath.Join(work, "20990101")
 
 	edgesData := []byte(strings.Join([]string{

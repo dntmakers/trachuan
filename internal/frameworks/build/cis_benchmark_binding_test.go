@@ -183,8 +183,8 @@ func cisCheckBenchmarkBinding(t *testing.T, name, code, version, stale string) {
 		stage := newStagedOutputs(tmp)
 		require.NoError(t, writeFile(tmp, "artifact", []byte("invented"), stage))
 		require.NoError(t, seal(tmp, target, previous, nil, stage))
-		require.NoError(t, validate(target, previous, nil))
-		require.ErrorContains(t, validate(target, current, nil), "inputs or recipe changed")
+		require.NoError(t, new(runState).validateStep(base, "parse", previous, nil))
+		require.ErrorContains(t, new(runState).validateStep(base, "parse", current, nil), "inputs or recipe changed")
 	})
 }
 

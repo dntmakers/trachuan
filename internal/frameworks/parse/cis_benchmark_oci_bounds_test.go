@@ -242,3 +242,7 @@ func TestCISBenchmark_OCIIGOffsets(t *testing.T) {
 		}
 	}
 }
+
+func TestCISBenchmark_OCILabelLines(t *testing.T) {
+	cisTestLabelLines(t, cisOCIFoundations312(), cisLabelLines{10.379999999999995, 9.810000000000002, "02b5f7f98ca884b9c5259cce618bd533b99a54cb42b19ae9d389f74c093bd0ce"})
+}

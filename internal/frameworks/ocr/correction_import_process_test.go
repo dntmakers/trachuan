@@ -11,6 +11,7 @@ import (
 )
 
 func TestCorrectionImport_ProcessOutput(t *testing.T) {
+	t.Parallel()
 	f := newCorrectionFixture(t, correctionTexts(1), []int{1})
 	run, _ := f.validRun(t)
 	binary, dir := agentImportProcessBinary(t)

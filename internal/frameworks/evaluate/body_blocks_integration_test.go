@@ -234,3 +234,28 @@ func TestMutation_ChangesBodyBlocksWithBody(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, comparisonFailures(before, got))
 }
+
+func TestBadBlockList_ChangesNoReducedResponse(t *testing.T) {
+	ctx := context.Background()
+	key := []byte(strings.Repeat("k", 32))
+	conn, req := schemaThreeFixture(t)
+	_, err := conn.Exec(ctx, rowfixture.MarkBodies)
+	require.NoError(t, err)
+	seen := func(run func(Engine) error) error {
+		engine, closeEngine, openErr := fixtureOpener(ctx, conn, key)
+		require.NoError(t, openErr)
+		defer closeEngine()
+		return run(engine)
+	}
+	var before, after []invariantObservation
+	require.NoError(t, seen(func(e Engine) (err error) { before, err = observe(ctx, e, req, freeCaller()); return err }))
+	tag, err := conn.Exec(ctx, `UPDATE control_text t SET body_blocks='[]' FROM control c JOIN framework_version v ON v.id=c.version_id WHERE c.id=t.control_id AND v.access='licensed' AND t.body<>''`)
+	require.NoError(t, err)
+	require.Positive(t, tag.RowsAffected())
+	require.NoError(t, seen(func(e Engine) (err error) { after, err = observe(ctx, e, req, freeCaller()); return err }))
+	require.Equal(t, before, after)
+	require.Empty(t, comparisonFailures(before, after))
+	var failed *caseFailure
+	require.ErrorAs(t, seen(func(e Engine) error { _, fullErr := observe(ctx, e, req, fullCaller()); return fullErr }), &failed)
+	require.Equal(t, "invariant read item failed", failed.operation)
+}

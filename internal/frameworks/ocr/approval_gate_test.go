@@ -57,6 +57,7 @@ func (f *correctedFixture) localParserInput(t *testing.T, reg *registry.Registry
 }
 
 func TestParserApproval_VisionReading(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"Vision registry v2", "correction opt-in"} {
 		t.Run(name, func(t *testing.T) {
 			f := newCorrectedFixture(t, false)
@@ -127,6 +128,7 @@ func (f *correctedFixture) parseStreamPages(t *testing.T, s *sealedCorrection) [
 }
 
 func TestParserApproval_NewerCorrectionNeedsNewEntry(t *testing.T) {
+	t.Parallel()
 	f := newCorrectedFixture(t, false)
 	first := f.sealCorrection(t, nil)
 	visionApproval := approvalYAML(f.approval(f.vision.Vision.Pages.SHA256))
@@ -170,6 +172,7 @@ func TestParserApproval_NewerCorrectionNeedsNewEntry(t *testing.T) {
 }
 
 func TestParserApproval_AcceptanceReadsNoApprovals(t *testing.T) {
+	t.Parallel()
 	f := newCorrectedFixture(t, false)
 	s := f.sealCorrection(t, nil)
 	source := t.TempDir()

@@ -523,6 +523,19 @@ steps.validate({'database_name': 'frameworks_' + value['manifest']['rel'], 'mani
         self.run_release()
         self.assertEqual(self.pushed('frameworks-' + REL)['previous'], PREVIOUS)
 
+    def test_schema_three_is_signed_after_a_signed_schema_two_predecessor(self):
+        from frameworks_verified import row_sha256
+        earlier = state(PREVIOUS)
+        earlier_manifest = manifest_object(earlier)
+        publish_tag(self.registry, 'frameworks-' + PREVIOUS, earlier_manifest)
+        self.value = link_previous(state(schema_version=3), earlier, earlier_manifest)
+        write_objects(self.directory / 'objects', self.value)
+        with patch.dict(os.environ, VERIFIED_DUMP_SHA256=digest(self.value['dump']), VERIFIED_SCHEMA_VERSION='3',
+                        VERIFIED_ROW_SHA256=row_sha256(self.value['row'])):
+            self.run_release()
+        signed = self.pushed('frameworks-' + REL)
+        self.assertEqual((earlier_manifest['schema_version'], signed['schema_version'], signed['previous']), (2, 3, PREVIOUS))
+
     def test_previous_downstream_mismatch_stops_before_signing(self):
         earlier = state(PREVIOUS)
         earlier_manifest = manifest_object(earlier)

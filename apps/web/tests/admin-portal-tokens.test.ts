@@ -79,14 +79,15 @@ describe("admin portal shared tokens", () => {
       }
     });
   }
-  for (const media of [
-    undefined,
-    "(prefers-color-scheme:dark)",
-    "(max-width:767px)",
+  for (const [media, adminMedia] of [
+    [undefined, undefined],
+    ["(prefers-color-scheme:dark)", "(prefers-color-scheme:dark)"],
+    ["(width<768px)", "(max-width:767px)"],
   ]) {
     it(`matches public values for ${media ?? "default"}`, () => {
       const expected = tokens(publicCSS, media);
-      const actual = tokens(adminCSS, media);
+      const actual = tokens(adminCSS, adminMedia);
+      expect(Object.keys(expected)).not.toHaveLength(0);
       for (const name of names) {
         if (media && !(name in expected)) continue;
         expect(actual[name], name).toBe(expected[name]);

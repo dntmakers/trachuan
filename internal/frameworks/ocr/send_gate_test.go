@@ -143,6 +143,7 @@ func TestSendGate_ExpiryDuringDialSendsNoBody(t *testing.T) {
 }
 
 func TestSendGate_ChangedCredentialDuringDialSendsNoBody(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("../../../sources/frameworks.yaml")
 	if err != nil {
 		t.Fatal(err)

@@ -95,6 +95,45 @@ func TestOperations_UnreadableTextInvariant(t *testing.T) {
 	})
 }
 
+func TestOperations_BadBlockListInvariant(t *testing.T) {
+	ctx := context.Background()
+	builtA, traceA := buildOperationsFixture(t, false)
+	builtB, traceB := buildOperationsFixture(t, true)
+	a, b := openSchema(t, builtA, 3), openSchema(t, builtB, 3)
+	const handle = "fw:fw-alpha:2#A-1"
+	for e, blocks := range map[*Engine]string{a: `jsonb_build_array(jsonb_build_object('format','text','first',0,'last',0))`, b: `'[{"format":"text","first":0,"last":1}]'::jsonb`} {
+		tag, err := e.db.Exec(ctx, `UPDATE control_text SET body_blocks=`+blocks+` WHERE control_id=(SELECT c.id FROM control c JOIN framework_version v ON v.id=c.version_id
+ WHERE v.framework_code='fw-alpha' AND v.version='2' AND c.citation='A-1')`)
+		require.NoError(t, err)
+		require.EqualValues(t, 1, tag.RowsAffected())
+	}
+	for name, caller := range map[string]Caller{"empty": {}, "reduced": fakeCaller(), "mixed": fakeCaller("fw-gamma")} {
+		t.Run(name, func(t *testing.T) {
+			pair := operationTwin{a, b, traceA, traceB, caller}
+			assertStatusInvariant(t, pair)
+			assertMappingsInvariant(t, pair)
+			assertReadInvariant(t, pair)
+			assertGapsInvariant(t, pair)
+			for _, v := range a.versions {
+				pair.reset()
+				ra, ea := a.Outline(OutlineRequest{Handle: v.handle}, caller)
+				rb, eb := b.Outline(OutlineRequest{Handle: v.handle}, caller)
+				require.NoError(t, ea)
+				pair.compare(t, ra, rb, ea, eb)
+			}
+		})
+	}
+	caller := fakeCaller("fw-alpha")
+	assertEntitledRead(t, a, caller, "quartz", 1500)
+	got, err := b.Read(ctx, ReadRequest{Items: []ReadItem{{Handle: handle}, {Handle: otherControl}}}, caller)
+	require.NoError(t, err)
+	require.Equal(t, textUnavailable, got.Items[0].Error)
+	require.Len(t, got.Items[0].Units, 1)
+	require.False(t, got.Items[0].Units[0].Head.TextWithheld)
+	require.Empty(t, got.Items[1].Error)
+	require.True(t, got.Items[1].Complete)
+}
+
 func assertStatusInvariant(t *testing.T, pair operationTwin) {
 	t.Helper()
 	pair.reset()

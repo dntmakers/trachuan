@@ -367,3 +367,7 @@ func TestCISBenchmark_AzureAIMLScalarLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestCISBenchmark_AzureAIMLLabelLines(t *testing.T) {
+	cisTestLabelLines(t, cisAzureAIML100(), cisLabelLines{10.375999999999976, 9.899999999999977, "6a944427ac86d8dbfd145d24824b4f69eaa83e03b2c70861bc0cf950622dbf24"})
+}

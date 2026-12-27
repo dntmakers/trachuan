@@ -49,6 +49,7 @@ func assertSelected(t *testing.T, c *captureCorrection, record ledgerRecord, rea
 }
 
 func TestCorrectionRounds_SelectsPassingSecondRound(t *testing.T) {
+	t.Parallel()
 	f := newRoundFixture(t)
 	source := f.visionCheck(t, map[int]roundFinding{1: {"article_label", "Article 7", "Article 7a"}})
 	_, firstReading := f.correct(t, source)
@@ -71,6 +72,7 @@ func TestCorrectionRounds_SelectsPassingSecondRound(t *testing.T) {
 }
 
 func TestCorrectionRounds_SkipsUnusableLaterRounds(t *testing.T) {
+	t.Parallel()
 	f := newRoundFixture(t)
 	source := f.visionCheck(t, map[int]roundFinding{1: {"article_label", "Article 7", "Article 7a"}, 3: {"amount", "7", "9"}})
 	first, firstReading := f.correct(t, source, "Article 7a")

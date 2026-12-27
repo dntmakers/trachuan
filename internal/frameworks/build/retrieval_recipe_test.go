@@ -31,7 +31,7 @@ func TestBuildRecipe_RejectsPreviousCalibrationPolicy(t *testing.T) {
 	previous := buildRecipe()
 	previous.Parameters["calibration"] = "public-free-only-open/1"
 	require.NoError(t, seal(tmp, target, previous, nil, stage))
-	require.ErrorContains(t, validate(target, buildRecipe(), nil), "inputs or recipe changed")
+	require.ErrorContains(t, new(runState).validateStep(base, "build", buildRecipe(), nil), "inputs or recipe changed")
 }
 
 func TestRelease_BootstrapRecipe(t *testing.T) {

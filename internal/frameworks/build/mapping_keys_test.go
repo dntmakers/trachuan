@@ -111,9 +111,8 @@ func TestRelate_DropsInvalidBusinessKeys(t *testing.T) {
 }
 
 func TestRelate_OldRecipeStopsResume(t *testing.T) {
-	work := fixture(t)
+	work := completedFixture(t)
 	base := filepath.Join(work, "20990101")
-	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
 	path := filepath.Join(base, "relate/manifest.json")
 	m := readRows[manifest](t, path)[0]
 	m.Recipe.Version = 3

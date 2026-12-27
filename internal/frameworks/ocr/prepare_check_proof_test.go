@@ -11,6 +11,7 @@ import (
 )
 
 func TestPublishCheck_ProofFailureRetiresNothing(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	fake := &fakeCheckTransport{}
 	client.http.Transport = fake

@@ -51,3 +51,8 @@ func TestValidateTextBlocks_BoundsTheCount(t *testing.T) {
 	require.NoError(t, ValidateTextBlocks(bodyLines(16384), blocks[:16384]))
 	require.EqualError(t, ValidateTextBlocks(bodyLines(16385), blocks), "invalid text blocks")
 }
+
+func TestMaxTextBlockBytes_CoversEveryBody(t *testing.T) {
+	require.Equal(t, 2+16384*64, MaxTextBlockBytes)
+	require.LessOrEqual(t, maxTextBlockBytes(bodyLines(100000)), MaxTextBlockBytes)
+}

@@ -69,6 +69,7 @@ func flipSealed(t *testing.T, out, name string) {
 }
 
 func TestCorrectionRounds_ReplaysTwoRoundSnapshot(t *testing.T) {
+	t.Parallel()
 	f := newRoundFixture(t)
 	r := f.twoRounds(t)
 	_, _, end, err := correctionTermsWindow(f.reg.OCRProviderTerms)
@@ -162,6 +163,7 @@ func TestCorrectionRounds_ReplaysTwoRoundSnapshot(t *testing.T) {
 }
 
 func TestCorrectionRounds_ReplaysIndependentVisionChecker(t *testing.T) {
+	t.Parallel()
 	f := newRoundFixture(t)
 	r := f.twoRounds(t)
 	api := f.claudeVisionCheck(t, f.tick())

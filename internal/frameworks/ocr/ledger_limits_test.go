@@ -12,6 +12,7 @@ import (
 )
 
 func TestDebitLimits_ApplyEachLimitToItsProvider(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}
