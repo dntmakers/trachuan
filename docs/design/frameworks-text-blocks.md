@@ -69,7 +69,8 @@ The same function runs in four places:
 On every release schema, a control's title, body, notes and tables together hold
 at most 2,000,000 bytes, and no more notes and tables than that: `parse` and
 `build` fail above it, and `release-check` and `read` decide it in SQL and treat
-the control like a bad list.
+the control like a bad list, while a `search` hit on it stands without
+`title_original`, `snippet` and `text_source`.
 
 With the same step name, on every release schema, `release-check` refuses a
 control without its text row and a null title, body, note or table where `read`

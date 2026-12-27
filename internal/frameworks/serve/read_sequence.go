@@ -4,7 +4,6 @@ import (
 	"context"
 	"sort"
 
-	schema "danny.vn/trachuan/internal/corpusdb/frameworks"
 	"danny.vn/trachuan/internal/frameworks/parse"
 	"github.com/jackc/pgx/v5"
 )
@@ -12,8 +11,7 @@ import (
 const (
 	readTextColumns = `SELECT s.fits,CASE WHEN s.fits THEN t.title_original ELSE '' END,CASE WHEN s.fits THEN t.body ELSE '' END,
  CASE WHEN s.fits THEN t.notes ELSE '{}' END,CASE WHEN s.fits THEN t.tables ELSE '{}' END,` + ocrSourceSQL
-	readTextFrom = ` FROM control_text t JOIN control c ON c.id=t.control_id
- CROSS JOIN LATERAL (SELECT ` + schema.ControlTextSizeSQL + `<=$3 AS fits OFFSET 0) s
+	readTextFrom = ` FROM control_text t JOIN control c ON c.id=t.control_id` + controlTextFits + `
  WHERE c.version_id=ANY($1::bigint[]) AND c.id=$2`
 	readTextSQL       = readTextColumns + readTextFrom
 	readMarkedTextSQL = readTextColumns + `,CASE WHEN octet_length(t.body_blocks::text)>$4 THEN '' ELSE t.body_blocks::text END` + readTextFrom

@@ -20,6 +20,8 @@ import (
 const (
 	markedControl = "fw:fw-alpha:2#A-2"
 	otherControl  = "fw:fw-alpha:2#A-3"
+	mostText      = `title_original=repeat('é',100000),body=repeat('a',600000),
+ notes=ARRAY[repeat('é',300000),'',repeat('b',299999)],tables=ARRAY[repeat('c',300000),'c']`
 )
 
 func setSecondText(t *testing.T, e *Engine, assignment string, args ...any) {
@@ -171,8 +173,7 @@ func TestRead_BoundsTheTextBeforeItLeavesTheDatabase(t *testing.T) {
 				return string(data)
 			}
 			want, other := raw(read(reduced)), read(full).Items[1]
-			setSecondText(t, e, `title_original=repeat('é',100000),body=repeat('a',600000),
- notes=ARRAY[repeat('é',300000),'',repeat('b',299999)],tables=ARRAY[repeat('c',300000),'c']`)
+			setSecondText(t, e, mostText)
 			most := read(full).Items[0]
 			require.Empty(t, most.Error)
 			require.NotEmpty(t, most.Next)
@@ -191,8 +192,7 @@ func TestRead_BoundsTheTextBeforeItLeavesTheDatabase(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, []ReadItemResult{{Handle: markedControl, Error: textUnavailable}}, continued.Items, change)
 				require.Equal(t, want, raw(read(reduced)), change)
-				setSecondText(t, e, `title_original=repeat('é',100000),body=repeat('a',600000),
- notes=ARRAY[repeat('é',300000),'',repeat('b',299999)],tables=ARRAY[repeat('c',300000),'c']`)
+				setSecondText(t, e, mostText)
 			}
 			setSecondText(t, e, `title_original='Invented',body='Invented',notes='{}',tables='{}'`)
 		})
