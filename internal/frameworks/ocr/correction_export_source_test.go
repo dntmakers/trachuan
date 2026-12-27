@@ -19,6 +19,7 @@ import (
 )
 
 func TestCorrectionExport_VerifiedSource(t *testing.T) {
+	t.Parallel()
 	finding := `{"page":1,"kind":"date","ocr":"synthetic","pdf":"replacement","note":"synthetic","affects_structure":"not_applicable"}`
 	for _, tc := range []struct {
 		name, response  string

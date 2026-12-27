@@ -95,6 +95,7 @@ func TestPrepareCheck_ClaudeBillingFallbackOpenAI(t *testing.T) {
 }
 
 func TestPrepareCheck_OpenAIMissingActivationStopsBeforeRequest(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	reg.Frameworks[0].OCR = &registry.OCR{SchemaVersion: 2, Source: "source.pdf", VisionRecipe: registry.CurrentVisionRecipe, VisionTerms: googleTermsID, Checkers: []registry.OCRChecker{{CheckerRecipe: "gpt-6-astra/high/framework-ocr-check-2", CheckerTerms: openAITermsID}}}
 	f := &fakeCheckTransport{}
@@ -106,6 +107,7 @@ func TestPrepareCheck_OpenAIMissingActivationStopsBeforeRequest(t *testing.T) {
 }
 
 func TestPrepareCheck_ClaudeBillingWithoutFallbackStops(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	reg.Frameworks[0].OCR = &registry.OCR{SchemaVersion: 2, Source: "source.pdf", VisionRecipe: registry.CurrentVisionRecipe, VisionTerms: googleTermsID, Checkers: []registry.OCRChecker{{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: claudeTermsID}}}
 	fixture, err := os.ReadFile("testdata/claude-credit-refusal.json")
@@ -146,6 +148,7 @@ func TestPrepareCheck_ClaudeSuccessDoesNotLoadOpenAIProfile(t *testing.T) {
 }
 
 func TestPrepareCheck_GeneratingRefusalStopsFallback(t *testing.T) {
+	t.Parallel()
 	managed, work, reg, cap, client, _, now := prepareVisionFixture(t)
 	reg.Frameworks[0].OCR = &registry.OCR{SchemaVersion: 2, Source: "source.pdf", VisionRecipe: registry.CurrentVisionRecipe, VisionTerms: googleTermsID, Checkers: []registry.OCRChecker{{CheckerRecipe: "claude-opus-5-5/high/framework-ocr-check-1", CheckerTerms: claudeTermsID}, {CheckerRecipe: "gpt-6-astra/high/framework-ocr-check-2", CheckerTerms: openAITermsID}}}
 	f := &fakeCheckTransport{}

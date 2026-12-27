@@ -6,6 +6,7 @@ import (
 )
 
 func TestCorrectionRounds_AcceptancePublishesSelectedDepth(t *testing.T) {
+	t.Parallel()
 	f := newRoundFixture(t)
 	r := f.twoRounds(t)
 	s := f.sealCorrection(t, nil)

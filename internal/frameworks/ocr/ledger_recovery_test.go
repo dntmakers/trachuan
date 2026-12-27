@@ -202,6 +202,7 @@ func TestLedger_RefusesReplacedFileBeforeDebit(t *testing.T) {
 }
 
 func TestCheckerLedger_ReconcilesUsageOnResultError(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}
@@ -270,6 +271,7 @@ func TestCheckerLedger_ReconcilesUsageOnResultError(t *testing.T) {
 }
 
 func TestLedger_RecordsUnderestimatedUsage(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}
@@ -488,6 +490,7 @@ func TestLedger_RecordsUnderestimatedUsage(t *testing.T) {
 }
 
 func TestLedger_ReconciliationAndCapRaise(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}

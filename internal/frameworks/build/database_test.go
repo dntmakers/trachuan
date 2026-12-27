@@ -89,8 +89,7 @@ func TestBuild_ManifestAndResume(t *testing.T) {
 }
 
 func TestBuild_RejectsHashConsistentInvalidSidecar(t *testing.T) {
-	work := fixture(t)
-	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+	work := completedFixture(t)
 	dir := filepath.Join(work, "20990101/build")
 	rows := readRows[buildManifest](t, filepath.Join(dir, "build.json"))
 	rows[0].Dump.Size++
@@ -109,8 +108,7 @@ func TestBuild_RejectsHashConsistentInvalidSidecar(t *testing.T) {
 func TestDatabaseInputs_RejectsUnknownAndDuplicateGaps(t *testing.T) {
 	for _, kind := range []string{"unknown", "duplicate"} {
 		t.Run(kind, func(t *testing.T) {
-			work := fixture(t)
-			require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+			work := completedFixture(t)
 			base := filepath.Join(work, "20990101")
 			rows := readRows[Gap](t, filepath.Join(base, "parse/gaps.jsonl"))
 			if kind == "unknown" {
@@ -193,8 +191,7 @@ func TestRun_BuildFailureAfterLastWriteDoesNotPublish(t *testing.T) {
 }
 
 func TestBuild_ResumeRefusesSchemaOneBuildDirectory(t *testing.T) {
-	work := fixture(t)
-	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+	work := completedFixture(t)
 	base := filepath.Join(work, "20990101")
 	dir := filepath.Join(base, "build")
 	const hashOne = "fd1def7ada68f465bf4e319cd03dd0769f51613d1b8807d2d532ee5cd93fea15"

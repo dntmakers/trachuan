@@ -271,6 +271,7 @@ func TestCorrectionEditRunLimit(t *testing.T) {
 }
 
 func TestCorrectionEditEscapedRowsLimit(t *testing.T) {
+	t.Parallel()
 	pages := make([]bundlePage, 17)
 	var findings []checkFinding
 	var edits []correctionEdit

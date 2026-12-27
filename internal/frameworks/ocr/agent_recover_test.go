@@ -12,6 +12,7 @@ import (
 )
 
 func TestAgentRecovery_RebuildsMissingSuccessOutcome(t *testing.T) {
+	t.Parallel()
 	f, checkRecord := committedCorrectedCheck(t)
 	at := f.at.Add(2 * time.Hour)
 	vision := strings.Repeat("5", 32)

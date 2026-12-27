@@ -48,6 +48,7 @@ type freezeFixture struct {
 	report             []byte
 	activeIdentity     []byte
 	golden             []byte
+	dump, buildJSON    []byte
 	activeSchemaSHA    string
 	markedRel          string
 	caseless           bool
@@ -75,6 +76,18 @@ func newFreezeFixtureWith(t *testing.T, activeSchemaSHA string) *freezeFixture {
 	if runtime.GOOS != "darwin" {
 		t.Skip("ACL validation requires Darwin")
 	}
+	f := enterFreezeRoot(t, activeSchemaSHA)
+	if template := freezeTemplates.get(activeSchemaSHA); template != nil {
+		template.restore(t, f)
+		return f
+	}
+	f.build(t)
+	freezeTemplates.put(activeSchemaSHA, captureFreezeTemplate(t, f))
+	return f
+}
+
+func enterFreezeRoot(t *testing.T, activeSchemaSHA string) *freezeFixture {
+	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	f := &freezeFixture{root: root, work: filepath.Join(root, "work"), source: filepath.Join(root, "source"), activeSchemaSHA: activeSchemaSHA}
@@ -83,6 +96,12 @@ func newFreezeFixtureWith(t *testing.T, activeSchemaSHA string) *freezeFixture {
 	t.Setenv("HOME", filepath.Join(root, "home"))
 	t.Setenv("FRAMEWORKS_SOURCE_DIR", f.source)
 	t.Setenv("FRAMEWORKS_WORK_DIR", f.work)
+	return f
+}
+
+func (f *freezeFixture) build(t *testing.T) {
+	t.Helper()
+	root := f.root
 	for _, dir := range []string{"home", "sources", "source/trachuan", "work/proof/" + testID + "/input", "bin"} {
 		require.NoError(t, os.MkdirAll(filepath.Join(root, dir), 0o700))
 	}
@@ -108,12 +127,8 @@ func newFreezeFixtureWith(t *testing.T, activeSchemaSHA string) *freezeFixture {
 	f.pairManifest = []byte(`{"invented":"manifest"}`)
 	writePrivate(t, filepath.Join(f.work, "release-inputs", "frameworks-"+activeRel, "manifest.json"), f.pairManifest)
 	writePrivate(t, filepath.Join(f.work, "release-inputs", "frameworks-"+activeRel, "manifest.sigstore.json"), []byte(`{"invented":"bundle"}`))
-	f.signed = signedManifest(t, f.report, f.activeIdentity, dump, buildJSON)
-	f.env = Env{
-		Config: fixtureConfig(t), Work: f.work, ID: testID, Executable: filepath.Join(root, "bin", "corpus"),
-		Table: parse.Default(), OCRCapture: ocr.CaptureService{}, Verify: f.verify,
-		Fixtures: fstest.MapFS{"growth.json": {Data: []byte(`{"invented":true}`)}},
-	}
+	f.dump, f.buildJSON = dump, buildJSON
+	f.bind(t)
 	writePrivate(t, f.env.Executable, []byte("invented executable"))
 	f.buildOriginal(t, twoRel, poolCodes("two"), false)
 	f.buildOriginal(t, eightRel, poolCodes("eight"), false)
@@ -128,7 +143,16 @@ func newFreezeFixtureWith(t *testing.T, activeSchemaSHA string) *freezeFixture {
 	f.stage(t, "baseline.json", fmt.Sprintf(`{"active":{"manifest_sha256":"%s","rel":"%s","sequence":7},"recorded":{"eight":"%s","two":"%s"}}`, sum(f.pairManifest), activeRel, eightRel, twoRel))
 	f.stage(t, "free.json", `{"invented":"free"}`)
 	f.stage(t, "holdout.json", `{"invented":"holdout-not-json-decoded"}`)
-	return f
+}
+
+func (f *freezeFixture) bind(t *testing.T) {
+	t.Helper()
+	f.signed = signedManifest(t, f.report, f.activeIdentity, f.dump, f.buildJSON)
+	f.env = Env{
+		Config: fixtureConfig(t), Work: f.work, ID: testID, Executable: filepath.Join(f.root, "bin", "corpus"),
+		Table: parse.Default(), OCRCapture: ocr.CaptureService{}, Verify: f.verify,
+		Fixtures: fstest.MapFS{"growth.json": {Data: []byte(`{"invented":true}`)}},
+	}
 }
 
 func (f *freezeFixture) verify(_ context.Context, kind releaseverify.Kind, country, rel string, manifest, bundle []byte) (*releaseverify.Result, error) {

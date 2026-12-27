@@ -94,9 +94,8 @@ func TestProofSnapshot_SignabilityRequiresSnapshot(t *testing.T) {
 }
 
 func TestProofSnapshot_OrdinaryAndLegacy(t *testing.T) {
-	work := fixture(t)
+	work := completedFixture(t)
 	const rel = "20990101"
-	require.NoError(t, testRun(t.Context(), rel, io.Discard))
 	base := filepath.Join(work, rel)
 	require.NoError(t, signableModeError(base))
 	require.NoError(t, os.Remove(filepath.Join(base, ".run-mode")))

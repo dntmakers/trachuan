@@ -13,6 +13,7 @@ import (
 )
 
 func TestCorrectedCheckImport_EndToEnd(t *testing.T) {
+	t.Parallel()
 	f := newCorrectedFixture(t, true)
 	run, replies := f.cleanRun(t)
 	parsed, batches := f.checkBatches(t, run)
@@ -66,6 +67,7 @@ func TestCorrectedCheckImport_EndToEnd(t *testing.T) {
 }
 
 func TestCorrectedCheckImport_ReplyBindings(t *testing.T) {
+	t.Parallel()
 	f := newCorrectedFixture(t, true)
 	other := strings.Repeat("9", 32)
 	for name, reply := range map[string]func(string) []byte{
@@ -107,6 +109,7 @@ func TestCorrectedCheckImport_ReplyBindings(t *testing.T) {
 }
 
 func TestCorrectedCheckImport_MissingReceiptsFailEveryBatch(t *testing.T) {
+	t.Parallel()
 	f := newCorrectedFixture(t, true)
 	for name, receipts := range map[string]*[]byte{"missing": nil, "empty": {}} {
 		t.Run(name, func(t *testing.T) {
@@ -134,6 +137,7 @@ func TestCorrectedCheckImport_MissingReceiptsFailEveryBatch(t *testing.T) {
 }
 
 func TestCorrectedCheckImport_ReceiptWindow(t *testing.T) {
+	t.Parallel()
 	f := newCorrectedFixture(t, false)
 	for name, tc := range map[string]struct {
 		dispatched, at time.Time
@@ -159,6 +163,7 @@ func TestCorrectedCheckImport_ReceiptWindow(t *testing.T) {
 }
 
 func TestCorrectedCheckImport_EditionVerdicts(t *testing.T) {
+	t.Parallel()
 	f := newCorrectedFixture(t, true)
 	missing := strings.Replace(cleanCheckResult(8), `{"page":1,"readable":true,"missing_text":false}`, `{"page":1,"readable":true,"missing_text":true}`, 1)
 	missing = strings.Replace(missing, `"findings":[]`, `"findings":[{"page":1,"kind":"missing_text","ocr":"","pdf":"Heading","note":"synthetic","affects_structure":"yes"}]`, 1)

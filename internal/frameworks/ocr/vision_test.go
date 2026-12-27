@@ -16,6 +16,7 @@ import (
 )
 
 func TestVision_RequiresPreflightAndFixedFeature(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile("../../../sources/frameworks.yaml")
 	if err != nil {
 		t.Fatal(err)

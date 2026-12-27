@@ -50,10 +50,9 @@ func TestRunMode_InterruptedBuild(t *testing.T) {
 }
 
 func TestRunMode_SealedLegacyBuild(t *testing.T) {
-	work := fixture(t)
+	work := completedFixture(t)
 	const rel = "20990101"
 	base := filepath.Join(work, rel)
-	require.NoError(t, testRun(t.Context(), rel, io.Discard))
 	marker := filepath.Join(base, ".run-mode")
 	refuseTrial := func() {
 		t.Helper()

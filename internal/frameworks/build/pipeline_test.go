@@ -97,8 +97,7 @@ func TestRun_WorkbookDroppedCount(t *testing.T) {
 }
 
 func TestRun_LicensedTextDoesNotChangePublicChunks(t *testing.T) {
-	work := fixture(t)
-	require.NoError(t, testRun(context.Background(), "20990101", &bytes.Buffer{}))
+	work := completedFixture(t)
 	path := filepath.Join(os.Getenv("FRAMEWORKS_SOURCE_DIR"), "fw-alpha.json")
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
